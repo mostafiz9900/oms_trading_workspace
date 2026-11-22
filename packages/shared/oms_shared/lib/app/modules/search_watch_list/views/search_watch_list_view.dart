@@ -7,6 +7,7 @@ import '../../../data/models/response/market_model.dart';
 import '../../../global_widgets/custom_app_bar.dart';
 import '../../../global_widgets/custom_button.dart';
 import '../../../global_widgets/custom_edit_text_form_field.dart';
+import '../../../global_widgets/empty_widget.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
@@ -115,8 +116,12 @@ class SearchWatchListView extends GetView<SearchWatchListController> {
                 ),
               ),
               Expanded(
-                child: controller.filteredItems.isEmpty
-                    ? Center(child: CircularProgressIndicator())
+                // Spinner only while the market list is still empty; a
+                // search without a match shows the empty state.
+                child: controller.allItems.isEmpty
+                    ? const Center(child: CircularProgressIndicator())
+                    : controller.filteredItems.isEmpty
+                    ? const Center(child: EmptyWidget(title: 'No items found.'))
                     : ListView.builder(
                         itemCount: controller.filteredItems.length,
                         itemBuilder: (_, index) {

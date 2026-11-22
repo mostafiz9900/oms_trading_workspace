@@ -60,3 +60,9 @@
 - **Decision**: Trade Fast-style `DSE | CSE` toggle switch (not a dropdown) in the Market tab app bar (only for houses on both); UI identical for both exchanges; CSE sockets separate but fall back to the DSE URLs until provided; order book ids may collide → clear data on switch; Benemoy is `dseAndCse`.
 - **Reason**: user decision; matches how Bangladesh multi-exchange apps present one app / one login / one portfolio.
 - **Revisit If**: CSE URLs and CSE index/board names arrive (then fill an ExchangeProfile for CSE).
+
+#### 2026-11-22 — Secure multi-account biometric login (no backend change)
+- **Problem**: one shared plain-storage key per phone (wrong account for 2+ accounts; key copyable via backup; check only in the app)
+- **Decision**: behind `BiometricConfig.secureMultiAccount` (true; false = previous flow untouched): a key per account (BO id), max 3, kept in Android Keystore (`setUserAuthenticationRequired`, `setInvalidatedByBiometricEnrollment`, strong biometrics only) / iOS Keychain (`WhenPasscodeSetThisDeviceOnly` + `biometryCurrentSet`) via `flutter_secure_storage` 10.3.4; login chooser with masked BO id; old key moved on first use; Android backup + device transfer off; entries dropped on password change/reset.
+- **Tradeoffs**: flutter_secure_storage 11 (per-operation prompts) blocked by `new_version_plus` → `win32 ^5`; with 10.x Android keeps the store unlocked after the first prompt per process, so later operations are gated with local_auth (still one prompt per action). Turning the flag off after release: moved users must enable again (plain key deleted on move).
+- **Revisit If**: new_version_plus is replaced (→ fss 11 `requireBiometricsPerOperation`), or the backend adds challenge-response / key revocation.

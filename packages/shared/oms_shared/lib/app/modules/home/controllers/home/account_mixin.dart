@@ -13,34 +13,34 @@ mixin AccountMixin on HomeState {
       printLog('authenticated::::::: $authenticated');
       if (!authenticated) return false;
 
-      // Step 2: Get device ID
-      final deviceId = await Helpers.getSecureDeviceId();
-      printLog('deviceId::::::: $deviceId');
-
-      if (deviceId == null) {
-        Helpers.snackbarForErorr2(
-          bodyText: "Device ID not found. Cannot update biometric.",
-        );
-        return false;
-      }
-
-      // Step 3: Call backend to update status & update Local GetX State
+      // Step 2: Call backend to update status & update Local GetX State
       if (isBioUser == true) {
         printLog('Disabling Biometric locally and on backend...');
 
-        // Call backend to disable
-        await biometricActive(null, false);
+        // Call backend to disable. If the server did not take it, change
+        // nothing here (and do not log out): the caller shows the failure.
+        if (!await biometricActive(null, false)) return false;
 
         // Update GetX Controller & Local Storage
         await bioCon.disableBiometric();
+        bioCon.forgetOwner();
       } else {
         printLog('Enabling Biometric locally and on backend...');
 
-        // Call backend to enable
-        await biometricActive(deviceId, true);
+        // A new key every time: the server logs a key into the account that
+        // registered it last, so reusing the phone's key for a second
+        // account made fingerprint login open the wrong account.
+        final key = Helpers.newBiometricKey(userInfo.id);
+
+        // Call backend to enable. Enabling only on the phone when the server
+        // has no key made every later fingerprint login fail. Keep the old
+        // key if the server refused the new one.
+        if (!await biometricActive(key, true)) return false;
+        await StorageService.save(StorageConstants.deviceSecIdKey, key);
 
         // Update GetX Controller & Local Storage
         await bioCon.enableBiometric();
+        await bioCon.rememberOwner(userInfo.id);
       }
 
       // Step 4: Handle Logout
@@ -53,6 +53,97 @@ mixin AccountMixin on HomeState {
       printLog('Error in enableDisableBiometric: $e');
       return false;
     }
+  }
+
+  /// Secure flow (BiometricConfig.secureMultiAccount): turns fingerprint
+  /// login on or off for the signed-in account on this phone only, and
+  /// tells the user the outcome itself. One fingerprint prompt; cancelling
+  /// changes nothing and shows nothing. The server is changed first, so
+  /// the phone never claims a login the server does not know.
+  Future<void> toggleSecureBiometric() async {
+    if (bioCon.deviceCompromised) {
+      Helpers.snackbarForErorr2(
+        bodyText: BiometricController.compromisedMessage,
+      );
+      return;
+    }
+    final boId = userInfo.userDetail?.boId ?? userInfo.username;
+    if (boId == null || boId.isEmpty) {
+      Helpers.snackbarForErorr2(
+        bodyText: 'Could not read your account. Please log in again.',
+      );
+      return;
+    }
+    final existing = bioCon.accountFor(boId);
+    try {
+      if (existing != null) {
+        await bioCon.confirmUser(reason: 'Turn off fingerprint login');
+        if (!await _setServerBiometric(null, false)) return;
+        await bioCon.removeAccount(boId);
+        Helpers.snackBarForSuccess2(
+          bodyText: 'Fingerprint login is off for this account.',
+        );
+      } else {
+        if (bioCon.hasMaxAccounts) {
+          Helpers.snackbarForErorr2(
+            bodyText:
+                'Fingerprint login can be on for up to '
+                '${BiometricConfig.maxAccounts} accounts on this phone. '
+                'Remove one from the fingerprint list on the login screen '
+                'first.',
+          );
+          return;
+        }
+        // A new key every time: the server logs a key into the account
+        // that registered it last.
+        final key = Helpers.newBiometricKey(userInfo.id);
+        final slot = await bioCon.storeKey(
+          key,
+          reason: 'Turn on fingerprint login',
+        );
+        if (!await _setServerBiometric(key, true)) return;
+        await bioCon.saveAccount(
+          BiometricAccount(
+            boId: boId,
+            slot: slot,
+            email: userInfo.email,
+            lastUsedAt: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+        Helpers.snackBarForSuccess2(
+          bodyText: 'Fingerprint login is on for this account.',
+        );
+      }
+    } on BiometricException catch (e) {
+      bioCon.showFailure(e.failure);
+      return;
+    }
+    // Same as the previous flow after a change: sign in again.
+    await logout();
+  }
+
+  /// Registers / removes the key on the server. False (and the user told)
+  /// when it did not take.
+  Future<bool> _setServerBiometric(String? key, bool isActive) async {
+    if (!await NetworkUtil.checkInternetConnection()) {
+      NetworkUtil.networkErrorMessage();
+      return false;
+    }
+    try {
+      final res = await homeRepository.biometricActive(key, isActive);
+      if (res?.success == true) return true;
+      Helpers.snackbarForErorr2(
+        bodyText: res?.errorMessage?.isNotEmpty == true
+            ? res!.errorMessage!
+            : 'Could not update fingerprint login. Please try again.',
+      );
+    } catch (e) {
+      printLog('biometric key update error: $e');
+      Helpers.snackbarForErorr2(
+        bodyText: 'Could not update fingerprint login. Please try again.',
+      );
+    }
+    return false;
   }
 
   Future<bool?> refreshTokenIfNeeded() async {
@@ -120,6 +211,7 @@ mixin AccountMixin on HomeState {
   }
 
   void _clearLocal() {
+    bioCon.clearSensitiveConfirm();
     // Release a focused TextField before replacing the Home route. EditableText
     // can notify its controller while FocusManager is completing the change;
     // keep the controller alive until that focus notification has settled.

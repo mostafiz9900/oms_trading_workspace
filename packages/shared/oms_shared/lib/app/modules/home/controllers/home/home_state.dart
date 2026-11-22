@@ -406,7 +406,10 @@ abstract class HomeState extends SuperController {
   void _handleMarketDepthMessage(String message);
   void _sendMarketDepthPayload(String type, MarketIdentifier orderbookId);
   void _sendDseDepthPayload(String type, MarketIdentifier orderbookId);
-  Future<void> manageMarketDepth(MarketIdentifier newOrderBookId);
+  Future<void> manageMarketDepth(
+    MarketIdentifier newOrderBookId, {
+    MarketModel? selectedMarket,
+  });
   void sendMessage(String socketId, String message);
   bool isSocketConnected(String socketId);
   bool get isOrderConfirmConnected;
@@ -420,8 +423,9 @@ abstract class HomeState extends SuperController {
     int index,
     MarketIdentifier orderBookId, {
     ExchangeScope sourceScope = ExchangeScope.quoteTrade,
+    MarketModel? selectedMarket,
   });
-  Future<void> markerInfo();
+  Future<void> markerInfo({MarketModel? selectedMarket});
   Future<void> restoreSelectedInstrumentIfAvailable();
   void _resetQuoteForExchange();
   bool get _quoteReselectPending;

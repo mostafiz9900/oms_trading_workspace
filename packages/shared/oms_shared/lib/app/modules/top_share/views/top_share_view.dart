@@ -113,6 +113,7 @@ class TopShareView extends GetView<TopShareController> {
                               context: context,
                               orderBookId: latestModel.orderBook!,
                               shortName: latestModel.shortName ?? "",
+                              sourceScope: ExchangeScope.topShare,
                             );
                           },
                           onFavoriteTap: () {

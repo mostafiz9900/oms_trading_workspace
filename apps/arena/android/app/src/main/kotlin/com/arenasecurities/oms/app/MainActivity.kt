@@ -1,5 +1,6 @@
 package com.arenasecurities.oms.app
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FlutterFragmentActivity: required by local_auth (biometric login).
+class MainActivity : FlutterFragmentActivity()

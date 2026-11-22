@@ -2,7 +2,7 @@
 
 White-label monorepo for OMS broker-house trading apps. Each broker house is a
 small app in `apps/`; every screen and all logic live in `packages/` and are
-shared. Dart workspace + Melos 8, Flutter 3.47.6 pinned through FVM. State,
+shared. Dart workspace + Melos 8, Flutter 3.50.0 pinned through FVM (`.fvmrc`). State,
 routing and storage stay on GetX/GetStorage exactly as in the live app.
 
 ## Daily workflow
@@ -21,6 +21,8 @@ make run                # develop: Benemoy on UAT
 | Check a production-only issue | `make run ENV=prod` |
 | Test another broker house | `make run APP=fakhrul` |
 | Release to Play Store / App Store | `make appbundle` / `make ipa` (production automatically) |
+| Release that can receive code-push patches | `make sb-release-android` / `make sb-release-ios` |
+| Fix a Dart bug in the live app without a store review | `make sb-patch-android` / `make sb-patch-ios` |
 | Before pushing | `make check` |
 | iOS build complains about pods | `make pods` |
 | Strange build errors | `make clean`, then `make run` |
@@ -34,7 +36,7 @@ Rules of thumb:
   develop on Benemoy (the default). Switch `APP=` only for house-specific work.
 - **`fvm flutter ...`:** only for commands `make` does not cover, e.g.
   `fvm flutter pub add <package>` inside a package. Always prefix with `fvm`
-  so the pinned Flutter 3.47.6 is used. VS Code uses the same SDK after
+  so the pinned Flutter 3.50.0 is used. VS Code uses the same SDK after
   `make setup`.
 - **Pods:** `make run`/`make ipa` run `pod install` themselves; use
   `make pods` only when iOS reports a pods error.
@@ -47,6 +49,163 @@ Debug and press F5.
 A run needs `apps/<app>/env/<env>.json`. These files hold server URLs and are
 git-ignored; copy `env/example.json` to create them. Never put passwords or
 signing keys in them, since their values are compiled into the app.
+
+## Command reference
+
+Run every command from the workspace root. Two options work on most of them:
+
+- `APP=<house>` picks the broker house (default `benemoy`). `make apps` lists them.
+- `ENV=uat|prod` picks the servers. `make run` defaults to **UAT**; every
+  build, release, deploy and patch command defaults to **production**.
+
+### Setup and environment
+
+| Command | What it does |
+|---|---|
+| `make` / `make help` | Lists every command with a one-line description |
+| `make setup` | Points VS Code at the pinned Flutter, installs Melos, fetches the dependencies of every package. Run it the first time and after every `git pull` |
+| `make apps` | Lists the broker-house apps in `apps/` |
+| `make devices` | Lists connected phones, emulators and simulators |
+| `make doctor` | `flutter doctor`: checks Flutter, Xcode and Android Studio |
+
+### Run and build
+
+| Command | What it does |
+|---|---|
+| `make run` | Runs Benemoy on UAT on a connected device, with hot reload |
+| `make run ENV=prod` | Same, against production servers (reproduce live issues only) |
+| `make run APP=arena` | Runs another house |
+| `make apk` | Release APK for direct install/testing. Output: `apps/<house>/build/app/outputs/flutter-apk/` |
+| `make appbundle` | Play Store bundle (`.aab`). Output: `apps/<house>/build/app/outputs/bundle/release/` |
+| `make ipa` | App Store archive. Output: `apps/<house>/build/ios/ipa/` |
+
+Each one stops early with a clear message when `apps/<house>/env/<env>.json`
+is missing.
+
+### Quality checks
+
+| Command | What it does |
+|---|---|
+| `make analyze` | Strict analysis of every package; any warning or info fails |
+| `make test` | All unit and widget tests (`broker_config`, `oms_shared`) |
+| `make validate` | Checks every app's env files, brand assets and app ids |
+| `make check` | `analyze` + `test` + `validate`. Run before every push |
+
+### Store deploy (fastlane)
+
+| Command | What it does |
+|---|---|
+| `make deploy-android` | Builds and uploads to Google Play (production track, as a draft) from your Mac |
+| `make deploy-ios` | Builds and uploads to TestFlight from your Mac |
+
+CI does the same automatically when `prod` is pushed (see [CI/CD](#cicd)).
+Needs the signing keys and store credentials described in
+[docs/release.md](docs/release.md).
+
+### Shorebird code push
+
+| Command | What it does |
+|---|---|
+| `make sb-doctor` | Checks the app's Shorebird setup (`shorebird doctor` inside the app folder) |
+| `make sb-release-android` | Builds a Play Store `.aab` **and** registers it as a release on Shorebird |
+| `make sb-release-ios` | Builds an `.ipa` **and** registers it as a release on Shorebird |
+| `make sb-patch-android` | Builds the current Dart code and publishes it as a patch to the matching Android release |
+| `make sb-patch-ios` | Same for iOS |
+
+See [Shorebird code push](#shorebird-code-push-1) for when and how to use them.
+
+### Troubleshooting
+
+| Command | What it does |
+|---|---|
+| `make pods` | Reinstalls iOS CocoaPods. Use only when an iOS build reports a pods error |
+| `make clean` | Deletes the app's build output and pods, then fetches packages again. Use for strange build errors, then `make run` |
+
+### Broker houses
+
+| Command | What it does |
+|---|---|
+| `make new-app ID=x NAME="X Ltd" ANDROID_ID=com.x.app IOS_ID=com.x.app [EXCHANGE=dse\|cse\|both]` | Creates a new house app from Benemoy (see [Adding a broker house](#adding-a-broker-house)) |
+
+## Shorebird code push
+
+Shorebird replaces the Dart code of an installed app over the air, without
+a store review. It works **only** on builds made with `make sb-release-*`. A
+build made with `make appbundle`/`make ipa` or by CI never receives a patch.
+
+What a patch can and cannot change:
+
+- ✅ Dart code: screens, controllers, logic, models, `packages/` code
+- ❌ Native code (`android/`, `ios/`), Firebase config, new plugins, app
+  icon or name, `pubspec.yaml` version. These need a new store release.
+- ❌ Assets such as images (`assets/brand/`). These also need a new store release.
+
+### Release, then patch
+
+```sh
+# 1. Release: build, register on Shorebird, then upload to the store as usual
+make sb-release-android APP=benemoy
+make sb-release-ios     APP=benemoy
+#    upload: apps/benemoy/build/app/outputs/bundle/release/app-release.aab
+#            apps/benemoy/build/ios/ipa/*.ipa
+
+# 2. Later, a Dart-only fix on top of that release:
+make sb-patch-android APP=benemoy
+make sb-patch-ios     APP=benemoy
+```
+
+A patch goes to every user of the release whose version **and build number**
+match (`version: 1.2.3+45` in `apps/<house>/pubspec.yaml`). Keep that line
+unchanged when patching. A new version or build number always needs a new
+`sb-release`. Upload the exact file `sb-release` built; `make deploy-*`
+rebuilds with a new build number, so it does not count as that release. Shorebird shows what
+it will publish and asks for confirmation before a patch goes live.
+
+Before patching production:
+
+1. Test the fix with `make run ENV=prod` (or patch UAT first with `ENV=uat`).
+2. Make sure your checkout is the code of that release **plus the fix only**.
+   Every Dart change in the working tree ships to users.
+3. Run `make check`.
+
+### Safety checks built into the make targets
+
+Every `sb-*` command:
+
+- runs inside `apps/<house>/`, so the right `shorebird.yaml` is used;
+- builds with the Flutter version in `.fvmrc`, the same one as `make run`;
+- passes the entry point and `env/<env>.json`, like `make appbundle`;
+- refuses to run when the app has no `shorebird.yaml`;
+- refuses to run when another app uses the same `app_id`. A shared id would
+  send one house's patch to another house's users.
+
+### One-time setup
+
+```sh
+curl --proto '=https' --tlsv1.2 https://raw.githubusercontent.com/shorebirdtech/install/main/install.sh -sSf | bash
+shorebird login
+shorebird upgrade                      # keep the CLI current
+shorebird flutter versions list        # must list the version in .fvmrc
+```
+
+`shorebird login`, `upgrade` and `flutter versions list` work from any folder.
+To use raw `shorebird` commands, always `cd apps/<house>` first, never the workspace root.
+At the root, `shorebird doctor` reports a missing `shorebird.yaml`: do **not**
+run `shorebird doctor --fix` there.
+
+To give a new house Shorebird (once per app, from your Shorebird account):
+
+```sh
+cd apps/<house> && shorebird init --force
+```
+
+This creates the app on the Shorebird console and writes its own `app_id`
+into `apps/<house>/shorebird.yaml`. Commit that file. `make new-app` copies
+Benemoy's `shorebird.yaml`, so run `init` on every new house before its
+first `sb-release`; the make targets refuse to run until you do.
+
+Current Shorebird apps: benemoy, arena, cssl, tkshares (each with its own
+`app_id`). fakhrul is not set up yet.
 
 ## Layout
 
@@ -151,7 +310,8 @@ still missing. Full step-by-step guide: [docs/new-app.md](docs/new-app.md).
   all tests, `make validate`, Benemoy Android + iOS debug builds.
 - **Push to `prod`** (`.github/workflows/release.yml`): the same checks, then
   fastlane uploads Benemoy to **Google Play** (production, as a draft to roll
-  out) and **TestFlight**.
+  out) and **TestFlight**. These are plain Flutter builds, so they cannot
+  receive Shorebird patches; use `make sb-release-*` for that.
 
 Secrets, store setup and the release steps: [docs/release.md](docs/release.md).
 
@@ -166,8 +326,6 @@ Secrets, store setup and the release steps: [docs/release.md](docs/release.md).
 
 Every package, `oms_shared` included, analyzes with zero issues and CI runs
 `dart analyze --fatal-infos`, so any new warning or info fails the build.
-# oms_trading_workspace
-# oms_trading_workspace
 
 ## 🧠 Claude AI Development System
 

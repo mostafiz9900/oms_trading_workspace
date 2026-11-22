@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import '../helpers/app_helper.dart';
 
 import 'package:connectivity_plus/connectivity_plus.dart' as connectivity;
@@ -18,12 +16,17 @@ class NetworkUtil {
     return !connectivityResult.contains(connectivity.ConnectivityResult.none);
   }
 
+  /// Called before each favourites / account / login request. It used to
+  /// resolve example.com first (a DNS round trip on every tap, and a false
+  /// "no internet" where that name is blocked). The phone's own connectivity
+  /// state answers at once; a connection without internet makes the request
+  /// itself fail with the server error message.
   static Future<bool> checkInternetConnection() async {
     try {
-      final result = await InternetAddress.lookup('example.com');
-      return result.isNotEmpty && result[0].rawAddress.isNotEmpty;
-    } on SocketException {
-      return false;
+      return await isConnected();
+    } catch (_) {
+      // Connectivity unavailable on this device: let the request decide.
+      return true;
     }
   }
 

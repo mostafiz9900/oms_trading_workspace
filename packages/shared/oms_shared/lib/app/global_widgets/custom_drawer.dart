@@ -5,6 +5,7 @@ import '../core/utils/extensions/app_context.dart';
 import '../core/utils/helpers/app_helper.dart';
 import '../core/utils/helpers/log_helper.dart';
 import '../core/values/assets.dart';
+import '../core/values/biometric_config.dart';
 import '../core/values/colors.dart';
 import '../core/values/space.dart';
 import '../core/values/storage.dart';
@@ -245,9 +246,9 @@ class CustomDrawer extends StatelessWidget {
                           image: GetPlatform.isIOS
                               ? Assets.svgImageFaceId
                               : Assets.svgImageFingerScan,
-                          title: homeCon.userInfo.b == false
-                              ? "Biometric Enable"
-                              : 'Biometric Disable',
+                          title: _biometricIsOn(homeCon)
+                              ? 'Biometric Disable'
+                              : "Biometric Enable",
                           onTap: () async {
                             printLog('${homeCon.userInfo.b}');
                             Get.back();
@@ -256,6 +257,9 @@ class CustomDrawer extends StatelessWidget {
                                 ) ==
                                 null) {
                               Helpers.showLoginRequiredDialog();
+                            } else if (BiometricConfig.secureMultiAccount) {
+                              // Shows its own result; nothing else to close.
+                              await homeCon.toggleSecureBiometric();
                             } else {
                               Get.back();
                               final success = await homeCon
@@ -263,7 +267,7 @@ class CustomDrawer extends StatelessWidget {
                               printLog('success:: $success');
                               if (success) {
                                 Helpers.snackBarForSuccess2(
-                                  bodyText: "Biometric auth seccess",
+                                  bodyText: "Biometric auth success",
                                 );
                               } else {
                                 Helpers.snackbarForErorr2(
@@ -560,6 +564,17 @@ class CustomDrawer extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Secure flow: on when this phone has fingerprint login for the signed-in
+  /// account. Previous flow: the server flag, as before.
+  static bool _biometricIsOn(HomeController homeCon) {
+    if (!BiometricConfig.secureMultiAccount) {
+      return homeCon.userInfo.b != false;
+    }
+    final user = homeCon.userInfo;
+    return homeCon.bioCon.accountFor(user.userDetail?.boId ?? user.username) !=
+        null;
   }
 }
 

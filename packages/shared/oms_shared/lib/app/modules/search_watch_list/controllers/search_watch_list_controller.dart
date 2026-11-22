@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../../core/utils/helpers/log_helper.dart';
 import '../../../data/models/response/market_model.dart';
 import '../../home/controllers/home_controller.dart';
 
@@ -19,7 +18,7 @@ class SearchWatchListController extends GetxController {
     super.onInit();
     allItems.addAll(homeController.marketList);
     filteredItems = List.from(allItems);
-    selectSector = homeController.filtersSectorList.first;
+    selectSector = homeController.filtersSectorList.firstOrNull;
     textController.addListener(() {
       search(textController.text);
     });
@@ -33,7 +32,6 @@ class SearchWatchListController extends GetxController {
   }
 
   void search(String query) {
-    printLog('data: ${allItems.first.toJson()}');
     if (query.isEmpty) {
       filteredItems = allItems;
     } else {
@@ -49,7 +47,6 @@ class SearchWatchListController extends GetxController {
   }
 
   void searchSector(String query) {
-    printLog('data: ${allItems.first.toJson()}');
     selectSector = query;
     if (query == 'All') {
       filteredItems = allItems;

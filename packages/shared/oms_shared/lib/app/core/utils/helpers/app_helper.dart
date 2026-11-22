@@ -52,20 +52,7 @@ class Helpers {
     );
     var res = StorageService.getMap(StorageConstants.userInfo);
     if (deviceId == null && res != null) {
-      UserProfile? user = UserProfile.fromJson(res);
-      // Generate UUID
-      final uuidPart = _uuid.v4();
-      // Generate random bytes
-      final randomBytes = List<int>.generate(16, (_) => _random.nextInt(256));
-      final randomPart = base64Url.encode(randomBytes);
-      // Current timestamp
-      final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
-      // Combine all parts with the secret key
-      final combined = "${user.id}$uuidPart$randomPart$timestamp$_uniqueKey";
-      // Hash with SHA-256
-      final digest = crypto_info.sha256
-          .convert(utf8.encode(combined))
-          .toString();
+      final digest = newBiometricKey(UserProfile.fromJson(res).id);
       printLog('shat key:: $digest');
       // Save hashed device ID
       await StorageService.save(StorageConstants.deviceSecIdKey, digest);
@@ -74,6 +61,18 @@ class Helpers {
     printLog('shat key:: $deviceId');
 
     return deviceId;
+  }
+
+  /// A fresh, random biometric key. Made on every enable: the server logs a
+  /// key into the account that registered it last, so a key shared by two
+  /// accounts on one phone opened the wrong account.
+  static String newBiometricKey(int? userId) {
+    final uuidPart = _uuid.v4();
+    final randomBytes = List<int>.generate(16, (_) => _random.nextInt(256));
+    final randomPart = base64Url.encode(randomBytes);
+    final timestamp = DateTime.now().millisecondsSinceEpoch.toString();
+    final combined = "$userId$uuidPart$randomPart$timestamp$_uniqueKey";
+    return crypto_info.sha256.convert(utf8.encode(combined)).toString();
   }
 
   static String formatTimeToString(String rawTime) {

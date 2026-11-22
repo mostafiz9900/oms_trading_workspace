@@ -317,6 +317,7 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                                           1,
                                           model.orderBook!,
                                           sourceScope: ExchangeScope.watchlist,
+                                          selectedMarket: model,
                                         );
                                         FocusManager.instance.primaryFocus
                                             ?.unfocus();
@@ -333,6 +334,7 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                                           context: context,
                                           orderBookId: model.orderBook!,
                                           shortName: model.shortName ?? "",
+                                          sourceScope: ExchangeScope.watchlist,
                                         );
                                       }
                                     },
@@ -368,6 +370,7 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                                           1,
                                           model.orderBook!,
                                           sourceScope: ExchangeScope.watchlist,
+                                          selectedMarket: model,
                                         );
                                         FocusManager.instance.primaryFocus
                                             ?.unfocus();
@@ -380,6 +383,7 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                                           context: context,
                                           orderBookId: model.orderBook!,
                                           shortName: model.shortName ?? "",
+                                          sourceScope: ExchangeScope.watchlist,
                                         );
                                       }
                                     },

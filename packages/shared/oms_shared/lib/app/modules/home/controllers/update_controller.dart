@@ -1,12 +1,16 @@
-import 'package:cupertino_ui/cupertino_ui.dart';
 import 'package:flutter_in_store_app_version_checker/flutter_in_store_app_version_checker.dart';
-import 'package:new_version_plus/new_version_plus.dart';
 
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/app_config.dart';
 
 import 'package:getxify/getxify.dart';
 
+/// Force-update check against the Play Store / App Store.
+///
+/// Uses flutter_in_store_app_version_checker only. new_version_plus (which
+/// did the same check) was removed on 2026-11-22: it pins win32 5 and so
+/// blocked flutter_secure_storage 11 (biometric prompt on every read).
+/// Rule unchanged: the store version is newer than this app → force update.
 class UpdateController extends GetxController {
   bool forceUpdate = false;
   String updateUrl = "";
@@ -18,20 +22,14 @@ class UpdateController extends GetxController {
   // Store URLs
   String get androidUrl => AppConfig.profile.store.playStoreUrl;
   String get iosUrl => AppConfig.profile.store.appStoreUrl;
+
   @override
   void onInit() {
     super.onInit();
     checkVersion();
-    checkVersion2();
   }
 
   final _checker = InStoreAppVersionChecker.instance;
-  final newVersion = NewVersionPlus(
-    iOSId: AppConfig.profile.store.iosBundleId,
-    androidId: AppConfig.profile.store.androidPackageId,
-    androidPlayStoreCountry: "es_ES",
-    androidHtmlReleaseNotes: true, //support country code
-  );
 
   Future<void> checkVersion() async {
     try {
@@ -43,19 +41,16 @@ class UpdateController extends GetxController {
           locale: 'en',
         ),
       );
-      var status = await newVersion.getVersionStatus();
-      if (status != null) {
-        debugPrint(status.releaseNotes);
-        debugPrint(status.appStoreLink);
-        debugPrint(status.localVersion);
-        debugPrint(status.storeVersion);
-        debugPrint(status.canUpdate.toString());
-      }
       printLog('App url         : ${result.appURL}');
       printLog('Can update      : ${result.canUpdate}');
       printLog('Current version : ${result.currentVersion}');
       printLog('New version     : ${result.newVersion}');
       printLog('Error           : ${result.errorMessage}');
+      applyStoreVersion(
+        current: result.currentVersion,
+        latest: result.newVersion,
+        storeUrl: result.appURL,
+      );
     } catch (e) {
       forceUpdate = false;
       update();
@@ -63,44 +58,35 @@ class UpdateController extends GetxController {
     }
   }
 
-  Future<void> checkVersion2() async {
-    try {
-      final status = await newVersion.getVersionStatus();
-
-      if (status == null) {
-        debugPrint("Version status is null");
-        return;
-      }
-
-      debugPrint("Local Version: ${status.localVersion}");
-      debugPrint("Store Version: ${status.storeVersion}");
-      debugPrint("Can Update   : ${status.canUpdate}");
-      debugPrint("App Store URL: ${status.appStoreLink}");
-      final current = status.localVersion;
-      final latest = status.storeVersion;
-      if (status.canUpdate) {
-        printLog('state can update');
-
-        if (_isLower(current, latest)) {
-          forceUpdate = true;
-          updateUrl = status.appStoreLink;
-          androidLatestVersion = latest;
-          iosLatestVersion = latest;
-          update();
-        }
-        // show built-in dialog
-      }
-    } catch (e) {
-      debugPrint("Version check failed: $e");
-    }
+  /// Turns on the force-update dialog when [latest] (store) is newer than
+  /// [current] (this app).
+  void applyStoreVersion({
+    required String? current,
+    required String? latest,
+    String? storeUrl,
+  }) {
+    if (latest == null || !isLower(current, latest)) return;
+    forceUpdate = true;
+    updateUrl = (storeUrl != null && storeUrl.isNotEmpty)
+        ? storeUrl
+        : (GetPlatform.isIOS ? iosUrl : androidUrl);
+    androidLatestVersion = latest;
+    iosLatestVersion = latest;
+    update();
   }
 
-  bool _isLower(String? current, String? latest) {
+  /// `1.2.3` < `1.2.10`; build suffixes (`+45`) are ignored.
+  static bool isLower(String? current, String? latest) {
     if (current == null || latest == null) return false;
 
-    final c = current.split('.').map((e) => int.tryParse(e) ?? 0).toList();
-
-    final l = latest.split('.').map((e) => int.tryParse(e) ?? 0).toList();
+    List<int> parts(String v) => v
+        .split('+')
+        .first
+        .split('.')
+        .map((e) => int.tryParse(e.trim()) ?? 0)
+        .toList();
+    final c = parts(current);
+    final l = parts(latest);
 
     // normalize length
     while (c.length < l.length) {

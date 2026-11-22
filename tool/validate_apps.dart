@@ -199,6 +199,8 @@ void _validateApp(Directory app) {
   );
   _unique(_androidIds, androidId, name, 'Android applicationId');
   _unique(_iosIds, iosId, name, 'iOS bundle id');
+  _validateMainActivity(app, name);
+  _validateNoBackup(app, name);
   _expect(
     File('${app.path}/android/app/google-services.json').existsSync(),
     name,
@@ -208,6 +210,92 @@ void _validateApp(Directory app) {
     File('${app.path}/ios/Runner/GoogleService-Info.plist').existsSync(),
     name,
     'missing ios/Runner/GoogleService-Info.plist (run flutterfire configure)',
+  );
+}
+
+/// Biometric login (local_auth) needs the Android activity the manifest
+/// starts (`.MainActivity` in the Gradle namespace) to be a
+/// FlutterFragmentActivity; with FlutterActivity every fingerprint prompt
+/// fails.
+void _validateMainActivity(Directory app, String name) {
+  final namespace =
+      _match(
+        '${app.path}/android/app/build.gradle',
+        r'''namespace\s*=?\s*["']([^"']+)["']''',
+      ) ??
+      _match(
+        '${app.path}/android/app/build.gradle.kts',
+        r'''namespace\s*=?\s*["']([^"']+)["']''',
+      );
+  if (namespace == null) {
+    _errors.add('$name: could not read the Android namespace');
+    return;
+  }
+  final sources = Directory('${app.path}/android/app/src/main');
+  final activity = sources.existsSync()
+      ? sources
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('/MainActivity.kt'))
+            .map((f) => f.readAsStringSync())
+            .where(
+              (source) => RegExp(
+                '^package ${RegExp.escape(namespace)}\\s*\$',
+                multiLine: true,
+              ).hasMatch(source),
+            )
+            .firstOrNull
+      : null;
+  _expect(
+    activity != null,
+    name,
+    'no MainActivity.kt in package $namespace (the manifest starts .MainActivity)',
+  );
+  if (activity == null) return;
+  _expect(
+    RegExp(r'class\s+MainActivity\s*:\s*FlutterFragmentActivity\b')
+        .hasMatch(activity),
+    name,
+    'MainActivity must extend FlutterFragmentActivity (biometric login)',
+  );
+}
+
+/// Tokens, saved login data and biometric keys must not leave the phone
+/// through Android cloud backup or a device-to-device transfer.
+void _validateNoBackup(Directory app, String name) {
+  final manifest = File('${app.path}/android/app/src/main/AndroidManifest.xml');
+  if (!manifest.existsSync()) {
+    _errors.add('$name: missing android/app/src/main/AndroidManifest.xml');
+    return;
+  }
+  final source = manifest.readAsStringSync();
+  _expect(
+    source.contains('android:allowBackup="false"'),
+    name,
+    'AndroidManifest.xml must set android:allowBackup="false"',
+  );
+  _expect(
+    source.contains('android:dataExtractionRules="@xml/data_extraction_rules"'),
+    name,
+    'AndroidManifest.xml must set android:dataExtractionRules '
+    '(device transfers ignore allowBackup on Android 12+)',
+  );
+  for (final permission in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) {
+    _expect(
+      RegExp('android\\.permission\\.$permission"\\s+tools:node="remove"')
+          .hasMatch(source),
+      name,
+      'AndroidManifest.xml must remove $permission (added by safe_device)',
+    );
+  }
+  final rules = File(
+    '${app.path}/android/app/src/main/res/xml/data_extraction_rules.xml',
+  );
+  _expect(
+    rules.existsSync() &&
+        rules.readAsStringSync().contains('<device-transfer>'),
+    name,
+    'res/xml/data_extraction_rules.xml must exclude device transfers',
   );
 }
 

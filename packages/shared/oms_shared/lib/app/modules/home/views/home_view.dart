@@ -105,9 +105,12 @@ class HomeView extends StatelessWidget {
 
   Scaffold buildScafoldWidget(HomeController homeCon, BuildContext context) {
     return Scaffold(
+      // const tabs: a bare HomeController update() (tab change, etc.) must
+      // not rebuild all six pages. Each page redraws itself through its own
+      // GetBuilders; only id-less ones still follow a bare update().
       body: IndexedStack(
         index: homeCon.currentIndex,
-        children: [
+        children: const [
           MarketWidget(),
           QuoteWidget(),
           WatchListWidget(),

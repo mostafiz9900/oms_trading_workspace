@@ -159,6 +159,8 @@ mixin HomeNavigationMixin on HomeState {
         if (favCatList.isNotEmpty) {
           selectTable(favCatList.first.id!);
         } else {
+          // Show the tab (with its loader) now, not after the network call.
+          update();
           await getFavCategory();
           if (favCatList.isNotEmpty) {
             selectTable(favCatList.first.id!);
@@ -196,6 +198,7 @@ mixin HomeNavigationMixin on HomeState {
     int index,
     MarketIdentifier orderBookId, {
     ExchangeScope sourceScope = ExchangeScope.quoteTrade,
+    MarketModel? selectedMarket,
   }) async {
     printLog('index nab bar :: $index');
     if ((index == 1 || index == 5) &&
@@ -218,10 +221,11 @@ mixin HomeNavigationMixin on HomeState {
         currentTabIndexQuote = 0;
         update();
         printLog('orderBookId:: $orderBookId');
-        await manageMarketDepth(orderBookId);
-        subscribeTimeAndSales("tsm", "01", "$orderBookId");
-        subscribeTimeAndSales("tsb", "02", "$orderBookId");
-        subscribeTimeAndSales("news_hist", "04", "$orderBookId");
+        await manageMarketDepth(
+          orderBookId,
+          selectedMarket: selectedMarket,
+        );
+        _subscribeQuoteFeeds(orderBookId);
       } else if (index == 2) {
         printLog('change tab index $index');
         currentIndex = index;
@@ -248,6 +252,9 @@ mixin HomeNavigationMixin on HomeState {
         } else {
           currentIndex = index;
           await manageMarketDepth(orderBookId);
+          // Details shares this stock: load its time & sales and news too, so
+          // Details is not left on the previous stock's tape.
+          _subscribeQuoteFeeds(orderBookId);
           printLog('change tab index=== $currentIndex');
           update();
         }
@@ -257,5 +264,12 @@ mixin HomeNavigationMixin on HomeState {
     }
     printLog('currentIndex :: $currentIndex');
     update();
+  }
+
+  /// Time & sales, trade history and news of the stock Details/Trade show.
+  void _subscribeQuoteFeeds(MarketIdentifier orderBookId) {
+    subscribeTimeAndSales("tsm", "01", "$orderBookId");
+    subscribeTimeAndSales("tsb", "02", "$orderBookId");
+    subscribeTimeAndSales("news_hist", "04", "$orderBookId");
   }
 }

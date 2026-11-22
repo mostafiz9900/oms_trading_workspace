@@ -61,7 +61,10 @@ mixin MarketDepthMixin on HomeState {
   }
 
   @override
-  Future<void> manageMarketDepth(MarketIdentifier newOrderBookId) async {
+  Future<void> manageMarketDepth(
+    MarketIdentifier newOrderBookId, {
+    MarketModel? selectedMarket,
+  }) async {
     printLog('newOrderBookId:: $newOrderBookId');
     if (newOrderBookId == 0) {
       await markerInfo();
@@ -74,10 +77,10 @@ mixin MarketDepthMixin on HomeState {
       _sendMarketDepthPayload(AppConstants.unsubscribe, oldOrderBookId);
       _sendMarketDepthPayload(AppConstants.subscribe, newOrderBookId);
       await StorageService.save(_selectedOrderBookKey, newOrderBookId);
-      await markerInfo();
+      await markerInfo(selectedMarket: selectedMarket);
     } else {
       _sendMarketDepthPayload(AppConstants.subscribe, newOrderBookId);
-      await markerInfo();
+      await markerInfo(selectedMarket: selectedMarket);
     }
   }
 }

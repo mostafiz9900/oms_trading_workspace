@@ -59,7 +59,7 @@ mixin QuoteMixin on HomeState {
   }
 
   @override
-  Future<void> markerInfo() async {
+  Future<void> markerInfo({MarketModel? selectedMarket}) async {
     // An explicit saved/search selection supersedes any pending exchange
     // reselection waiting for the previous venue's feed.
     _quoteInstrumentAfterSwitch = null;
@@ -67,16 +67,18 @@ mixin QuoteMixin on HomeState {
         await StorageService.read(_selectedOrderBookKey) ?? 0;
     final marketList = shownMarket.quotes;
 
-    if (orderBook == 0 || marketList.isEmpty) {
+    if (orderBook == 0) {
       _clearSelectedInstrument();
       return;
     }
 
     // Restore only the saved item for this exchange; never choose index 0 as
     // a fallback when there is no saved or matching selection.
-    final selected = marketList.firstWhereOrNull(
-      (quote) => quote.orderBook == orderBook,
-    );
+    final selected = selectedMarket?.orderBook == orderBook
+        ? selectedMarket
+        : marketList.firstWhereOrNull(
+            (quote) => quote.orderBook == orderBook,
+          );
     if (selected == null) {
       _clearSelectedInstrument();
       return;

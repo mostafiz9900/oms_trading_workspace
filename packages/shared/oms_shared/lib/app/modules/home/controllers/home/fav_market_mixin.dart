@@ -157,6 +157,11 @@ mixin FavMarketMixin on HomeState {
       if (res?.success == true) {
         favAllMarketData = res!.data!;
         update();
+        // Watch List rows show the heart from isFav(); that page redraws
+        // through its own controller, not through a bare update().
+        if (Get.isRegistered<WatchListController>()) {
+          Get.find<WatchListController>().update(['watchListUI']);
+        }
       }
     } else {
       NetworkUtil.networkErrorMessage();
@@ -289,9 +294,13 @@ mixin FavMarketMixin on HomeState {
         printLog('res::: ${res?.data}');
         List<FavouriteModel>? result = res?.data;
         isGetFavCat = false;
-        favCatList.assignAll(result!);
-        selectedTableId = favCatList.first.id!;
-        getFavMarketData(favCatList.first.id!);
+        favCatList.assignAll(result ?? const []);
+        // No tables yet: show the empty state (first threw, so the loader
+        // never stopped).
+        if (favCatList.isNotEmpty) {
+          selectedTableId = favCatList.first.id!;
+          getFavMarketData(favCatList.first.id!);
+        }
         update();
         for (var item in favCatList) {
           printLog(item.toJson());

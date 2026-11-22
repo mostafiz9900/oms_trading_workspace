@@ -29,12 +29,19 @@ import '../../../data/models/response/verify_otp.dart';
 import '../../../data/models/response/verify_selected_media.dart';
 import '../views/signup_verify_otp.dart';
 import '../views/signup_verify_input_media.dart';
+import '../../../core/values/biometric_config.dart';
+import '../../../data/models/biometric_account.dart';
+import '../../../data/models/response/user_profile.dart';
+import '../../../data/services/biometric_key_store.dart';
 import 'biometric_controller.dart';
 import 'token_controller.dart';
 
 class AuthController extends GetxController {
   final AuthRepository authRepository;
   AuthController({required this.authRepository});
+
+  static const _serverNotResponding =
+      'Server not responding. Please try again.';
 
   static const _fieldDisposeDelay = Duration(seconds: 1);
 
@@ -138,7 +145,10 @@ class AuthController extends GetxController {
           isLoading = false;
           update();
         }
-      } on Exception catch (e) {
+      } catch (e) {
+        // Errors too: a timeout leaves the response body null and
+        // res.body[...] throws an Error, which left the button spinning.
+        Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
         printLog('login error :: $e');
         isLoading = false;
         update();
@@ -150,7 +160,12 @@ class AuthController extends GetxController {
     }
   }
 
-  Future<dynamic> loginBiometric(String bioToken) async {
+  /// [beforeHome] runs after a successful login, before Home opens (the
+  /// secure flow records which account logged in).
+  Future<dynamic> loginBiometric(
+    String bioToken, {
+    Future<void> Function(UserProfile user)? beforeHome,
+  }) async {
     if (await NetworkUtil.checkInternetConnection()) {
       try {
         isLoading = true;
@@ -173,6 +188,10 @@ class AuthController extends GetxController {
             StorageConstants.userInfo,
             res.data!.toJson(),
           );
+          // The server says whose key this is (also records it for devices
+          // that enabled biometric before owners were recorded).
+          await bioCon.rememberOwner(res.data!.id);
+          if (beforeHome != null) await beforeHome(res.data!);
           if (Get.isRegistered<SessionTimeoutService>()) {
             Get.find<SessionTimeoutService>().resetForNewSession();
           }
@@ -184,7 +203,10 @@ class AuthController extends GetxController {
           isLoading = false;
           update();
         }
-      } on Exception catch (e) {
+      } catch (e) {
+        // Errors too: a timeout leaves the response body null and
+        // res.body[...] throws an Error, which left the button spinning.
+        Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
         printLog('login error :: $e');
         isLoading = false;
         update();
@@ -234,6 +256,78 @@ class AuthController extends GetxController {
     await loginBiometric(decureDeviceId);
 
     return true;
+  }
+
+  /// Secure flow, fingerprint button: one account (or only the previous
+  /// flow's login) logs in at once; several open [choose] ("Log in as").
+  Future<void> startSecureBiometricLogin({
+    required Future<BiometricAccountChoice?> Function() choose,
+  }) async {
+    final accounts = bioCon.accounts;
+    final count = accounts.length + (bioCon.hasLegacyLogin ? 1 : 0);
+    if (count == 0) return;
+    if (count == 1) {
+      return loginWithSecureBiometric(
+        accounts.isEmpty ? null : accounts.single,
+      );
+    }
+    final choice = await choose();
+    if (choice != null) await loginWithSecureBiometric(choice.account);
+  }
+
+  /// Secure flow: logs in with [account]'s key, or with the previous flow's
+  /// key when [account] is null (moving it into the secure store on the
+  /// way). Exactly one fingerprint prompt; cancelling shows nothing.
+  Future<void> loginWithSecureBiometric(BiometricAccount? account) async {
+    if (account == null) return _loginWithLegacyKey();
+    final String? key;
+    try {
+      key = await bioCon.keyFor(account, reason: 'Log in with fingerprint');
+    } on BiometricException catch (e) {
+      bioCon.showFailure(e.failure);
+      return;
+    }
+    if (key == null) {
+      Helpers.snackbarForErorr2(
+        bodyText:
+            'The fingerprints on this phone changed, so fingerprint login was '
+            'turned off for ${account.label}. Log in with your password and '
+            'turn it on again.',
+      );
+      return;
+    }
+    await loginBiometric(key, beforeHome: (_) => bioCon.markUsed(account.boId));
+  }
+
+  Future<void> _loginWithLegacyKey() async {
+    final legacyKey = bioCon.legacyKey;
+    if (legacyKey == null || legacyKey.isEmpty) return;
+    final String slot;
+    try {
+      // The prompt that stores the key is the fingerprint check.
+      slot = await bioCon.storeKey(
+        legacyKey,
+        reason: 'Log in with fingerprint',
+      );
+    } on BiometricException catch (e) {
+      bioCon.showFailure(e.failure);
+      return;
+    }
+    await loginBiometric(
+      legacyKey,
+      beforeHome: (user) async {
+        final boId = user.userDetail?.boId ?? user.username;
+        if (boId == null || boId.isEmpty) return;
+        await bioCon.adoptLegacy(
+          BiometricAccount(
+            boId: boId,
+            slot: slot,
+            email: user.email,
+            lastUsedAt: DateTime.now().millisecondsSinceEpoch,
+          ),
+        );
+      },
+    );
   }
 
   /// BiometricController function to enable or disable based on current status
@@ -299,7 +393,10 @@ class AuthController extends GetxController {
             isLoadingRegister = false;
             update();
           }
-        } on Exception catch (e) {
+        } catch (e) {
+          // Errors too: a timeout leaves the response body null and
+          // res.body[...] throws an Error, which left the button spinning.
+          Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
           printLog('register error :: $e');
           isLoadingRegister = false;
           update();
@@ -337,7 +434,10 @@ class AuthController extends GetxController {
             isLoadingVerifyBoId = false;
             update();
           }
-        } on Exception catch (e) {
+        } catch (e) {
+          // Errors too: a timeout leaves the response body null and
+          // res.body[...] throws an Error, which left the button spinning.
+          Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
           printLog('verifyBoiId error :: $e');
           isLoadingVerifyBoId = false;
           update();
@@ -384,7 +484,10 @@ class AuthController extends GetxController {
           selectMediaLoading = false;
           update();
         }
-      } on Exception catch (e) {
+      } catch (e) {
+        // Errors too: a timeout leaves the response body null and
+        // res.body[...] throws an Error, which left the button spinning.
+        Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
         selectMediaLoading = false;
         update();
         printLog('selectMediaInfo error :: $e');
@@ -444,7 +547,10 @@ class AuthController extends GetxController {
             update();
           }
         }
-      } on Exception catch (e) {
+      } catch (e) {
+        // Errors too: a timeout leaves the response body null and
+        // res.body[...] throws an Error, which left the button spinning.
+        Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
         verifyMediaLoading = false;
         update();
         printLog('verifyMedia error :: $e');
@@ -486,7 +592,10 @@ class AuthController extends GetxController {
             update();
           }
         }
-      } on Exception catch (e) {
+      } catch (e) {
+        // Errors too: a timeout leaves the response body null and
+        // res.body[...] throws an Error, which left the button spinning.
+        Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
         verifyOtpLoading = false;
         update();
         printLog('verifyOtp error :: $e');
@@ -532,7 +641,10 @@ class AuthController extends GetxController {
             update();
           }
         }
-      } on Exception catch (e) {
+      } catch (e) {
+        // Errors too: a timeout leaves the response body null and
+        // res.body[...] throws an Error, which left the button spinning.
+        Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
         loadingForgotPass = false;
         update();
         printLog('forgotPassword error :: $e');
@@ -562,7 +674,10 @@ class AuthController extends GetxController {
           verifyOtpLoading = false;
           update();
         }
-      } on Exception catch (e) {
+      } catch (e) {
+        // Errors too: a timeout leaves the response body null and
+        // res.body[...] throws an Error, which left the button spinning.
+        Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
         verifyOtpLoading = false;
         update();
         printLog('verifyOtp error :: $e');
@@ -589,6 +704,11 @@ class AuthController extends GetxController {
         if (isSuccess) {
           verifyOtpLoading = false;
           update();
+          // New password: fingerprint login of this account must be turned
+          // on again (the server keeps old keys after a reset).
+          if (BiometricConfig.secureMultiAccount) {
+            await bioCon.removeByEmail(email);
+          }
 
           // 🚀 ফিক্স ১: গ্লোবালি ফোকাস এবং কীবোর্ড হাইড করা হলো
           FocusManager.instance.primaryFocus?.unfocus();
@@ -601,7 +721,10 @@ class AuthController extends GetxController {
           verifyOtpLoading = false;
           update();
         }
-      } on Exception catch (e) {
+      } catch (e) {
+        // Errors too: a timeout leaves the response body null and
+        // res.body[...] throws an Error, which left the button spinning.
+        Helpers.snackbarForErorr2(bodyText: _serverNotResponding);
         verifyOtpLoading = false;
         update();
         printLog('resetPassword error :: $e');

@@ -49,7 +49,9 @@ class TradeWidget extends StatelessWidget {
               children: [
                 // DSE | CSE; shows only for houses on both exchanges.
                 const ExchangeSwitcher(scope: ExchangeScope.quoteTrade),
-                const AppbarRightSearchTapWidget(targetIndex: 5),
+                // Search icon: the picked stock opens in Details. Tapping the
+                // stock name (BankPercentageWidget) searches and stays here.
+                const AppbarRightSearchTapWidget(targetIndex: 1),
               ],
             ),
           ),

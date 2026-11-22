@@ -88,6 +88,34 @@
 - **How to Avoid**: in hot paths (sockets, switch, timers) use `update([id])`; the switch now redraws Favourites only while that tab is open (`FavMarketMixin._redrawFavIfShown`). Measure on a low-end phone in `--profile` (debug is several times slower).
 - **Discovered**: 2026-11-09
 
+#### DSE/CSE — scoped Details/Trade navigation must preserve exchange and listing
+- **What Happens**: each page has its own exchange (`ExchangeScope.market/watchlist/favorites/portfolio/topShare/search`); Details and Trade share `quoteTrade`. A call without `sourceScope` can open a CSE order-book id on DSE. Also, a watchlist tap can coincide with a quote-feed refresh: resolving only by id against the active feed can leave Details empty or select a different listing.
+- **How to Avoid**: pass `sourceScope: ExchangeScope.<page>` on every tap *and* long-press from a scoped page; on watchlist taps, pass the tapped `MarketModel` as `selectedMarket` so Details does not depend on the feed flush. Search results need no scope (`SearchHelper.open` copies it to `quoteTrade`). Calls inside Quote/Trade keep the default.
+- **Discovered**: 2026-11-22
+
+#### Performance — the six Home tabs are const: a bare update() no longer redraws whole pages
+- **What Happens**: `home_view.dart` builds the IndexedStack tabs `const` (2026-11-22). A bare `HomeController.update()` now redraws only HomeView's scaffold/nav bar and the *id-less* `GetBuilder<HomeController>`s inside tabs; a tab's top-level build and id'd builders no longer re-run.
+- **How to Avoid**: a page that shows HomeController state must read it inside its own GetBuilder. Watch List is a `WatchListController` page: its rows read `HomeController.isFav()`, so `getFavoriteAllMarketData` also calls `WatchListController.update(['watchListUI'])` — do the same for any new HomeController state shown there.
+- **Discovered**: 2026-11-22
+
+#### Network — `NetworkUtil.checkInternetConnection()` is a connectivity check, not a DNS probe
+- **What Happens**: until 2026-11-22 it resolved example.com before every favourites/account/login request (extra round trip per tap; false "no internet" where blocked). It now reads connectivity_plus (`isConnected()`); connected-without-internet surfaces the request's own error.
+- **How to Avoid**: don't reintroduce a per-tap DNS/HTTP probe. In tests use `setTestNetwork('wifi'|'none')`.
+- **Discovered**: 2026-11-22
+
+#### Auth — repositories throw Errors on timeout; catch all in controllers
+- **What Happens**: BaseProvider returns a response with a null body on timeout/no connection; `res.body["message"]` then throws `NoSuchMethodError` (an Error). `on Exception catch` missed it and every auth button spun forever.
+- **How to Avoid**: auth controller handlers use `catch (e)` + "Server not responding" snackbar; keep that for new handlers (locked by `auth_controller_loading_test.dart`).
+- **Discovered**: 2026-11-22
+
+#### Biometric — two flows behind `BiometricConfig.secureMultiAccount`; Android needs FlutterFragmentActivity
+- **What Happens**: local_auth / Keystore prompts need the manifest's `.MainActivity` to extend `FlutterFragmentActivity` (`make validate` checks it). The server logs a key into the account that registered it **last**, so a key may never be shared by two accounts.
+- **Secure flow (flag true)**: per-account key in Keystore/Keychain (`BiometricKeyStore`), records in GetStorage `biometric_accounts_v2` (BO id, random slot, email), max 3, chooser `BiometricAccountSheet`. Read/write = one fingerprint prompt each; cancel shows nothing. Key gone (new fingerprint enrolled / reinstall) → record removed + message. iOS wipes Keychain on first run of an install (marker `biometric_v2_installed`). Old plain key moved on first use, then deleted. Password change/reset removes that account's entry.
+- **Previous flow (flag false)**: unchanged code paths (drawer `enableDisableBiometric`, login `loginWithBiometric`).
+- **Tests**: a controller created in `setUp` of a widget test can leave futures that never complete inside the fake clock → pre-save `biometric_v2_installed` or create controllers in the test body. Drain snackbars (100 ms pumps) before teardown, or the next test hangs.
+- **Open**: backend does not revoke keys on password change; no challenge-response.
+- **Discovered**: 2026-11-22
+
 ## Template
 #### [Module] — [Title]
 - **What Happens**:

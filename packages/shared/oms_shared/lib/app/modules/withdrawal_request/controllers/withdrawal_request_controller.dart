@@ -9,6 +9,7 @@ import '../../home/controllers/home_controller.dart';
 import '../../../data/models/request/withdraw_request.dart';
 import '../../../data/models/response/withdraw_model.dart';
 import '../../../core/utils/extensions/app_context.dart';
+import '../../auth/controllers/biometric_controller.dart';
 
 class WithdrawalRequestController extends GetxController {
   HomeController homeController = Get.find<HomeController>();
@@ -132,6 +133,10 @@ class WithdrawalRequestController extends GetxController {
     update();
 
     try {
+      // Fingerprint before money leaves the account (not asked again within
+      // 5 minutes; phones without usable biometrics are not asked).
+      if (!await _confirmWithFingerprint()) return;
+
       // 4. Map Data to WithdrawRequest Model
       WithdrawRequest requestData = WithdrawRequest(
         investorCode: investorCode,
@@ -173,6 +178,14 @@ class WithdrawalRequestController extends GetxController {
       isSubmitting = false;
       update();
     }
+  }
+
+  Future<bool> _confirmWithFingerprint() async {
+    if (!Get.isRegistered<BiometricController>(tag: 'biometric_Con')) {
+      return true;
+    }
+    return Get.find<BiometricController>(tag: 'biometric_Con')
+        .confirmSensitive(reason: 'Confirm withdrawal request');
   }
 
   // ==========================================

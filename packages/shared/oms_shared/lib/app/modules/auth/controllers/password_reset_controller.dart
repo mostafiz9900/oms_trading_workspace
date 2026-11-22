@@ -1,4 +1,9 @@
 import '../../../core/utils/helpers/app_helper.dart';
+import '../../../core/values/biometric_config.dart';
+import '../../../core/values/storage.dart';
+import '../../../data/models/response/user_profile.dart';
+import '../../../data/services/storage_service.dart';
+import 'biometric_controller.dart';
 import '../../../data/repositories/home_repository.dart';
 import '../../../routes/app_routes.dart';
 
@@ -50,6 +55,7 @@ class PasswordResetController extends GetxController {
 
       if (response.success) {
         isLoading = false; // 🚀 FIX: এখানে true ছিল, false করা হলো
+        await _turnOffFingerprintLogin();
         Helpers.snackBarForSuccess2(
           titleText: "Success",
           bodyText: "${response.data}",
@@ -71,6 +77,22 @@ class PasswordResetController extends GetxController {
       );
     }
     update();
+  }
+
+  /// New password: this account's fingerprint login must be turned on again
+  /// (the server keeps old biometric keys after a password change).
+  Future<void> _turnOffFingerprintLogin() async {
+    if (!BiometricConfig.secureMultiAccount ||
+        !Get.isRegistered<BiometricController>(tag: 'biometric_Con')) {
+      return;
+    }
+    final info = StorageService.getMap(StorageConstants.userInfo);
+    if (info == null) return;
+    final user = UserProfile.fromJson(info);
+    final boId = user.userDetail?.boId ?? user.username;
+    if (boId == null) return;
+    await Get.find<BiometricController>(tag: 'biometric_Con')
+        .removeAccount(boId);
   }
 
   @override

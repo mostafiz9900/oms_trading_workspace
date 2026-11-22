@@ -7,7 +7,10 @@ import '../../../core/values/dimens.dart';
 import '../../../core/values/space.dart';
 import '../../../global_widgets/custom_button.dart';
 import '../../../global_widgets/custom_edit_text_form_field.dart';
+import '../../../core/values/biometric_config.dart';
 import '../controllers/auth_controller.dart';
+import '../controllers/biometric_controller.dart';
+import 'local_widgets/biometric_account_sheet.dart';
 import '../../../routes/app_routes.dart';
 
 import 'package:localization/localization.dart';
@@ -145,18 +148,32 @@ class LoginView extends GetView<AuthController> {
                     AppSpace.spaceH20,
 
                     //  Fingerprint / Biometric Login Button
-                    FingerprintButton(
-                      onPressed: () async {
-                        final success = await authCon.loginWithBiometric();
-                        printLog('success:: $success');
+                    if (BiometricConfig.secureMultiAccount)
+                      // Only when this phone can do it and has an account.
+                      GetBuilder<BiometricController>(
+                        tag: 'biometric_Con',
+                        builder: (bio) => bio.offersSecureLogin
+                            ? FingerprintButton(
+                                onPressed: () =>
+                                    authCon.startSecureBiometricLogin(
+                                      choose: BiometricAccountSheet.show,
+                                    ),
+                              )
+                            : const SizedBox.shrink(),
+                      )
+                    else
+                      FingerprintButton(
+                        onPressed: () async {
+                          final success = await authCon.loginWithBiometric();
+                          printLog('success:: $success');
 
-                        if (!success) {
-                          Helpers.snackbarForErorr2(
-                            bodyText: "Biometric login failed",
-                          );
-                        }
-                      },
-                    ),
+                          if (!success) {
+                            Helpers.snackbarForErorr2(
+                              bodyText: "Biometric login failed",
+                            );
+                          }
+                        },
+                      ),
                     AppSpace.spaceH30,
 
                     //  Added Skip Option (Go directly to Home Page without login)
