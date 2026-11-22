@@ -113,6 +113,9 @@
 - **Secure flow (flag true)**: per-account key in Keystore/Keychain (`BiometricKeyStore`), records in GetStorage `biometric_accounts_v2` (BO id, random slot, email), max 3, chooser `BiometricAccountSheet`. Read/write = one fingerprint prompt each; cancel shows nothing. Key gone (new fingerprint enrolled / reinstall) → record removed + message. iOS wipes Keychain on first run of an install (marker `biometric_v2_installed`). Old plain key moved on first use, then deleted. Password change/reset removes that account's entry.
 - **Previous flow (flag false)**: unchanged code paths (drawer `enableDisableBiometric`, login `loginWithBiometric`).
 - **Tests**: a controller created in `setUp` of a widget test can leave futures that never complete inside the fake clock → pre-save `biometric_v2_installed` or create controllers in the test body. Drain snackbars (100 ms pumps) before teardown, or the next test hangs.
+- **Rooted / jailbroken** (`DeviceIntegrity`, safe_device): fingerprint login + confirm off, one dialog per install (`device_integrity_warned`). safe_device declares location permissions: every app manifest removes them (`tools:node="remove"`, checked by `make validate`); keep `mockLocationCheckEnabled: false`.
+- **Withdrawal request**: `BiometricController.confirmSensitive` (fingerprint, then 5 min free; no biometrics/rooted → not asked). Cleared on logout.
+- **Deps**: `share_plus` must stay 13.0.0 (13.1+ Kotlin compile error); flutter_secure_storage 11 needs win32 6 → don't re-add packages pinning win32 5 (new_version_plus was removed for this).
 - **Open**: backend does not revoke keys on password change; no challenge-response.
 - **Discovered**: 2026-11-22
 

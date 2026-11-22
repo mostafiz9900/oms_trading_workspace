@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oms_shared/app/core/values/biometric_config.dart';
+import 'package:oms_shared/app/core/values/storage.dart';
 import 'package:oms_shared/app/data/models/request/withdraw_request.dart';
 import 'package:oms_shared/app/data/models/response/user_balance.dart';
 import 'package:oms_shared/app/data/models/response/user_profile.dart';
@@ -17,6 +18,7 @@ import 'package:oms_shared/app/modules/home/controllers/home_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/companies_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/market_index_controller.dart';
 import 'package:oms_shared/app/modules/withdrawal_request/controllers/withdrawal_request_controller.dart';
+import 'package:oms_shared/app/routes/app_routes.dart';
 import 'package:trading_core/trading_core.dart';
 
 import '../../../helpers/fake_biometric_key_store.dart';
@@ -71,6 +73,10 @@ void main() {
     BiometricConfig.secureMultiAccount = true;
     setTestNetwork('wifi');
     await StorageService.save('biometric_v2_installed', 'true');
+    // Signed in (without a token Home's TokenController logs out and
+    // replaces the routes mid-test).
+    await StorageService.save(StorageConstants.token, 'user-token');
+    await StorageService.save(StorageConstants.refreshToken, 'refresh');
     DeviceIntegrity.reset(check: () async => false);
     repo = _Repo();
     store = FakeBiometricKeyStore();
@@ -85,7 +91,16 @@ void main() {
       tester.element(find.byKey(const ValueKey('form')));
 
   Future<WithdrawalRequestController> open(WidgetTester tester) async {
-    await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
+    await tester.pumpWidget(
+      GetMaterialApp(
+        initialRoute: '/',
+        getPages: [
+          GetPage(name: '/', page: () => const Scaffold()),
+          GetPage(name: Routes.LOGIN, page: () => const Scaffold()),
+          GetPage(name: Routes.HOME, page: () => const Scaffold()),
+        ],
+      ),
+    );
     Get.to<void>(() => const Scaffold(key: ValueKey('form')));
     await tester.pumpAndSettle();
     await tester.runAsync(() async {
@@ -123,7 +138,6 @@ void main() {
     }
     Get.closeAllSnackbars();
     await tester.pumpAndSettle();
-    await tester.pumpWidget(const SizedBox.shrink());
   }
 
   testWidgets('fingerprint confirmed: the request is sent', (tester) async {

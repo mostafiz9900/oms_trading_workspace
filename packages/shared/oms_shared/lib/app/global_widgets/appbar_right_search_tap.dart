@@ -31,6 +31,7 @@ class AppbarRightSearchTapWidget extends StatelessWidget {
     Get.find<HomeController>().goBottomNabBarPage(
       targetIndex,
       result.orderBook!,
+      selectedMarket: result,
     );
   }
 

@@ -67,6 +67,7 @@ class MarketDialogHelper {
     required MarketIdentifier orderBookId,
     required String shortName,
     ExchangeScope sourceScope = ExchangeScope.quoteTrade,
+    MarketModel? selectedMarket,
   }) {
     final homeCon = Get.find<HomeController>();
 
@@ -85,6 +86,7 @@ class MarketDialogHelper {
                 5,
                 orderBookId,
                 sourceScope: sourceScope,
+                selectedMarket: selectedMarket,
               );
               homeCon.setBuySellActive(SideType2.BUY);
               homeCon.loadComanyDividentEPS(shortName);
@@ -107,6 +109,7 @@ class MarketDialogHelper {
                 5,
                 orderBookId,
                 sourceScope: sourceScope,
+                selectedMarket: selectedMarket,
               );
               homeCon.setBuySellActive(SideType2.SELL);
               homeCon.loadComanyDividentEPS(shortName);

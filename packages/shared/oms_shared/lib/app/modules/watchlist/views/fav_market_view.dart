@@ -134,6 +134,7 @@ class _FavMarketViewState extends State<FavMarketView> {
                                 1,
                                 item.orderBook!,
                                 sourceScope: ExchangeScope.favorites,
+                                selectedMarket: item,
                               );
                               homeCon.loadComanyDividentEPS(item.shortName!);
                               FocusScope.of(context).unfocus();
@@ -144,6 +145,7 @@ class _FavMarketViewState extends State<FavMarketView> {
                                   orderBookId: item.orderBook!,
                                   shortName: item.shortName ?? "",
                                   sourceScope: ExchangeScope.favorites,
+                                  selectedMarket: item,
                                 ),
                             onFavoriteTap: () {
                               // 🚀 এখানে ফেভারিট রিমুভ করার লজিক

@@ -677,6 +677,7 @@ class _Pro2LineHorizontalTable extends StatelessWidget {
             5,
             marketData.orderBook!,
             sourceScope: ExchangeScope.portfolio,
+            selectedMarket: marketData,
           );
           Get.find<HomeController>().tradPriceTextEditField.text =
               (marketData.last?.toStringAsFixed(2) ?? '0.00');

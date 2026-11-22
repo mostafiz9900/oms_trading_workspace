@@ -66,6 +66,7 @@ class ProSectorHorizontalList extends StatelessWidget {
                         1,
                         model.orderBook!,
                         sourceScope: ExchangeScope.market,
+                        selectedMarket: model,
                       );
                       homeCon.loadComanyDividentEPS(model.shortName ?? "");
                     }

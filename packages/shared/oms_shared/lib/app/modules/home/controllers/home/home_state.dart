@@ -427,6 +427,8 @@ abstract class HomeState extends SuperController {
   });
   Future<void> markerInfo({MarketModel? selectedMarket});
   Future<void> restoreSelectedInstrumentIfAvailable();
+  void _markExplicitQuoteSelection();
+  bool _switchIsPartOfPick();
   void _resetQuoteForExchange();
   bool get _quoteReselectPending;
   void _rebuildFavAfterExchangeSwitch();

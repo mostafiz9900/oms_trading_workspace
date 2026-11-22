@@ -8,6 +8,7 @@ import 'package:oms_shared/app/data/services/storage_service.dart';
 import '../../helpers/fake_storage.dart';
 import '../../helpers/test_env.dart';
 
+/// Recent searches follow the search page's own exchange switch.
 void main() {
   late ExchangeService exchange;
 
@@ -41,7 +42,7 @@ void main() {
     final service = await start();
     service.addToRecentSearch(101); // DSE
 
-    exchange.select(StockExchange.cse);
+    exchange.select(StockExchange.cse, scope: ExchangeScope.search);
     expect(
       service.recentOrderBookIds,
       isEmpty,
@@ -50,14 +51,14 @@ void main() {
     service.addToRecentSearch(7);
     expect(service.recentOrderBookIds, [7]);
 
-    exchange.select(StockExchange.dse);
+    exchange.select(StockExchange.dse, scope: ExchangeScope.search);
     expect(service.recentOrderBookIds, [101]);
   });
 
   test('both lists survive a restart', () async {
     final first = await start();
     first.addToRecentSearch(101);
-    exchange.select(StockExchange.cse);
+    exchange.select(StockExchange.cse, scope: ExchangeScope.search);
     first.addToRecentSearch(7);
     await Future<void>.delayed(Duration.zero);
     Get.delete<RecentSearchService>(force: true);
@@ -65,20 +66,20 @@ void main() {
     final again = await start();
 
     expect(again.recentOrderBookIds, [7]);
-    exchange.select(StockExchange.dse);
+    exchange.select(StockExchange.dse, scope: ExchangeScope.search);
     expect(again.recentOrderBookIds, [101]);
   });
 
   test('clearing CSE leaves DSE untouched', () async {
     final service = await start();
     service.addToRecentSearch(101);
-    exchange.select(StockExchange.cse);
+    exchange.select(StockExchange.cse, scope: ExchangeScope.search);
     service.addToRecentSearch(7);
 
     service.clearRecentSearches();
 
     expect(service.recentOrderBookIds, isEmpty);
-    exchange.select(StockExchange.dse);
+    exchange.select(StockExchange.dse, scope: ExchangeScope.search);
     expect(service.recentOrderBookIds, [101]);
 
     // And in storage, after a restart.
@@ -86,7 +87,7 @@ void main() {
     Get.delete<RecentSearchService>(force: true);
     final again = await start();
     expect(again.recentOrderBookIds, [101]);
-    exchange.select(StockExchange.cse);
+    exchange.select(StockExchange.cse, scope: ExchangeScope.search);
     expect(again.recentOrderBookIds, isEmpty);
   });
 }

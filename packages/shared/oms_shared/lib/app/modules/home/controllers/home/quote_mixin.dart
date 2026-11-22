@@ -76,9 +76,7 @@ mixin QuoteMixin on HomeState {
     // a fallback when there is no saved or matching selection.
     final selected = selectedMarket?.orderBook == orderBook
         ? selectedMarket
-        : marketList.firstWhereOrNull(
-            (quote) => quote.orderBook == orderBook,
-          );
+        : marketList.firstWhereOrNull((quote) => quote.orderBook == orderBook);
     if (selected == null) {
       _clearSelectedInstrument();
       return;
@@ -117,7 +115,9 @@ mixin QuoteMixin on HomeState {
         (currentIndex != 1 && currentIndex != 5)) {
       return;
     }
+    final epoch = _quoteSelectionEpoch;
     final savedOrderBook = await StorageService.read(_selectedOrderBookKey);
+    if (epoch != _quoteSelectionEpoch) return; // the user picked meanwhile
     if (savedOrderBook == null || savedOrderBook == 0) return;
     if (shownMarket.quotes.any((quote) => quote.orderBook == savedOrderBook)) {
       await markerInfo();
@@ -126,6 +126,38 @@ mixin QuoteMixin on HomeState {
 
   /// Listing shown before a successful Details/Trade exchange switch.
   MarketModel? _quoteInstrumentAfterSwitch;
+
+  /// Bumped when the user picks a stock for Details/Trade. Background
+  /// re-selections (after an exchange switch, restoring the saved stock)
+  /// give up if it changed while they waited: they started before the pick
+  /// and would otherwise put the previous stock back.
+  int _quoteSelectionEpoch = 0;
+
+  /// Details/Trade exchange the last pick was made on, and the last pick
+  /// an exchange switch has already accounted for.
+  StockExchange? _lastPickExchange;
+  int _switchHandledEpoch = 0;
+
+  @override
+  void _markExplicitQuoteSelection() {
+    _quoteSelectionEpoch++;
+    _quoteInstrumentAfterSwitch = null;
+    // The Rx value is already the new exchange; its listener may run later.
+    _lastPickExchange = ExchangeService.current;
+  }
+
+  /// Called by the exchange-switch listener. True when the switch was made
+  /// for a stock the user just picked on the new exchange (search page /
+  /// watchlist on another exchange): the listener ran after the pick, so it
+  /// must neither clear the pick nor re-select the previous stock.
+  @override
+  bool _switchIsPartOfPick() {
+    final partOfPick =
+        _quoteSelectionEpoch != _switchHandledEpoch &&
+        _lastPickExchange == ExchangeService.current;
+    _switchHandledEpoch = _quoteSelectionEpoch;
+    return partOfPick;
+  }
 
   @override
   bool get _quoteReselectPending => _quoteInstrumentAfterSwitch != null;
@@ -176,7 +208,11 @@ mixin QuoteMixin on HomeState {
     final match = MarketListingMatcher.findSameListing(source, marketList);
     if (match == null || match.orderBook == null) return;
     _quoteInstrumentAfterSwitch = null;
+    final epoch = _quoteSelectionEpoch;
     await StorageService.save(_selectedOrderBookKey, match.orderBook);
+    // The user picked a stock while this waited (e.g. a CSE stock from search
+    // right after the switch): keep their pick, not the previous stock.
+    if (epoch != _quoteSelectionEpoch) return;
     await markerInfo(); // selects it, subscribes depth, loads company
     // On Trade, show the new stock's price, as opening Trade does.
     if (currentIndex == 5) {

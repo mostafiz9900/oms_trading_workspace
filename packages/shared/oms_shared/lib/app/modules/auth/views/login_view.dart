@@ -66,7 +66,7 @@ class LoginView extends GetView<AuthController> {
                     //  Investor ID / Gmail Field
                     CustomEditTextFormField(
                       controller: authCon.loginUserNameController,
-                      hintText: 'Investor ID or Gmail',
+                      hintText: 'IN_12345 or Gmail',
                       onChanged: (value) {},
                       keyboardType: TextInputType.emailAddress,
                       prefixIcon: AssetsConstants.userIconSvg,

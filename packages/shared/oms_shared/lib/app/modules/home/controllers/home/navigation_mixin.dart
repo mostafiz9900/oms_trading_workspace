@@ -120,7 +120,7 @@ mixin HomeNavigationMixin on HomeState {
     if (marketData.orderBook != null) return;
     final result = await SearchHelper.open();
     if (result?.orderBook == null || result?.shortName == null) return;
-    goBottomNabBarPage(targetIndex, result!.orderBook!);
+    goBottomNabBarPage(targetIndex, result!.orderBook!, selectedMarket: result);
   }
 
   bool goBack() {
@@ -210,6 +210,9 @@ mixin HomeNavigationMixin on HomeState {
         scope: ExchangeScope.quoteTrade,
       );
     }
+    // An explicit pick: any background re-selection of the previous stock
+    // (started by an exchange switch just now) must not override it.
+    if (index == 1 || index == 5) _markExplicitQuoteSelection();
     previousIndex = currentIndex;
 
     try {
@@ -221,10 +224,7 @@ mixin HomeNavigationMixin on HomeState {
         currentTabIndexQuote = 0;
         update();
         printLog('orderBookId:: $orderBookId');
-        await manageMarketDepth(
-          orderBookId,
-          selectedMarket: selectedMarket,
-        );
+        await manageMarketDepth(orderBookId, selectedMarket: selectedMarket);
         _subscribeQuoteFeeds(orderBookId);
       } else if (index == 2) {
         printLog('change tab index $index');
@@ -251,7 +251,9 @@ mixin HomeNavigationMixin on HomeState {
           Helpers.showLoginRequiredDialog();
         } else {
           currentIndex = index;
-          await manageMarketDepth(orderBookId);
+          // The picked stock itself: the feed list can be empty for a moment
+          // (market socket refresh), which left Trade on the old stock.
+          await manageMarketDepth(orderBookId, selectedMarket: selectedMarket);
           // Details shares this stock: load its time & sales and news too, so
           // Details is not left on the previous stock's tape.
           _subscribeQuoteFeeds(orderBookId);

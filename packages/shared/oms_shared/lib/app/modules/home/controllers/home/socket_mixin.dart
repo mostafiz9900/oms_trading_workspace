@@ -288,7 +288,9 @@ mixin HomeSocketMixin on HomeState {
       selectedInstrument = 'All';
       update([AppConstants.orderList]);
     }
-    _resetQuoteForExchange();
+    // Switch made for a stock the user just picked: keep that pick.
+    final partOfPick = _switchIsPartOfPick();
+    if (!partOfPick) _resetQuoteForExchange();
     if (_cseFeedApart) {
       update([
         'marketList',
@@ -302,7 +304,7 @@ mixin HomeSocketMixin on HomeState {
       _followStockDetailsFeeds();
       // Quote/Trade use the same feed and selection. Other page scopes are
       // intentionally independent and are not reset by this change.
-      onShownFeedFlushed();
+      if (!partOfPick) onShownFeedFlushed();
       return;
     }
     marketService.clear();

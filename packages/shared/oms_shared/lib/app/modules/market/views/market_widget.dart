@@ -96,6 +96,7 @@ class _MarketWidgetState extends State<MarketWidget> {
                                 homeNotifyCont.goBottomNabBarPage(
                                   1,
                                   result.orderBook!,
+                                  selectedMarket: result,
                                 );
                               }
                             }

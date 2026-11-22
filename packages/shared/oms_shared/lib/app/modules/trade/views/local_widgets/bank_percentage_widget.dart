@@ -26,7 +26,11 @@ class BankPercentageWidget extends StatelessWidget {
                 if (result != null &&
                     result.orderBook != null &&
                     result.shortName != null) {
-                  homeController.goBottomNabBarPage(5, result.orderBook!);
+                  homeController.goBottomNabBarPage(
+                    5,
+                    result.orderBook!,
+                    selectedMarket: result,
+                  );
                   homeController.tradPriceTextEditField.text =
                       (result.last?.toStringAsFixed(2) ?? '0.00');
                 }

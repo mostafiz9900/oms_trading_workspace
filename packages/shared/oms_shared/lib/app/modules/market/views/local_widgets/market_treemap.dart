@@ -421,6 +421,7 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                                       1,
                                       model.orderBook!,
                                       sourceScope: ExchangeScope.market,
+                                      selectedMarket: model,
                                     );
                                     homeController.loadComanyDividentEPS(
                                       '${model.shortName}',

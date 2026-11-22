@@ -102,6 +102,7 @@ class TopShareView extends GetView<TopShareController> {
                               1,
                               latestModel.orderBook!,
                               sourceScope: ExchangeScope.topShare,
+                              selectedMarket: latestModel,
                             );
                             Get.find<HomeController>().loadComanyDividentEPS(
                               '${latestModel.shortName}',
@@ -114,6 +115,7 @@ class TopShareView extends GetView<TopShareController> {
                               orderBookId: latestModel.orderBook!,
                               shortName: latestModel.shortName ?? "",
                               sourceScope: ExchangeScope.topShare,
+                              selectedMarket: latestModel,
                             );
                           },
                           onFavoriteTap: () {

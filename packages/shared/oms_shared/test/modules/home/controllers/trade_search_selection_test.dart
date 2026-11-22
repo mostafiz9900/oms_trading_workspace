@@ -167,6 +167,42 @@ void main() {
     await tester.pump();
   }
 
+  // The market socket refresh empties the feed list for a moment; a pick in
+  // that window must still switch Trade (it stayed on the old stock).
+  testWidgets('feed list empty for a moment: Trade still gets the pick', (
+    tester,
+  ) async {
+    await start(tester);
+    var tradeRootBuilds = 0;
+    home.addListenerId('trade_root', () => tradeRootBuilds++);
+    home.marketList.clear(); // what _resetMarketState does on a refresh
+
+    home.goBottomNabBarPage(5, 202, selectedMarket: _bex);
+    await tester.pump();
+    await tester.pump();
+
+    expect(home.currentIndex, 5);
+    expect(home.marketData.orderBook, 202);
+    expect(home.marketData.shortName, 'BEXIMCO');
+    expect(tradeRootBuilds, greaterThan(0), reason: 'Trade page redrawn');
+    await finish(tester);
+  });
+
+  testWidgets('feed list empty for a moment: Details still gets the pick', (
+    tester,
+  ) async {
+    await start(tester);
+    home.currentIndex = 1;
+    home.marketList.clear();
+
+    home.goBottomNabBarPage(1, 202, selectedMarket: _bex);
+    await tester.pump();
+    await tester.pump();
+
+    expect(home.marketData.orderBook, 202);
+    await finish(tester);
+  });
+
   testWidgets('DSE: name search stays on Trade, Details gets the new stock', (
     tester,
   ) async {
@@ -259,6 +295,67 @@ void main() {
       await StorageService.read(StorageConstants.selectedQuoteOrderBookCse),
       8,
     );
+    await finish(tester);
+  });
+
+  // Real order: the search page switches Details/Trade to its exchange and
+  // the pick follows at once, with no frame in between.
+  testWidgets('Trade on DSE, CSE stock from search: Trade shows it', (
+    tester,
+  ) async {
+    await start(tester);
+    exchange.select(StockExchange.cse, scope: ExchangeScope.search);
+    await tester.pump();
+    final cse = Get.find<CseMarketService>()..onMessage(_cseBatbc);
+    await tester.pump(CseMarketService.flushInterval);
+    final picked = cse.quotes.firstWhere((q) => q.orderBook == 8);
+    var tradeRootBuilds = 0;
+    home.addListenerId('trade_root', () => tradeRootBuilds++);
+
+    // SearchHelper.open, then the stock-name handler, same turn:
+    exchange.select(StockExchange.cse, scope: ExchangeScope.quoteTrade);
+    home.goBottomNabBarPage(5, 8, selectedMarket: picked);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(CseMarketService.flushInterval);
+    }
+
+    expect(exchange.exchangeFor(ExchangeScope.quoteTrade), StockExchange.cse);
+    expect(home.marketData.orderBook, 8, reason: 'Trade on the CSE pick');
+    expect(home.marketData.shortName, 'BATBC');
+    expect(tradeRootBuilds, greaterThan(0));
+    await finish(tester);
+  });
+
+  // Trade's old stock (GP) is listed on CSE too: the exchange switch starts
+  // re-selecting GP on CSE in the background. It must not win over the
+  // stock the user just picked.
+  testWidgets('switch re-selection never overrides the picked stock', (
+    tester,
+  ) async {
+    await start(tester); // Trade on DSE GP (101)
+    exchange.select(StockExchange.cse, scope: ExchangeScope.search);
+    await tester.pump();
+    final cse = Get.find<CseMarketService>()
+      ..onMessage(
+        '{"ob": 9, "sn": "GP", "t": "GP", "ic": "BD0001GP0001", '
+        '"g": "PUBLIC", "b": "Main Board"}',
+      )
+      ..onMessage(_cseBatbc);
+    await tester.pump(CseMarketService.flushInterval);
+    final picked = cse.quotes.firstWhere((q) => q.orderBook == 8);
+
+    exchange.select(StockExchange.cse, scope: ExchangeScope.quoteTrade);
+    home.goBottomNabBarPage(5, 8, selectedMarket: picked);
+    for (var i = 0; i < 6; i++) {
+      await tester.pump(CseMarketService.flushInterval);
+    }
+    // A later CSE flush must not bring GP back either.
+    cse.onMessage(_cseBatbc);
+    await tester.pump(CseMarketService.flushInterval);
+    await tester.pump();
+
+    expect(home.marketData.orderBook, 8, reason: 'not GP (9) again');
+    expect(home.marketData.shortName, 'BATBC');
     await finish(tester);
   });
 

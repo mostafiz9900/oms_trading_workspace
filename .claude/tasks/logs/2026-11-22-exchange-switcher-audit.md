@@ -86,3 +86,17 @@ clickable_marquee_text_list_test (2), trade_input_stress_test (1).
 - Verified: analyze 0, validate 5/5, Arena debug APK builds; 45 new tests (key store 11, controller 16,
   toggle 6, login 8, sheet 4); mutations caught. Suite: same 12 pre-existing failures.
 - Not verified: real Keystore/Keychain on phones (UAT step 7).
+
+## /r-done (2026-11-22, mostafiz9900) — no task file in tasks/inprogress; work summarised here
+Committed by the user as 4512b65 "biomatrice update only local" (all of the above). After that commit:
+- Done: per-operation biometric prompts (fss 11.2), new_version_plus removed (UpdateController keeps the
+  same force-update rule, tested), share_plus pinned 13.0.0, rooted/jailbroken handling (safe_device,
+  location permissions removed, validate check), fingerprint before withdrawal request (5 min window).
+- Watchlist → Details sometimes empty (user log, TK Shares): feed list empty during a market-socket
+  reconnect made markerInfo clear the stock. Fixed in 4512b65 by passing the tapped `selectedMarket`
+  (watchlist only). Same risk remains for Favourites / Top Share / Market / Search taps (not changed).
+- Verified: analyze 0, validate 5/5, Arena Android debug APK + iOS (no codesign) build, merged manifest
+  has no location permission and allowBackup=false; new tests: integrity/confirm 12, update 5, withdrawal 3
+  (+ mutations). Suite: same 12 pre-existing failures.
+- Uncommitted after 4512b65: withdrawal test fixes, docs, arena iOS Podfile.lock/pbxproj (pods), user's
+  login hint text.

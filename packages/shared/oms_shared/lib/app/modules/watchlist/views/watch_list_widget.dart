@@ -335,6 +335,7 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                                           orderBookId: model.orderBook!,
                                           shortName: model.shortName ?? "",
                                           sourceScope: ExchangeScope.watchlist,
+                                          selectedMarket: model,
                                         );
                                       }
                                     },
@@ -384,6 +385,7 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                                           orderBookId: model.orderBook!,
                                           shortName: model.shortName ?? "",
                                           sourceScope: ExchangeScope.watchlist,
+                                          selectedMarket: model,
                                         );
                                       }
                                     },
