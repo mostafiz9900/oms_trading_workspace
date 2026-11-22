@@ -87,6 +87,7 @@ See .claude/memory/decisions.md.
 - Migrate: n/a (no local database)
 - Seed: n/a
 - Deploy: merge to `prod` → `.github/workflows/release.yml` (Play draft + TestFlight); manual: `make deploy-android` / `make deploy-ios`
+- Shorebird code push: `make sb-doctor` · `make sb-release-android|ios` · `make sb-patch-android|ios` (APP=, ENV= like builds; production by default; Flutter version from `.fvmrc`; refuses an app without `shorebird.yaml` or whose `app_id` another app shares). Raw `shorebird` commands only from `apps/<house>/`, never the root
 - New broker app: `make new-app ID=x NAME="X Ltd" ANDROID_ID=com.x.app IOS_ID=com.x.app [EXCHANGE=dse|cse|both]` (default dse), then `make validate`
 - House exchanges: `exchangeMode:` in `apps/<house>/lib/src/house_profile.dart` (`dseOnly` default · `cseOnly` · `dseAndCse`); code reads `AppConfig.hasDse/hasCse/hasBothExchanges`, never the house id
 - CSE feeds (optional env keys, empty = use the DSE URL): `OMS_CSE_SOCKET_MARKET_URL`, `OMS_CSE_SOCKET_INDEX_URL`, `OMS_CSE_SOCKET_MARKET_DEPTH_URL`, `OMS_CSE_SOCKET_NEWS_TIME_SALES_URL`

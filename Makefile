@@ -4,6 +4,7 @@
 #   make run ENV=prod             Benemoy on production servers
 #   make run APP=fakhrul          another broker-house app
 #   make appbundle                Play Store bundle (production)
+#   make sb-patch-android         Shorebird code-push patch (production)
 
 APP ?= benemoy
 ENV ?= uat
@@ -14,12 +15,16 @@ RELEASE_ENV = $(if $(filter command line environment,$(origin ENV)),$(ENV),prod)
 FLUTTER = fvm flutter
 DART = fvm dart
 
+# Shorebird builds with the same Flutter version FVM pins for the workspace.
+SB_FLUTTER = $(shell sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' .fvmrc)
+
 .DEFAULT_GOAL := help
-.PHONY: help setup apps devices doctor run apk appbundle ipa deploy-android deploy-ios pods check analyze test validate new-app clean
+.PHONY: help setup apps devices doctor run apk appbundle ipa deploy-android deploy-ios pods check analyze test validate new-app clean \
+	sb-doctor sb-release-android sb-release-ios sb-patch-android sb-patch-ios _sb
 
 help: ## Show available commands
 	@echo "Usage: make <command> [APP=benemoy] [ENV=uat|prod]\n"
-	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-15s\033[0m %s\n", $$1, $$2}'
+	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | awk 'BEGIN {FS = ":.*## "}; {printf "  \033[36m%-20s\033[0m %s\n", $$1, $$2}'
 	@echo "\nApps: $$(ls apps | tr '\n' ' ')"
 
 setup: ## First time / after pulling: pinned Flutter for IDE + all dependencies
@@ -59,6 +64,26 @@ deploy-ios: ## Release to TestFlight from this Mac (CI does this on push to prod
 	@$(MAKE) --no-print-directory _env ENV=prod
 	cd apps/$(APP) && fastlane ios deploy
 
+sb-doctor: ## Shorebird: check the code-push setup of the app
+	@$(MAKE) --no-print-directory _sb
+	cd apps/$(APP) && shorebird doctor
+
+sb-release-android: ## Shorebird: build + register an Android release (default: production)
+	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && shorebird release android --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json
+
+sb-release-ios: ## Shorebird: build + register an iOS release (default: production)
+	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && shorebird release ios --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json
+
+sb-patch-android: ## Shorebird: push a Dart-only patch to Android users (default: production)
+	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && shorebird patch android --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json
+
+sb-patch-ios: ## Shorebird: push a Dart-only patch to iOS users (default: production)
+	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && shorebird patch ios --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json
+
 check: analyze test validate ## Analyze, test and validate everything
 
 analyze: ## Static analysis (every package strict: any issue fails)
@@ -87,3 +112,12 @@ _env:
 	@test -d apps/$(APP) || (echo "No app 'apps/$(APP)'. Apps: $$(ls apps | tr '\n' ' ')" && exit 1)
 	@test "$(ENV)" = uat -o "$(ENV)" = prod || (echo "ENV must be uat or prod" && exit 1)
 	@test -f apps/$(APP)/env/$(ENV).json || (echo "Missing apps/$(APP)/env/$(ENV).json — copy apps/$(APP)/env/example.json and fill it in." && exit 1)
+
+# Every app needs its own Shorebird app_id: a shared id would send one house's patch to another house's users.
+_sb:
+	@test -d apps/$(APP) || (echo "No app 'apps/$(APP)'. Apps: $$(ls apps | tr '\n' ' ')" && exit 1)
+	@command -v shorebird >/dev/null || (echo "Shorebird CLI not installed: https://docs.shorebird.dev" && exit 1)
+	@test -f apps/$(APP)/shorebird.yaml || (echo "apps/$(APP) has no shorebird.yaml — run: cd apps/$(APP) && shorebird init" && exit 1)
+	@id=$$(sed -n 's/^app_id: *//p' apps/$(APP)/shorebird.yaml); \
+	others=$$(grep -l "^app_id: *$$id" apps/*/shorebird.yaml | grep -v "^apps/$(APP)/"); \
+	test -z "$$others" || (echo "Shorebird app_id of $(APP) is also used by: $$others"; echo "Give each of those apps its own id: cd apps/<house> && shorebird init --force"; exit 1)
