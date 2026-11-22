@@ -119,6 +119,11 @@
 - **Open**: backend does not revoke keys on password change; no challenge-response.
 - **Discovered**: 2026-11-22
 
+#### Details/Trade — exchange switch re-selection vs the user's pick (race)
+- **What Happens**: GetX `ever` listeners run *after* the code that changed the Rx. Picking a stock on another exchange (Trade on DSE, search page on CSE → `SearchHelper.open` switches `quoteTrade`) ran `reloadMarketForExchange` after the pick: `_resetQuoteForExchange` cleared it and `_pickQuoteAfterSwitch` re-selected the previous stock's listing on the new exchange (same ISIN, e.g. GP) → Trade "did not update". Also: the market socket refresh empties `marketList` for a moment, so `markerInfo` could not find a picked stock.
+- **How to Avoid**: every jump to Details/Trade passes `selectedMarket:` (the tapped model). `goBottomNabBarPage` marks an explicit pick (`_markExplicitQuoteSelection`); the switch listener skips reset/re-selection when the switch belongs to that pick (`_switchIsPartOfPick`), and background re-selections abort if a pick happened while they awaited (`_quoteSelectionEpoch`). Locked by `trade_search_selection_test.dart` ("switch re-selection never overrides the picked stock").
+- **Discovered**: 2026-11-22
+
 ## Template
 #### [Module] — [Title]
 - **What Happens**:

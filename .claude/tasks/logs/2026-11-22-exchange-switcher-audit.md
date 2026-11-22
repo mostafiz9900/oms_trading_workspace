@@ -100,3 +100,14 @@ Committed by the user as 4512b65 "biomatrice update only local" (all of the abov
   (+ mutations). Suite: same 12 pre-existing failures.
 - Uncommitted after 4512b65: withdrawal test fixes, docs, arena iOS Podfile.lock/pbxproj (pods), user's
   login hint text.
+
+## Trade page: stock-name search on another exchange did not update Trade (user report)
+- Cause 1 (the one the user hit): Trade on DSE, search page on CSE. The exchange-switch listener ran after
+  the pick, cleared it and re-selected the previous stock's CSE listing (same ISIN) → old stock shown.
+  Reproduced in a test (Expected 8, Actual 9). Fixed with explicit-pick tracking (navigation_mixin,
+  quote_mixin, socket_mixin): switch that belongs to a pick keeps it; background re-selection aborts.
+- Cause 2: market socket refresh empties marketList → pick not found. Every entry point now passes
+  `selectedMarket` (Trade name search, search icon, Market search/treemap/sector, Favourites, Top Share,
+  related items, portfolio, Buy/Sell dialog); the Trade path forwards it (it did not before).
+- Fixed stale recent_search_service_test (used the Details/Trade scope instead of the search scope).
+- Verified: analyze 0; trade_search_selection 9/9; mutations fail; suite 373 pass, 9 pre-existing fail.
