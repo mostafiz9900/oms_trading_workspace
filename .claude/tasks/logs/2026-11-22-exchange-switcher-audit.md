@@ -111,3 +111,27 @@ Committed by the user as 4512b65 "biomatrice update only local" (all of the abov
   related items, portfolio, Buy/Sell dialog); the Trade path forwards it (it did not before).
 - Fixed stale recent_search_service_test (used the Details/Trade scope instead of the search scope).
 - Verified: analyze 0; trade_search_selection 9/9; mutations fail; suite 373 pass, 9 pre-existing fail.
+
+## 2026-11-23 Details → Chart: candlesticks 3.0.1 (user request)
+- New `ProCandlestickChart` (quote/views/local_widgets/pro_candlestick_chart.dart) replaces the Syncfusion
+  `CandleSeriesChartsWidget` in the Chart tab (old file kept for revert). Timeframes 1m/5m/15m/30m/1H (live
+  from time & sales) and 1D (daily history); zoom in/out, jump to latest; package crosshair/OHLC/volume.
+- `CandleBuilder` (core/utils/helpers/candle_builder.dart): OHLCV buckets newest-first; skips trades with
+  no price / other day (old chart drew 0-price candles).
+- Package asserts with exactly 1 candle → shows that candle's OHLC instead (first trade / first hour).
+- Fixed height inside a scroll view (Details header collapses on scroll).
+- User saw "RenderFlex overflowed by 226 / 29 px" while scrolling Details: NOT reproduced from the chart
+  (chart passes at 120/240/600 px); likely another Details widget → need the full first error block.
+- Tests: candle_builder_test 6, pro_candlestick_chart_test 5. Suite before the last chart edits: 382 pass, 9 pre-existing.
+- 2026-11-23 (cont.): Depth/News/Chart tabs no longer swipe (TabBarView NeverScrollableScrollPhysics) so
+  the chart pans; price header (last, change %, H/L, timeframe); timeframe remembered (GetStorage
+  `details_chart_timeframe`); "latest" animates. GetBuilders autoRemove:false (defensive; the earlier
+  "controller deleted" was a test-harness effect of disposing GetMaterialApp, not a real bug).
+  pro_candlestick_chart_test 7/7. Old Syncfusion chart file kept (not used).
+- 2026-11-23 (cont.): candlesticks vendored at `third_party/candlesticks` (outside the workspace globs, so
+  not a workspace member / not strict-analyzed) with 3 patches (OMS_PATCHES.md): prices always 2 decimals;
+  candle duration = smallest recent gap; no time labels right of the latest candle (showed future months,
+  e.g. December). Default timeframe 1m. Chart test 8/8 incl. axis label check (fails without the patch).
+- 2026-11-23 (cont.): chart UX: floating "Latest" pill when scrolled into history (animates back),
+  "Reset view" (default zoom + latest), LIVE dot + newest candle time on intraday, haptic on timeframe,
+  header row shrinks (no overflow on narrow phones). Test 9/9 incl. drag → pill → back.

@@ -6,7 +6,7 @@ import '../../../../core/values/colors.dart';
 import '../../../../data/models/response/news_model.dart';
 import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
-import 'candle_series_charts.dart';
+import 'pro_candlestick_chart.dart';
 import 'related_item_watchlist.dart';
 import 'market_depth_single_widget.dart';
 import 'quote_top_details_section.dart';
@@ -82,11 +82,15 @@ class QuoteTabWidget extends StatelessWidget {
           ];
         },
         // ৩. Tab Views
+        // No swipe between the tabs: the chart pans with horizontal drags.
         body: const TabBarView(
+          physics: NeverScrollableScrollPhysics(),
           children: [
             MarketDepthSingleWidget(),
             _NewsWidget(),
-            CandleSeriesChartsWidget(),
+            // candlesticks package; the previous Syncfusion chart stays in
+            // candle_series_charts.dart (CandleSeriesChartsWidget).
+            ProCandlestickChart(),
           ],
         ),
       ),

@@ -27,7 +27,9 @@ make run                # develop: Benemoy on UAT
 | iOS build complains about pods | `make pods` |
 | Strange build errors | `make clean`, then `make run` |
 | See every command | `make` |
-
+cd apps/benemoy
+fvm flutter build appbundle --analyze-size --target-platform android-arm64 \
+  -t lib/main_prod.dart --dart-define-from-file=env/prod.json
 Rules of thumb:
 
 - **UAT vs prod:** develop and test on UAT. Production is only for release

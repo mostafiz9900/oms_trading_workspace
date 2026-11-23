@@ -37,6 +37,10 @@ dependencies:
   dropdown_button2: ^3.1.0
   intl: ^0.20.2
   fl_chart: ^1.1.1
+  # Patched copy of candlesticks 3.0.1 (2-decimal prices, no future time
+  # labels): third_party/candlesticks/OMS_PATCHES.md
+  candlesticks:
+    path: ../../../third_party/candlesticks
   syncfusion_flutter_charts: ^34.2.6
   syncfusion_flutter_treemap: ^34.2.6
   web_socket_channel: ^3.0.3

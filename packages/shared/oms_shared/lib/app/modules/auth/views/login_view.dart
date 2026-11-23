@@ -1,6 +1,7 @@
 import '../../../core/utils/extensions/app_context.dart';
 import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/utils/helpers/log_helper.dart';
+import '../../../core/values/app_config.dart';
 import '../../../core/values/assets.dart';
 import '../../../core/values/colors.dart';
 import '../../../core/values/dimens.dart';
@@ -66,7 +67,9 @@ class LoginView extends GetView<AuthController> {
                     //  Investor ID / Gmail Field
                     CustomEditTextFormField(
                       controller: authCon.loginUserNameController,
-                      hintText: 'IN_12345 or Gmail',
+                      hintText: AppConfig.houseId == "tkshares"
+                          ? 'IN_12345 or Gmail'
+                          : 'Investor ID or Gmail',
                       onChanged: (value) {},
                       keyboardType: TextInputType.emailAddress,
                       prefixIcon: AssetsConstants.userIconSvg,
