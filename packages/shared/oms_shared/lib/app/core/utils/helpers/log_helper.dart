@@ -16,6 +16,7 @@ void printLog(dynamic data) {
 }
 
 void printWrapped(String? text) {
+  if (!kLOGENABLE) return;
   if (text == null || text.isEmpty) {
     print("⚠️ printWrapped: EMPTY OR NULL TEXT");
     return;

@@ -6,6 +6,8 @@ import 'package:getxify/getxify.dart';
 import 'package:web_socket_channel/status.dart' as status;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
+import '../../core/utils/helpers/log_helper.dart';
+
 /// Opens a websocket channel; replaced in tests.
 typedef WebSocketConnector = WebSocketChannel Function(Uri uri);
 
@@ -55,7 +57,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     super.onInit();
     WidgetsBinding.instance.addObserver(this);
     _onlineSubscription = _onlineChanges.listen(_onOnlineChanged);
-    debugPrint('WebSocketService initialized');
+    printLog('WebSocketService initialized');
   }
 
   @override
@@ -64,7 +66,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     _onlineSubscription?.cancel();
     disconnectAll();
     super.onClose();
-    debugPrint('WebSocketService closed');
+    printLog('WebSocketService closed');
   }
 
   static Stream<bool> _connectivityOnline() => Connectivity()
@@ -75,7 +77,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     final cameBack = online && !_online;
     _online = online;
     if (cameBack) {
-      debugPrint('🌐 Network is back — reconnecting dropped sockets');
+      printLog('🌐 Network is back — reconnecting dropped sockets');
       _reconnectDropped();
     }
   }
@@ -121,7 +123,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     WebSocketChannel? channel;
     _connecting.add(socketId);
     try {
-      debugPrint('🔄 Attempting to connect: $socketId');
+      printLog('🔄 Attempting to connect: $socketId');
 
       channel = _connector(Uri.parse(url));
       _channels[socketId] = channel;
@@ -145,7 +147,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
       );
 
       _connectedCallbacks[socketId]?.call();
-      debugPrint('✅ WebSocket connected: $socketId');
+      printLog('✅ WebSocket connected: $socketId');
     } catch (e) {
       // A failure of a superseded channel must not affect the current one.
       if (channel == null || identical(_channels[socketId], channel)) {
@@ -168,12 +170,12 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
         _channels[socketId]!.sink.add(message);
         return true;
       } catch (e) {
-        debugPrint('❌ Error sending message to $socketId: $e');
+        printLog('❌ Error sending message to $socketId: $e');
         _handleError(socketId, e);
         return false;
       }
     }
-    debugPrint('⚠️ Cannot send — $socketId is not connected');
+    printLog('⚠️ Cannot send — $socketId is not connected');
     return false;
   }
 
@@ -187,7 +189,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     _cancelReconnectTimer(socketId);
     _connecting.remove(socketId);
 
-    if (hadChannel) debugPrint('🔌 Manually disconnected: $socketId');
+    if (hadChannel) printLog('🔌 Manually disconnected: $socketId');
   }
 
   /// Whether a socket is currently marked as connected.
@@ -201,7 +203,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
 
   /// Reconnect now instead of waiting for the back-off timer.
   void forceReconnect(String socketId) {
-    debugPrint('⚡ Forcing immediate reconnect for: $socketId');
+    printLog('⚡ Forcing immediate reconnect for: $socketId');
     _retryCount[socketId] = 0;
     _cancelReconnectTimer(socketId);
 
@@ -218,7 +220,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
   // ─── Internal Helpers ─────────────────────────────────────────────────────
 
   void _handleError(String socketId, dynamic error) {
-    debugPrint('🚨 WebSocket error ($socketId): $error');
+    printLog('🚨 WebSocket error ($socketId): $error');
     _connectionStatus[socketId] = false;
     _errorCallbacks[socketId]?.call(error);
     _scheduleReconnect(socketId);
@@ -227,7 +229,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
   void _handleDisconnect(String socketId) {
     if ((_connectionStatus[socketId] ?? false) == false) return;
 
-    debugPrint('📡 WebSocket disconnected: $socketId');
+    printLog('📡 WebSocket disconnected: $socketId');
     _connectionStatus[socketId] = false;
     _disconnectedCallbacks[socketId]?.call();
     _scheduleReconnect(socketId);
@@ -250,7 +252,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     if (delaySeconds > _maxDelaySeconds) delaySeconds = _maxDelaySeconds;
 
     final delay = Duration(seconds: delaySeconds);
-    debugPrint(
+    printLog(
       '🔄 Reconnect attempt ${retries + 1} for $socketId in ${delay.inSeconds}s',
     );
 

@@ -25,8 +25,6 @@ class SplashController extends GetxController {
             SessionTimeoutConfig.backgroundLogoutTimeout;
 
     final isToken = await StorageService.read(StorageConstants.token);
-    printLog(isToken);
-    printLog('token::: isValidToken : $isToken');
     final hasValidToken =
         isToken is String && isToken.isNotEmpty && !JwtToken.isExpired(isToken);
     printLog('hasValidToken :: $hasValidToken');

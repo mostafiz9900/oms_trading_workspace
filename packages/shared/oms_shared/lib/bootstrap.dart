@@ -57,6 +57,8 @@ Future<void> runOmsApp({
     GetStorage.init(),
     Firebase.initializeApp(options: firebaseOptions),
   ]);
+  // Session tokens live in the Keystore / Keychain; load them before any read.
+  await StorageService.initSecure();
 
   await NotificationService.initialize(
     backgroundHandler: firebaseBackgroundHandler,
@@ -86,7 +88,7 @@ void _installErrorHandlers(OmsErrorReporter? reportError) {
     reportError?.call(details.exception, details.stack, fatal: false);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
-    debugPrint('Uncaught async error: $error');
+    printLog('Uncaught async error: $error');
     reportError?.call(error, stack, fatal: true);
     return true; // handled: logged and reported
   };

@@ -7,6 +7,8 @@ import '/app/data/models/marquee_holder.dart';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../../../core/utils/helpers/log_helper.dart';
+
 class ClickableMarqueeTextList extends StatefulWidget {
   final HomeController homeCon;
 
@@ -66,7 +68,7 @@ class _ClickableMarqueeTextListState extends State<ClickableMarqueeTextList>
           _scrollController.jumpTo(_scrollController.offset + 1);
         }
       } catch (e) {
-        debugPrint("Auto-scroll error: $e");
+        printLog("Auto-scroll error: $e");
       }
     });
   }

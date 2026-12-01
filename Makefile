@@ -18,6 +18,11 @@ DART = fvm dart
 # Shorebird builds with the same Flutter version FVM pins for the workspace.
 SB_FLUTTER = $(shell sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' .fvmrc)
 
+# Release builds: obfuscated Dart, symbols kept per app in apps/<house>/build/symbols
+# (git-ignored). Keep them for every shipped version: Crashlytics and
+# `flutter symbolize` need them to read stack traces.
+OBFUSCATE = --obfuscate --split-debug-info=build/symbols
+
 .DEFAULT_GOAL := help
 .PHONY: help setup apps devices doctor run apk appbundle ipa deploy-android deploy-ios pods check analyze test validate new-app clean \
 	sb-doctor sb-release-android sb-release-ios sb-patch-android sb-patch-ios _sb
@@ -46,15 +51,15 @@ run: _env ## Run on a connected device (default: Benemoy, UAT)
 
 apk: ## Build a release APK (default: production)
 	@$(MAKE) --no-print-directory _env ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && $(FLUTTER) build apk --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=env/$(RELEASE_ENV).json
+	cd apps/$(APP) && $(FLUTTER) build apk --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
 
 appbundle: ## Build the Play Store bundle (default: production)
 	@$(MAKE) --no-print-directory _env ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && $(FLUTTER) build appbundle --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=env/$(RELEASE_ENV).json
+	cd apps/$(APP) && $(FLUTTER) build appbundle --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
 
 ipa: ## Build the App Store archive (default: production)
 	@$(MAKE) --no-print-directory _env ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && $(FLUTTER) build ipa --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=env/$(RELEASE_ENV).json
+	cd apps/$(APP) && $(FLUTTER) build ipa --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
 
 deploy-android: ## Release to Google Play from this Mac (CI does this on push to prod)
 	@$(MAKE) --no-print-directory _env ENV=prod
@@ -70,19 +75,19 @@ sb-doctor: ## Shorebird: check the code-push setup of the app
 
 sb-release-android: ## Shorebird: build + register an Android release (default: production)
 	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && shorebird release android --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json
+	cd apps/$(APP) && shorebird release android --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
 
 sb-release-ios: ## Shorebird: build + register an iOS release (default: production)
 	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && shorebird release ios --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json
+	cd apps/$(APP) && shorebird release ios --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
 
 sb-patch-android: ## Shorebird: push a Dart-only patch to Android users (default: production)
 	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && shorebird patch android --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json
+	cd apps/$(APP) && shorebird patch android --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
 
 sb-patch-ios: ## Shorebird: push a Dart-only patch to iOS users (default: production)
 	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && shorebird patch ios --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json
+	cd apps/$(APP) && shorebird patch ios --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
 
 check: analyze test validate ## Analyze, test and validate everything
 

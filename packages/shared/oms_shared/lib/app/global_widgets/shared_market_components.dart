@@ -43,110 +43,105 @@ class CommonMinimalDropdown extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = context.isDark;
 
-    return DropdownButtonHideUnderline(
-      child: DropdownButton2<String>(
-        customButton: Container(
-          height: heightDropdownButton,
-          width: isExpanded ? double.infinity : null,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
-            color: isDark
-                ? Colors.white.withValues(alpha: 0.05)
-                : context.tapBg,
-            borderRadius: BorderRadius.circular(
-              heightDropdownButton! >= 50 ? 14 : 8,
-            ),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : Colors.grey.shade200,
-              width: 1,
-            ),
+    return DropdownButton2<String>(
+      underline: const SizedBox.shrink(),
+      customButton: Container(
+        height: heightDropdownButton,
+        width: isExpanded ? double.infinity : null,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: isDark ? Colors.white.withValues(alpha: 0.05) : context.tapBg,
+          borderRadius: BorderRadius.circular(
+            heightDropdownButton! >= 50 ? 14 : 8,
           ),
-          child: Row(
-            mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: isExpanded
-                ? MainAxisAlignment.spaceBetween
-                : MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                currentValue,
-                style: TextStyle(
-                  fontSize: heightDropdownButton! >= 50 ? 13 : 12,
-                  fontWeight: FontWeight.w600,
-                  color: context.textColor,
-                ),
-              ),
-              if (!isExpanded) const SizedBox(width: 4),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: heightDropdownButton! >= 50 ? 20 : 16,
-                color: Colors.grey[600],
-              ),
-            ],
+          border: Border.all(
+            color: isDark
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.grey.shade200,
+            width: 1,
           ),
         ),
-        items: items.map((item) {
-          final isSelected = currentValue == item;
-          final isLast = item == items.last;
-          return DropdownItem<String>(
-            value: item,
-            child: Container(
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                border: isLast
-                    ? null
-                    : Border(
-                        bottom: BorderSide(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.05)
-                              : Colors.grey.shade200,
-                        ),
-                      ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    item,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isSelected ? Colors.blueAccent : context.textColor,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                    ),
-                  ),
-                  if (isSelected)
-                    const Icon(
-                      Icons.check_rounded,
-                      color: Colors.blueAccent,
-                      size: 16,
-                    ),
-                ],
+        child: Row(
+          mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: isExpanded
+              ? MainAxisAlignment.spaceBetween
+              : MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              currentValue,
+              style: TextStyle(
+                fontSize: heightDropdownButton! >= 50 ? 13 : 12,
+                fontWeight: FontWeight.w600,
+                color: context.textColor,
               ),
             ),
-          );
-        }).toList(),
-        onChanged: (value) {
-          if (value != null) onSelected(value);
-        },
-        dropdownStyleData: DropdownStyleData(
-          width: widthDropdown,
-          padding: EdgeInsets.zero,
-          offset: const Offset(0, -4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            color: context.cardColor,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            if (!isExpanded) const SizedBox(width: 4),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: heightDropdownButton! >= 50 ? 20 : 16,
+              color: Colors.grey[600],
+            ),
+          ],
+        ),
+      ),
+      items: items.map((item) {
+        final isSelected = currentValue == item;
+        final isLast = item == items.last;
+        return DropdownItem<String>(
+          value: item,
+          child: Container(
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              border: isLast
+                  ? null
+                  : Border(
+                      bottom: BorderSide(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.05)
+                            : Colors.grey.shade200,
+                      ),
+                    ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  item,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isSelected ? Colors.blueAccent : context.textColor,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+                if (isSelected)
+                  const Icon(
+                    Icons.check_rounded,
+                    color: Colors.blueAccent,
+                    size: 16,
+                  ),
+              ],
+            ),
           ),
+        );
+      }).toList(),
+      onChanged: (value) {
+        if (value != null) onSelected(value);
+      },
+      dropdownStyleData: DropdownStyleData(
+        width: widthDropdown,
+        padding: EdgeInsets.zero,
+        offset: const Offset(0, -4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          color: context.cardColor,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.1),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
       ),
     );

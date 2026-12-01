@@ -12,6 +12,7 @@
 # the highest one already in the store + 1, so it never has to be bumped by
 # hand.
 
+require "json"
 default_platform(:android)
 
 APP_ROOT = File.expand_path("..", __dir__)
@@ -19,6 +20,8 @@ PROD_ENV = "env/prod.json"
 ANDROID_PACKAGE = "com.fisbd.oms.app"
 IOS_BUNDLE_ID = "com.fisbd.oms.app"
 IOS_TEAM_ID = "TODO_TEAM_ID"
+# Dart symbols of the obfuscated release build (needed to read crash traces).
+DART_SYMBOLS = "build/symbols"
 
 def flutter(args)
   bin = ENV["FLUTTER"] || (system("command -v fvm > /dev/null") ? "fvm flutter" : "flutter")
@@ -41,7 +44,35 @@ end
 
 def flutter_prod_build(kind, build_number, extra = "")
   flutter("build #{kind} --release -t lib/main_prod.dart " \
-          "--dart-define-from-file=#{PROD_ENV} --build-number=#{build_number} #{extra}")
+          "--dart-define-from-file=#{PROD_ENV} --build-number=#{build_number} " \
+          "--obfuscate --split-debug-info=#{DART_SYMBOLS} #{extra}")
+  upload_dart_symbols(kind == "ipa" ? :ios : :android)
+end
+
+# Sends the Dart symbols to Crashlytics so obfuscated crashes stay readable.
+# Needs the Firebase CLI (logged in, or GOOGLE_APPLICATION_CREDENTIALS in CI);
+# without it the release continues and the symbols stay in build/symbols.
+def upload_dart_symbols(platform)
+  unless system("command -v firebase > /dev/null")
+    UI.important("Firebase CLI not found: Dart symbols NOT uploaded to Crashlytics. Keep #{DART_SYMBOLS} for this version.")
+    return
+  end
+  app_id =
+    if platform == :ios
+      plist = File.join(APP_ROOT, "ios/Runner/GoogleService-Info.plist")
+      `/usr/libexec/PlistBuddy -c "Print :GOOGLE_APP_ID" "#{plist}"`.strip
+    else
+      json = JSON.parse(File.read(File.join(APP_ROOT, "android/app/google-services.json")))
+      client = json["client"].find { |c| c.dig("client_info", "android_client_info", "package_name") == ANDROID_PACKAGE }
+      client&.dig("client_info", "mobilesdk_app_id").to_s
+    end
+  if app_id.empty?
+    UI.important("No Firebase app id for #{platform}: Dart symbols NOT uploaded.")
+    return
+  end
+  Dir.chdir(APP_ROOT) { sh("firebase crashlytics:symbols:upload --app=#{app_id} #{DART_SYMBOLS}") }
+rescue StandardError => e
+  UI.important("Dart symbol upload failed (release continues): #{e.message}")
 end
 
 platform :android do
@@ -67,6 +98,8 @@ platform :android do
     upload_to_play_store(
       package_name: ANDROID_PACKAGE,
       aab: File.join(APP_ROOT, "build/app/outputs/bundle/release/app-release.aab"),
+      # R8 mapping so Play Console can deobfuscate Java/Kotlin crash traces.
+      mapping: File.join(APP_ROOT, "build/app/outputs/mapping/release/mapping.txt"),
       track: ENV["PLAY_TRACK"] || "production",
       # A draft goes nowhere until someone presses "Roll out" in Play Console.
       release_status: ENV["PLAY_RELEASE_STATUS"] || "draft",

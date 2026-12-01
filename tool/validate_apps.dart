@@ -201,6 +201,7 @@ void _validateApp(Directory app) {
   _unique(_iosIds, iosId, name, 'iOS bundle id');
   _validateMainActivity(app, name);
   _validateNoBackup(app, name);
+  _validateNoCleartext(app, name);
   _expect(
     File('${app.path}/android/app/google-services.json').existsSync(),
     name,
@@ -262,6 +263,29 @@ void _validateMainActivity(Directory app, String name) {
 
 /// Tokens, saved login data and biometric keys must not leave the phone
 /// through Android cloud backup or a device-to-device transfer.
+/// Trading traffic must be HTTPS / WSS only: no cleartext on Android and no
+/// App Transport Security exception on iOS.
+void _validateNoCleartext(Directory app, String name) {
+  final manifest = File('${app.path}/android/app/src/main/AndroidManifest.xml');
+  if (manifest.existsSync()) {
+    _expect(
+      manifest.readAsStringSync().contains(
+        'android:usesCleartextTraffic="false"',
+      ),
+      name,
+      'AndroidManifest.xml must set android:usesCleartextTraffic="false"',
+    );
+  }
+  final plist = File('${app.path}/ios/Runner/Info.plist');
+  if (plist.existsSync()) {
+    _expect(
+      !plist.readAsStringSync().contains('NSAllowsArbitraryLoads'),
+      name,
+      'ios/Runner/Info.plist must not set NSAllowsArbitraryLoads (ATS)',
+    );
+  }
+}
+
 void _validateNoBackup(Directory app, String name) {
   final manifest = File('${app.path}/android/app/src/main/AndroidManifest.xml');
   if (!manifest.existsSync()) {

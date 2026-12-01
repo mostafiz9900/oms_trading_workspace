@@ -101,7 +101,7 @@ mixin OrderListMixin on HomeState {
         // 🟢 ১. Connection State
         // ==========================================
         case AppConstants.connection:
-          debugPrint('✅ Order Socket Connected: $messageText');
+          printLog('✅ Order Socket Connected');
 
           if (alertPayload is List) {
             orderAlertsList = alertPayload

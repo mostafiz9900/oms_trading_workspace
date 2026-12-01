@@ -76,7 +76,6 @@ class TokenController extends GetxController {
       final response = await Get.find<HomeRepository>().refreshTokenIfNeeded(
         refreshTokenValue,
       );
-      printLog('response:: ${response?.data}');
       printLog('response success:: ${response?.success}');
       if (response?.success == true && response?.data != null) {
         StorageService.remove(StorageConstants.token);
@@ -87,15 +86,12 @@ class TokenController extends GetxController {
           _clearSession();
           return;
         }
-        printLog(newAccessToken);
-        printLog(newRefreshToken);
         await StorageService.save(StorageConstants.token, newAccessToken);
         await StorageService.save(
           StorageConstants.refreshToken,
           newRefreshToken,
         );
         var accessToken = await StorageService.read(StorageConstants.token);
-        printLog('accessToken :: $accessToken');
         final isExpired = JWTHelper.isTokenExpired(accessToken);
         printLog('isExpired:::::::::::::: $isExpired');
         if (accessToken is String && accessToken.isNotEmpty) {

@@ -36,7 +36,6 @@ class OtpVerifyScreen extends HookConsumerWidget {
 
       FocusScope.of(context).unfocus();
       Get.find<AuthController>().verifyOtpForgot(email, otp);
-      debugPrint('OTP entered: $otp');
     }
 
     return Scaffold(

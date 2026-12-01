@@ -1,8 +1,8 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../../core/values/storage.dart';
 import '../../services/storage_service.dart';
+import '../../../core/utils/helpers/log_helper.dart';
 
 Future<void> requestInterceptor(RequestOptions request) async {
   final token = await StorageService.read(StorageConstants.token);
@@ -13,5 +13,5 @@ Future<void> requestInterceptor(RequestOptions request) async {
 }
 
 void requestLogger(RequestOptions request) {
-  debugPrint('Url: ${request.method} ${request.uri}');
+  printLog('Url: ${request.method} ${request.uri}');
 }

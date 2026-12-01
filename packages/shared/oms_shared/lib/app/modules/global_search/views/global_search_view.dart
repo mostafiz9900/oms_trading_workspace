@@ -36,103 +36,99 @@ class GlobalSearchScreen extends HookWidget {
       id: id,
       builder: (ctrl) {
         final isDark = ctx.isDark;
-
-        return DropdownButtonHideUnderline(
-          child: DropdownButton2<String>(
-            customButton: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
+        return DropdownButton2<String>(
+          underline: const SizedBox.shrink(),
+          customButton: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withAlpha(13) : Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
                 color: isDark
-                    ? Colors.white.withAlpha(13)
-                    : Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isDark
-                      ? Colors.white.withAlpha(20)
-                      : Colors.grey.shade200,
-                  width: 1,
-                ),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    currentValue,
-                    style: TextStyle(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w600,
-                      color: ctx.textColor,
-                    ),
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 16,
-                    color: Colors.grey[600],
-                  ),
-                ],
+                    ? Colors.white.withAlpha(20)
+                    : Colors.grey.shade200,
+                width: 1,
               ),
             ),
-            items: items.map((item) {
-              final isSelected = currentValue == item;
-              final isLast = item == items.last;
-              return DropdownItem<String>(
-                value: item,
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    border: isLast
-                        ? null
-                        : Border(
-                            bottom: BorderSide(
-                              color: isDark
-                                  ? Colors.white.withAlpha(13)
-                                  : Colors.grey.shade200,
-                            ),
-                          ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        item,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: isSelected ? Colors.blueAccent : ctx.textColor,
-                          fontWeight: isSelected
-                              ? FontWeight.w600
-                              : FontWeight.w400,
-                        ),
-                      ),
-                      if (isSelected)
-                        const Icon(
-                          Icons.check_rounded,
-                          color: Colors.blueAccent,
-                          size: 16,
-                        ),
-                    ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  currentValue,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: ctx.textColor,
                   ),
                 ),
-              );
-            }).toList(),
-            onChanged: (value) {
-              if (value != null) onSelected(value);
-            },
-            dropdownStyleData: DropdownStyleData(
-              width: widthDropdown,
-              padding: EdgeInsets.zero,
-              offset: const Offset(0, -4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                color: ctx.cardColor,
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withAlpha(26),
-                    blurRadius: 10,
-                    offset: const Offset(0, 4),
-                  ),
-                ],
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 16,
+                  color: Colors.grey[600],
+                ),
+              ],
+            ),
+          ),
+          items: items.map((item) {
+            final isSelected = currentValue == item;
+            final isLast = item == items.last;
+            return DropdownItem<String>(
+              value: item,
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border: isLast
+                      ? null
+                      : Border(
+                          bottom: BorderSide(
+                            color: isDark
+                                ? Colors.white.withAlpha(13)
+                                : Colors.grey.shade200,
+                          ),
+                        ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      item,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: isSelected ? Colors.blueAccent : ctx.textColor,
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                    if (isSelected)
+                      const Icon(
+                        Icons.check_rounded,
+                        color: Colors.blueAccent,
+                        size: 16,
+                      ),
+                  ],
+                ),
               ),
+            );
+          }).toList(),
+          onChanged: (value) {
+            if (value != null) onSelected(value);
+          },
+          dropdownStyleData: DropdownStyleData(
+            width: widthDropdown,
+            padding: EdgeInsets.zero,
+            offset: const Offset(0, -4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              color: ctx.cardColor,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withAlpha(26),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
           ),
         );

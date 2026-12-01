@@ -1,5 +1,4 @@
 import 'package:dio/dio.dart';
-import 'package:flutter/foundation.dart';
 
 import '../../../core/utils/helpers/log_helper.dart';
 
@@ -18,5 +17,5 @@ void responseErrorInterceptor(DioException error) {
 }
 
 void responseLogger(Response<dynamic> response) {
-  debugPrint('Status Code: ${response.statusCode}');
+  printLog('Status Code: ${response.statusCode}');
 }

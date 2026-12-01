@@ -1,4 +1,3 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
 import 'package:uuid/uuid.dart';
 
@@ -8,6 +7,7 @@ import '../../../data/models/response/order_summary_model.dart';
 import '../../../data/services/socket_db_service.dart';
 import '../../../data/services/storage_service.dart';
 import '../../home/controllers/home_controller.dart';
+import '../../../core/utils/helpers/log_helper.dart';
 
 class OrderSummaryController extends GetxController {
   final String _socketId = 'order_summary_socket';
@@ -53,13 +53,13 @@ class OrderSummaryController extends GetxController {
       await WebSocketService.instance.connect(
         socketId: _socketId,
         url: url,
-        onConnected: () => debugPrint("✅ Order Summary Socket Connected"),
+        onConnected: () => printLog("✅ Order Summary Socket Connected"),
         onDisconnected: () {
-          debugPrint("❌ Order Summary Socket Disconnected");
+          printLog("❌ Order Summary Socket Disconnected");
           _setErrorState("Connection lost. Trying to reconnect...");
         },
         onError: (error) {
-          debugPrint("🚨 Order Summary Error: $error");
+          printLog("🚨 Order Summary Error: $error");
           _setErrorState("Failed to connect to the live server.");
         },
         onMessage: _parseSocketData,
@@ -80,7 +80,7 @@ class OrderSummaryController extends GetxController {
       isLoading = false;
       update();
     } catch (e) {
-      debugPrint("JSON Parsing Error: $e");
+      printLog("JSON Parsing Error: $e");
     }
   }
 

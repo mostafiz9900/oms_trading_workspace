@@ -32,7 +32,6 @@ mixin HomeNavigationMixin on HomeState {
 
     var isToken = await StorageService.read(StorageConstants.token);
 
-    printLog('isToken home controller::::: $isToken');
 
     if (isToken != null) {
       timerCont.startTokenCountdown('$isToken');

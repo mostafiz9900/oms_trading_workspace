@@ -1,5 +1,6 @@
 {
-  "dart.flutterSdkPath": ".fvm/versions/3.50.0",
+  "dart.flutterSdkPath": ".fvm/versions/3.50.1",
   "makefile.configureOnOpen": false,
-  "java.compile.nullAnalysis.mode": "automatic"
+  "java.compile.nullAnalysis.mode": "automatic",
+  "java.configuration.updateBuildConfiguration": "automatic"
 }

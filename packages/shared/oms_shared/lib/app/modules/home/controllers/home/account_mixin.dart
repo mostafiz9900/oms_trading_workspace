@@ -151,7 +151,6 @@ mixin AccountMixin on HomeState {
       watchlistTextEditField.text,
     );
     printLog(res?.success);
-    printLog(res?.data);
     if (res?.success == true) {
       await StorageService.save(StorageConstants.token, res?.data['access']);
       await StorageService.save(

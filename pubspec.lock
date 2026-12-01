@@ -608,10 +608,10 @@ packages:
     dependency: transitive
     description:
       name: getxify
-      sha256: cfcea65f7c69e2c3d93cd1283cabc999ed4c21757c503d74646e8b3b9d38fadb
+      sha256: fada605379fbae2e9d09cb19977f1ee08605e20976ad63bbe92ee466057994f9
       url: "https://pub.dev"
     source: hosted
-    version: "5.2.0"
+    version: "5.3.0"
   glob:
     dependency: transitive
     description:
@@ -1546,5 +1546,5 @@ packages:
     source: hosted
     version: "2.2.4"
 sdks:
-  dart: ">=3.13.7 <4.0.0"
-  flutter: ">=3.47.9"
+  dart: ">=3.14.0 <4.0.0"
+  flutter: ">=3.50.1"

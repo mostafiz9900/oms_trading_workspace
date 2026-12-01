@@ -41,13 +41,6 @@
 	<true/>
 	<key>LSSupportsOpeningDocumentsInPlace</key>
 	<true/>
-	<key>NSAppTransportSecurity</key>
-	<dict>
-		<key>NSAllowsArbitraryLoads</key>
-		<true/>
-		 <key>NSAllowsArbitraryLoadsInWebContent</key>
-    <true/>
-	</dict>
 	<key>NSCameraUsageDescription</key>
 	<string>We need access to your camera to capture profile images.</string>
 	<key>NSFaceIDUsageDescription</key>
