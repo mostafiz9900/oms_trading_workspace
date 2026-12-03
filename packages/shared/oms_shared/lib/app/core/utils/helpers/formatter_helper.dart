@@ -57,7 +57,7 @@ class NumberFormatter {
 
       // 💡 মিনিমাম কন্ডিশন (Threshold Check):
       // ভ্যালুর পরম মান (Absolute Value) যদি ১ কোটির কম হয়, তবে নরমাল ফরম্যাটে দেখাবে
-      if (parsedValue.abs() < 10000000) {
+      if (parsedValue.abs() < 99000) {
         return _us2.format(parsedValue); // যেমন: -101.2545555 বা 5,500
       }
 

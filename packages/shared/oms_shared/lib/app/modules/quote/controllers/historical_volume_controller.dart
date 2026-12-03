@@ -66,7 +66,7 @@ class HistoricalVolumeController extends GetxController {
       'init history volume controller:::::${homeController.marketData.shortName}',
     );
     loadData(
-      homeController.marketData.shortName ?? '',
+      homeController.marketData.filterName ?? '',
       homeController.marketData.orderBook ?? 0,
     );
   }
@@ -296,7 +296,7 @@ class HistoricalVolumeController extends GetxController {
 
   void refreshData() {
     loadData(
-      homeController.marketData.shortName ?? '',
+      homeController.marketData.filterName ?? '',
       homeController.marketData.orderBook ?? 0,
     );
   }

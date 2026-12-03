@@ -7,7 +7,7 @@ mixin QuoteMixin on HomeState {
     loadTabData(index);
     if (currentTabIndexQuote == 3) {
       Get.find<HistoricalVolumeController>().loadData(
-        marketData.shortName ?? '',
+        marketData.filterName ?? '',
         marketData.orderBook ?? 0,
       );
     }
@@ -224,7 +224,7 @@ mixin QuoteMixin on HomeState {
     if (currentTabIndexQuote == 3 &&
         Get.isRegistered<HistoricalVolumeController>()) {
       Get.find<HistoricalVolumeController>().loadData(
-        marketData.shortName ?? '',
+        marketData.filterName ?? '',
         orderBook ?? 0,
       );
     }

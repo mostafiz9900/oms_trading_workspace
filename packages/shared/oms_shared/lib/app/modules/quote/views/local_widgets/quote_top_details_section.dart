@@ -522,7 +522,7 @@ class _DividendInfo extends StatelessWidget {
         _buildDateText(
           context,
           "Record date:",
-          homeCon.company?.fundamentals?.recordDate?.ddMMyy ?? 'N/A',
+          '${homeCon.company?.fundamentals!.recordDate ?? "N/A"}',
         ),
       ],
     );

@@ -200,7 +200,7 @@ class Fundamentals {
   final int? q1Year;
   final int? q2Year;
   final int? q3Year;
-  final DateTime? recordDate;
+  final String? recordDate;
   final String? sector;
   final double? stockDividend;
   final double? ttlShare;
@@ -263,7 +263,7 @@ class Fundamentals {
     int? q1Year,
     int? q2Year,
     int? q3Year,
-    DateTime? recordDate,
+    String? recordDate,
     String? sector,
     double? stockDividend,
     double? ttlShare,
@@ -329,7 +329,7 @@ class Fundamentals {
     q1Year: _intField(json, "q1_year", "fundamentals.q1Year"),
     q2Year: _intField(json, "q2_year", "fundamentals.q2Year"),
     q3Year: _intField(json, "q3_year", "fundamentals.q3Year"),
-    recordDate: _dateField(json, "record_date", "fundamentals.recordDate"),
+    recordDate: json["record_date"],
     sector: json["sector"],
     stockDividend: json["stock_dividend"]?.toDouble(),
     ttlShare: json["ttl_share"]?.toDouble(),
@@ -362,7 +362,7 @@ class Fundamentals {
     "q1_year": q1Year,
     "q2_year": q2Year,
     "q3_year": q3Year,
-    "record_date": _formatDate(recordDate),
+    "record_date": recordDate,
     "sector": sector,
     "stock_dividend": stockDividend,
     "ttl_share": ttlShare,
