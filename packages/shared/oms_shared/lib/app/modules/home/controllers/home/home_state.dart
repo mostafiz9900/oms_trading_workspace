@@ -358,12 +358,22 @@ abstract class HomeState extends SuperController {
 
   /// Shown when an order would go out with no quantity.
   static const zeroQtyMessage = 'Quantity must be more than 0.';
+  static const zeroPriceMessage = 'Price must be more than 0.';
 
   /// An order (new, replace, duplicate) is never sent with a quantity of 0
   /// or less (empty / non-numeric input parses as 0); the user is told why.
   bool _orderQtyValid(int qty) {
     if (qty > 0) return true;
     _showOrderAlert('Order not sent', zeroQtyMessage);
+    return false;
+  }
+
+  /// A new order is never sent with a price of 0 (0, 0.0, 0.00, empty or not
+  /// a number). Replace / duplicate are not checked: a Market order can
+  /// carry a limit of 0 there.
+  bool _orderPriceValid(String text) {
+    if ((double.tryParse(text.trim()) ?? 0) > 0) return true;
+    _showOrderAlert('Order not sent', zeroPriceMessage);
     return false;
   }
 

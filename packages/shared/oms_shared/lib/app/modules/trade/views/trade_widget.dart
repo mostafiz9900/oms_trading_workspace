@@ -2,6 +2,7 @@ import '../../../core/utils/extensions/app_context.dart';
 import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/utils/helpers/formatter_helper.dart';
 import '../../../core/utils/helpers/hex_color.dart';
+import '../../../core/utils/helpers/zero_price_input_formatter.dart';
 import '../../../core/values/colors.dart';
 import '../../../core/values/dimens.dart';
 import '../../../core/values/space.dart';
@@ -430,6 +431,7 @@ class TradeWidget extends StatelessWidget {
                                           focusNode:
                                               homeCon.tradePriceFocusNode,
                                           inputFormatters: [
+                                            const ZeroPriceInputFormatter(),
                                             FilteringTextInputFormatter.allow(
                                               RegExp(r'^\d+\.?\d?'),
                                             ),
@@ -541,10 +543,12 @@ class TradeWidget extends StatelessWidget {
                                       Helpers.snackbarForErorr2(
                                         bodyText: 'Input qty',
                                       );
-                                    } else if (con
-                                        .tradPriceTextEditField
-                                        .text
-                                        .isEmpty) {
+                                    } else if ((double.tryParse(
+                                              con.tradPriceTextEditField.text,
+                                            ) ??
+                                            0) <=
+                                        0) {
+                                      // Empty, 0 / 0.0 / 0.00 or not a number.
                                       Helpers.snackbarForErorr2(
                                         bodyText: 'Input price',
                                       );

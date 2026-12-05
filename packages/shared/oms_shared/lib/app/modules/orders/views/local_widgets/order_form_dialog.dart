@@ -6,6 +6,7 @@ import 'package:broker_config/broker_config.dart' show StockExchange;
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/extensions/string_extensions.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
+import '../../../../core/utils/helpers/zero_price_input_formatter.dart';
 import '../../../../core/values/dimens.dart';
 import '../../../../core/values/space.dart';
 import '../../../../data/enums/app_enum.dart';
@@ -414,6 +415,7 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                                     child: TextFormField(
                                       controller: _priceController,
                                       inputFormatters: [
+                                        const ZeroPriceInputFormatter(),
                                         FilteringTextInputFormatter.allow(
                                           RegExp(r'^\d*\.?\d{0,2}'),
                                         ),

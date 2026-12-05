@@ -131,6 +131,12 @@
 - **Open**: server-side duplicate protection (client order id) is still a backend suggestion.
 - **Discovered**: 2026-12-05
 
+#### Trade — price 0 / 0.00 (pre-filled at market open)
+- **What Happens**: `activePrice` = close>0 ? close : last ?? reference, so with close 0 and last 0 the Trade price field is pre-filled "0.00". The Buy button only checked "not empty", so 0 went to the Confirm screen; typing into "0.00" appended to the zeros and the decimal filter cut it back (zeros had to be deleted first).
+- **How to Avoid**: Buy button requires price > 0 ("Input price"); `orderConfirmSubmitted` also refuses price ≤ 0 (`_orderPriceValid`, `HomeState.zeroPriceMessage`). Price fields (Trade + modify dialog) put `ZeroPriceInputFormatter` before the digit filter: a digit typed into "0"/"0.0"/"0.00" replaces it; "0" + "." still gives "0.".
+- **Not checked on purpose**: replace and duplicate paths — a Market order can carry limit 0 there. `activePrice` left unchanged (wide blast radius).
+- **Discovered**: 2026-12-05
+
 ## Template
 #### [Module] — [Title]
 - **What Happens**:

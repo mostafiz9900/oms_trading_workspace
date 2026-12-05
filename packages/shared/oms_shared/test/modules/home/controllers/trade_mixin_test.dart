@@ -415,6 +415,22 @@ void main() {
       });
     }
 
+    // User report 2026-12-05: a price of 0 / 0.0 / 0.00 still went ahead.
+    for (final price in ['', '0', '0.0', '0.00', '.', 'abc']) {
+      testWidgets('the price is "$price": not sent, user told', (tester) async {
+        await startApp(tester);
+        home.tradPriceTextEditField.text = price;
+
+        home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
+        await pumpFor(tester, const Duration(seconds: 1));
+
+        expect(sockets, isEmpty, reason: 'order socket not even opened');
+        expect(home.isOrderConfirmLoading, isFalse, reason: 'button usable');
+        expect(find.text(HomeState.zeroPriceMessage), findsOneWidget);
+        await finish(tester);
+      });
+    }
+
     testWidgets('modify with quantity 0: not sent, user told', (tester) async {
       await startApp(tester);
       home.marketListAll.add(home.marketData);

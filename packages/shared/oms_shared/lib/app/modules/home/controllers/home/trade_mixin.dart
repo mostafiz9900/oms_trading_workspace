@@ -161,6 +161,7 @@ mixin TradeMixin on HomeState {
     // second order while the first one is still being prepared.
     if (isOrderConfirmLoading) return;
     if (!_orderQtyValid(int.tryParse(qtyTextEditField.text) ?? 0)) return;
+    if (!_orderPriceValid(tradPriceTextEditField.text)) return;
     isOrderConfirmLoading = true;
     update(['order_confirm_btn']);
 
