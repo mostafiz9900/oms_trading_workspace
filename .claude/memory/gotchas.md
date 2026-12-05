@@ -124,6 +124,13 @@
 - **How to Avoid**: every jump to Details/Trade passes `selectedMarket:` (the tapped model). `goBottomNabBarPage` marks an explicit pick (`_markExplicitQuoteSelection`); the switch listener skips reset/re-selection when the switch belongs to that pick (`_switchIsPartOfPick`), and background re-selections abort if a pick happened while they awaited (`_quoteSelectionEpoch`). Locked by `trade_search_selection_test.dart` ("switch re-selection never overrides the picked stock").
 - **Discovered**: 2026-11-22
 
+#### Trade/Orders — fast repeated taps (confirm screen, order success, error alerts)
+- **What Happens**: two quick Buy taps pushed two Confirm screens; on order success `Get.offNamed(HOME)` replaced only the top one, leaving `[confirm, home]` → Back opened a stale Confirm screen ("hang"). Each error reply queued its own snackbar, shown one after another.
+- **How to Avoid**: open the Confirm screen only via `TradeConfirmOrders.open()` (SingleOpenGuard). On success `_backToHome()` pops to the existing Home (`Get.until`), else `offAllNamed`. Error messages go through `Helpers.snackbarForErorr2` / `_showOrderAlert`: same text within 3 s (real time) skipped, a different one replaces the one on screen.
+- **Tests**: GetX drops a pushed page whose route name equals the current one — give test pages distinct `routeName:` or the stack never has two screens. The 3 s error memory is static: a test file showing the same message twice calls `Helpers.resetErrorSnackbar()` in setUp. Widgets mid-transition count as offstage — assert on `Get.rootController.rootDelegate.activePages`.
+- **Open**: server-side duplicate protection (client order id) is still a backend suggestion.
+- **Discovered**: 2026-12-05
+
 ## Template
 #### [Module] — [Title]
 - **What Happens**:

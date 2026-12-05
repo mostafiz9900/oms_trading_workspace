@@ -4,6 +4,7 @@ import 'package:broker_config/broker_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
+import 'package:oms_shared/app/routes/app_routes.dart';
 import 'package:oms_shared/app/core/values/storage.dart';
 import 'package:oms_shared/app/data/enums/app_enum.dart';
 import 'package:oms_shared/app/data/models/response/market_model.dart';
@@ -48,8 +49,21 @@ void main() {
 
   /// Builds HomeController the way HomeBinding does, without onInit (which
   /// would open every market socket), plus a signed-in user and a stock.
-  Future<void> startApp(WidgetTester tester) async {
-    await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
+  Future<void> startApp(WidgetTester tester, {bool homeRoute = false}) async {
+    await tester.pumpWidget(
+      homeRoute
+          // The real Home route, so navigation after an order can be checked.
+          ? GetMaterialApp(
+              initialRoute: Routes.HOME,
+              getPages: [
+                GetPage(
+                  name: Routes.HOME,
+                  page: () => const Scaffold(body: Text('home page')),
+                ),
+              ],
+            )
+          : const GetMaterialApp(home: Scaffold()),
+    );
     final repo = _FakeHomeRepository();
     Get.put<HomeRepository>(repo);
     Get.put(MarketSocketService());
@@ -864,5 +878,41 @@ void main() {
         await finish(tester);
       });
     }
+  });
+
+  group('order success after fast repeated taps (live report 2026-12-05)', () {
+    List<String?> pageNames() => Get.rootController.rootDelegate.activePages
+        .map((page) => page.route?.name)
+        .toList();
+
+    testWidgets('order succeeds with confirm screens left over: back to the '
+        'one Home, Back does not hang', (tester) async {
+      await startApp(tester, homeRoute: true);
+      // What two quick Buy taps used to leave: two confirm screens.
+      Get.to<void>(
+        () => const Scaffold(body: Text('confirm 1')),
+        routeName: '/confirm-1', // two real screens, not one deduped
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+      Get.to<void>(
+        () => const Scaffold(body: Text('confirm 2')),
+        routeName: '/confirm-2', // two real screens, not one deduped
+      );
+      await tester.pump(const Duration(milliseconds: 600));
+
+      home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
+      final socket = await openOrderSocket(tester);
+      socket.serverSends(
+        jsonEncode({'message_type': 'order_submitted', 'message': 'Placed'}),
+      );
+      await pumpFor(tester, const Duration(seconds: 1));
+
+      expect(pageNames(), [Routes.HOME], reason: 'no second Home pushed');
+      expect(find.text('confirm 1'), findsNothing);
+      expect(find.text('confirm 2'), findsNothing);
+      expect(find.text('home page'), findsOneWidget);
+      expect(home.currentIndex, 4, reason: 'Orders tab, as before');
+      await finish(tester);
+    });
   });
 }

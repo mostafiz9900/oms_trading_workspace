@@ -577,11 +577,8 @@ class TradeWidget extends StatelessWidget {
                                               con.tradPriceTextEditField.text,
                                             ),
                                           );
-                                      Get.to(
-                                        () => TradeConfirmOrders(
-                                          orderConfirm: orderConfirmData,
-                                        ),
-                                      );
+                                      // One confirm screen at a time.
+                                      TradeConfirmOrders.open(orderConfirmData);
                                     }
                                   },
                                   title: con.buySellTabActive == SideType2.BUY

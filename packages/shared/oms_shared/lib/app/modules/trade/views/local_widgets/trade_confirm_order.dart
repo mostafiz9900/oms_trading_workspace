@@ -1,5 +1,6 @@
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
+import '../../../../core/utils/helpers/single_open_guard.dart';
 import '../../../../core/values/app_config.dart';
 import '../../../../core/values/colors.dart';
 import '../../../../core/values/dimens.dart';
@@ -16,6 +17,20 @@ import 'package:getxify/getxify.dart';
 class TradeConfirmOrders extends StatelessWidget {
   const TradeConfirmOrders({super.key, required this.orderConfirm});
   final OrderConfirmHolder orderConfirm;
+
+  /// Busy from the Buy / Sell tap until this screen is closed: fast repeated
+  /// taps pushed one confirm screen per tap, and after an order succeeded
+  /// the ones left underneath broke Back (the app hung).
+  static final SingleOpenGuard _guard = SingleOpenGuard();
+
+  static bool get isOpen => _guard.isBusy;
+
+  /// Opens the confirm screen once; taps while it is open are ignored.
+  static Future<void> open(OrderConfirmHolder orderConfirm) => _guard.run<void>(
+    () async {
+      await Get.to<void>(() => TradeConfirmOrders(orderConfirm: orderConfirm));
+    },
+  );
 
   /// BUY / SELL colours of the Trade screen's order buttons.
   static final Color _buyColor = HexColor('#22C665');

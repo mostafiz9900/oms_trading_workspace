@@ -2,6 +2,20 @@ part of '../home_controller.dart';
 
 /// Orders for order_list_tab_widget: list, modify, cancel, confirmations.
 mixin OrderListMixin on HomeState {
+  /// After an order succeeds: back to the Home page already in the stack
+  /// (its controllers stay), closing the confirm screen(s) above it. It used
+  /// to put a new Home on top (offNamed), which left the old screens and a
+  /// second Home underneath; Back then disposed that Home's controllers and
+  /// the app hung. A new Home only when none is in the stack.
+  void _backToHome() {
+    final pages = Get.rootController.rootDelegate.activePages;
+    if (pages.any((page) => page.route?.name == Routes.HOME)) {
+      Get.until((page) => page.name == Routes.HOME);
+    } else {
+      Get.offAllNamed(Routes.HOME);
+    }
+  }
+
   /// Stock of [orderBookId] in the selected exchange's feed: the CSE feed
   /// (its own service) while a house on both exchanges has CSE selected,
   /// else this controller's lists — a single-exchange house (DSE only or
@@ -144,8 +158,8 @@ mixin OrderListMixin on HomeState {
           refreshUserOrderList();
           update();
           if (Get.currentRoute != Routes.HOME) {
-            printLog('🔄 Redirecting to Home Page from: ${Get.currentRoute}');
-            Get.offNamed(Routes.HOME);
+            printLog('🔄 Back to Home from: ${Get.currentRoute}');
+            _backToHome();
           } else {
             printLog('🏠 User is already on Home Page. Skipping navigation.');
           }
@@ -154,12 +168,8 @@ mixin OrderListMixin on HomeState {
         // ==========================================
         case AppConstants.orderError:
           printLog("❌ Order Error: $messageText");
-          Get.snackbar(
-            "Order Failed",
-            messageText,
-            backgroundColor: Colors.red,
-            colorText: Colors.white,
-          );
+          // Replaces the message on screen (GetX queued one per reply).
+          _showOrderAlert("Order Failed", messageText);
           update();
           break;
 

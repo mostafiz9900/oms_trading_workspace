@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oms_shared/app/core/utils/helpers/app_helper.dart';
 import 'package:oms_shared/app/data/models/request/login_request.dart';
 import 'package:oms_shared/app/data/models/response/user_profile.dart';
 import 'package:oms_shared/app/data/repositories/auth_repository.dart';
@@ -45,7 +46,11 @@ class _LoginRepository extends Fake implements AuthRepository {
 
 void main() {
   setUpAll(initTestStorage);
-  setUp(() => setTestNetwork('wifi'));
+  setUp(() {
+    setTestNetwork('wifi');
+    // Same message in back-to-back tests would count as a repeat tap.
+    Helpers.resetErrorSnackbar();
+  });
   tearDown(Get.reset);
 
   Future<AuthController> pump(WidgetTester tester) async {

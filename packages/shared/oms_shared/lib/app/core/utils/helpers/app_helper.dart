@@ -406,11 +406,47 @@ class Helpers {
     );
   }
 
+  /// Last error message shown and when (see [snackbarForErorr2]).
+  static String? _lastErrorText;
+  static DateTime? _lastErrorAt;
+
+  /// A snackbar stays about this long; the same message again within it is
+  /// not shown a second time.
+  static const errorRepeatWindow = Duration(seconds: 3);
+
+  /// Red error message at the top. GetX queues snackbars, so fast repeated
+  /// taps used to show the same message once per tap, one after another,
+  /// for a long time. Now the same message within [errorRepeatWindow] is
+  /// skipped, and a different one replaces the one on screen.
   static void snackbarForErorr2({
     String? titleText,
     required String bodyText,
     double? topMargin,
   }) {
+    final now = DateTime.now();
+    final lastAt = _lastErrorAt;
+    if (bodyText == _lastErrorText &&
+        lastAt != null &&
+        now.difference(lastAt) < errorRepeatWindow) {
+      return;
+    }
+    _lastErrorText = bodyText;
+    _lastErrorAt = now;
+    if (Get.isSnackbarOpen) {
+      Get.closeCurrentSnackbar().then((_) => _showErrorSnackbar(bodyText));
+    } else {
+      _showErrorSnackbar(bodyText);
+    }
+  }
+
+  /// Forgets the last error message (tests run faster than the window).
+  @visibleForTesting
+  static void resetErrorSnackbar() {
+    _lastErrorText = null;
+    _lastErrorAt = null;
+  }
+
+  static void _showErrorSnackbar(String bodyText) {
     Get.snackbar(
       "",
       "",

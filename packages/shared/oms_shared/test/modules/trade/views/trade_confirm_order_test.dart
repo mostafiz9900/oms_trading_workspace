@@ -139,4 +139,60 @@ void main() {
     expect(find.text('Exchange'), findsOneWidget);
     expect(find.text('CSE'), findsOneWidget);
   });
+
+  // Live report 2026-12-05: fast Buy taps pushed one confirm screen per tap.
+  testWidgets('Buy tapped 3 times quickly: one confirm screen, then free', (
+    tester,
+  ) async {
+    // An app left by an earlier test would reset GetX when replaced.
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+    Get.reset();
+    initTestAppConfig();
+    await tester.binding.setSurfaceSize(const Size(800, 1600));
+    addTearDown(() => tester.binding.setSurfaceSize(null));
+    final repo = _FakeHomeRepository();
+    Get.put<HomeRepository>(repo);
+    Get.put(MarketSocketService());
+    Get.put(CompaniesController());
+    Get.put(MarketIndexController(repo));
+    Get.put(
+      WebSocketService(
+        connector: FakeChannel.new,
+        onlineChanges: const Stream.empty(),
+      ),
+    );
+    Get.put(ExchangeService());
+    Get.put<HomeController>(_QuietHomeController(repo));
+    await tester.pumpWidget(const GetMaterialApp(home: Scaffold()));
+    final holder = OrderConfirmHolder(
+      marketData: const MarketModel(shortName: 'GP', fullName: 'GP Ltd'),
+      price: 300,
+      qty: '10',
+      orderType: 'Limit',
+      validity: 'Day',
+      sideType: SideType2.BUY,
+    );
+
+    int confirmPages() => Get.rootController.rootDelegate.activePages
+        .where((page) => page.route?.name == '/TradeConfirmOrders')
+        .length;
+
+    final first = TradeConfirmOrders.open(holder);
+    TradeConfirmOrders.open(holder);
+    TradeConfirmOrders.open(holder);
+    await tester.pump(const Duration(milliseconds: 600));
+
+    expect(confirmPages(), 1, reason: 'one confirm screen, not three');
+    expect(TradeConfirmOrders.isOpen, isTrue);
+
+    Get.back<void>();
+    await tester.pump(const Duration(milliseconds: 600));
+    await first;
+    expect(TradeConfirmOrders.isOpen, isFalse, reason: 'can open again');
+    expect(confirmPages(), 0);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(milliseconds: 1));
+  });
 }
