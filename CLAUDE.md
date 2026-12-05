@@ -26,6 +26,8 @@
 - **Current Phase**: Maintenance of a **live production app** (Benemoy) + monorepo hardening
 - **Target Users**: Retail investors of each broker house (Benemoy first)
 - **Critical Paths**: placing/replacing/cancelling orders over the order socket · login, OTP, token refresh · live market/order-book sockets · portfolio and balances
+- **Working from 2 PCs**: memory moves only through git — start with `git fetch`/`git pull`, end by committing `.claude/` and pushing (see "Two PCs" in .claude/memory/rules.md)
+- **Latest work (2026-12-05)**: branch `fix/search-security-tests` (pushed, not merged) — search, OWASP C-1, tests, fast-tap and price-0 fixes; see `.claude/tasks/logs/2026-12-05-search-security-trade-fixes.md`
 - **Current Priorities**: DSE/CSE — CSE on its own feed (`CseMarketService`) on branch `feature/cse_watchlist_socket`; waiting on backend answers in `.claude/tasks/todo/2026-10-31-cse-open-questions.md` (read it first) · release secrets for CI (Play + iOS) · UAT QA of PR #2 (dev → uat) · decisions on the 3 behaviours in .claude/memory/gotchas.md
 
 ## 📁 Project Structure

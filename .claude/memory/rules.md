@@ -6,6 +6,13 @@
 ✅ DO: refactor only (structure, performance, safety); prove equivalence (verbatim moves, tests, mutation checks)
 ❌ DON'T: change UI or business logic without the user's explicit OK; list the change and ask first
 
+## Two PCs (user, 2026-12-05)
+The user works on this repo from two computers. Only git carries memory between them.
+✅ DO at session start: `git fetch` and `git status -sb`; if the branch is behind, `git pull` (then `make setup`) before any work; read the newest file in `.claude/tasks/logs/`
+✅ DO at the end of every piece of work: write/update the task log in `.claude/tasks/logs/`, commit the `.claude/` changes and push the branch — say which branch it is on, so the other PC checks it out
+❌ DON'T: rely on `.claude/tasks/eod/` (gitignored), Claude's global memory, or files outside the repo — the other PC never sees them
+- Not in git, copy by hand to each PC: `apps/*/env/uat.json`, `prod.json`, keystores, `key.properties`, `.claude/settings.local.json`
+
 ## DSE/CSE Work (user, 2026-10-24)
 ✅ DO: keep DSE exactly as it is — DSE is live with real money; CSE code runs only after the user taps the DSE/CSE switch (or for houses set to cseOnly)
 ✅ DO: prove it per change: a test that the no-switch / DSE path is unchanged, plus mutation checks
