@@ -47,7 +47,14 @@ class _Repo implements HomeRepository {
 }
 
 class _QuietHomeController extends HomeController {
-  _QuietHomeController(HomeRepository repo) : super(homeRepository: repo);
+  _QuietHomeController(HomeRepository repo) : super(homeRepository: repo) {
+    // The order-form fields onInit creates (onClose disposes them).
+    disclosedQtyTextEditField = TextEditingController();
+    qtyTextEditField = TextEditingController();
+    minQtyTextEditField = TextEditingController();
+    tradPriceTextEditField = TextEditingController();
+    tradePriceFocusNode = FocusNode();
+  }
 
   @override
   // ignore: must_call_super

@@ -30,7 +30,9 @@ class StorageService extends GetxService {
 
   /// Secure-store writes and deletes run one after another, in call order
   /// (a `remove` followed by a `save` must never end up deleted).
-  static Future<void> _queue = Future.value();
+  /// Null until the first write, so the chain starts in the zone that uses
+  /// it (see [resetSecureCache]).
+  static Future<void>? _queue;
 
   /// Loads the session tokens. Call once after `GetStorage.init()`, before
   /// anything reads a token.
@@ -144,7 +146,7 @@ class StorageService extends GetxService {
   }
 
   static Future<void> _enqueue(Future<void> Function() operation) {
-    final next = _queue.then((_) async {
+    final next = (_queue ?? Future<void>.value()).then((_) async {
       try {
         await operation();
       } catch (error) {
@@ -155,7 +157,13 @@ class StorageService extends GetxService {
     return next;
   }
 
-  /// Empties the in-memory tokens; tests call it between cases.
+  /// Empties the in-memory tokens and the write queue; tests call it between
+  /// cases. A write queued inside one test's fake-async zone never completes
+  /// once that test ends, so the next test's first secure save waited
+  /// forever and the suite hung.
   @visibleForTesting
-  static void resetSecureCache() => _secure.clear();
+  static void resetSecureCache() {
+    _secure.clear();
+    _queue = null;
+  }
 }

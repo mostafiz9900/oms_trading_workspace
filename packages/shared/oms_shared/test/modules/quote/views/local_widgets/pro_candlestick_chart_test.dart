@@ -23,7 +23,14 @@ class _Repo implements HomeRepository, MarketChartRepository {
 }
 
 class _QuietHomeController extends HomeController {
-  _QuietHomeController(HomeRepository repo) : super(homeRepository: repo);
+  _QuietHomeController(HomeRepository repo) : super(homeRepository: repo) {
+    // The order-form fields onInit creates (onClose disposes them).
+    disclosedQtyTextEditField = TextEditingController();
+    qtyTextEditField = TextEditingController();
+    minQtyTextEditField = TextEditingController();
+    tradPriceTextEditField = TextEditingController();
+    tradePriceFocusNode = FocusNode();
+  }
 
   @override
   // ignore: must_call_super
@@ -192,9 +199,11 @@ void main() {
   testWidgets('the chosen timeframe is remembered (tab left and reopened)', (
     tester,
   ) async {
+    // Two 15-minute candles (one candle shows "One candle so far" instead
+    // of the price header with the timeframe).
     home.timeAndSales.addAll([
       TimeAndSalesModel(tst: now(1), p: 100, v: 5),
-      TimeAndSalesModel(tst: now(7), p: 110, v: 5),
+      TimeAndSalesModel(tst: now(20), p: 110, v: 5),
     ]);
     final shown = ValueNotifier(true);
     tester.view.physicalSize = const Size(1080, 2000);

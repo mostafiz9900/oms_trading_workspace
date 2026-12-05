@@ -388,8 +388,12 @@ void main() {
       return () => homeBuilds - before;
     }
 
-    Future<void> switchAndFeed(WidgetTester tester, StockExchange to) async {
-      exchange.select(to);
+    Future<void> switchAndFeed(
+      WidgetTester tester,
+      StockExchange to, {
+      ExchangeScope scope = ExchangeScope.quoteTrade,
+    }) async {
+      exchange.select(to, scope: scope);
       await tester.pump();
       if (to == StockExchange.cse) {
         Get.find<CseMarketService>().onMessage(
@@ -421,7 +425,12 @@ void main() {
       home.currentIndex = 3;
       final rebuilds = countHomeRebuilds();
 
-      await switchAndFeed(tester, StockExchange.cse);
+      // Each screen has its own DSE | CSE switch: the Favourites one.
+      await switchAndFeed(
+        tester,
+        StockExchange.cse,
+        scope: ExchangeScope.favorites,
+      );
 
       expect(rebuilds(), greaterThan(0));
       await finish(tester);

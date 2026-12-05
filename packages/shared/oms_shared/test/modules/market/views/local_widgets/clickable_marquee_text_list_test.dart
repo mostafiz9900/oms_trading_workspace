@@ -5,13 +5,17 @@ import 'package:oms_shared/app/data/services/market_feed_view.dart';
 import 'package:oms_shared/app/modules/home/controllers/home_controller.dart';
 import 'package:oms_shared/app/modules/market/views/local_widgets/clickable_marquee_text_list.dart';
 
-/// The marquee only reads the marquee list of [HomeController.shownMarket].
+/// The marquee only reads the marquee list of the Market tab's feed
+/// ([HomeController.marketOverviewFeed]).
 class _FakeHome extends Fake implements HomeController {
   _FakeHome(List<MarqueeHolder> marqueeList)
-    : shownMarket = _FakeFeed(marqueeList);
+    : marketOverviewFeed = _FakeFeed(marqueeList);
 
   @override
-  final MarketFeedView shownMarket;
+  final MarketFeedView marketOverviewFeed;
+
+  @override
+  MarketFeedView get shownMarket => marketOverviewFeed;
 }
 
 class _FakeFeed extends Fake implements MarketFeedView {

@@ -525,10 +525,12 @@ void main() {
       home.currentTabIndexQuote = 3;
       await switchToCse(tester, home);
 
+      // History is loaded by the feed's filter name (`fln`).
       await cseSends(tester, {
         'ob': 7,
         'sn': 'GP',
         't': 'GP',
+        'fln': 'GP',
         'ic': 'BD0001GP0001',
       });
       await tester.pump(const Duration(milliseconds: 600));

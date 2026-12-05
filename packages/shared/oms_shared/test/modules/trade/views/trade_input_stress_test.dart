@@ -68,7 +68,12 @@ void main() {
       ..minQtyTextEditField = TextEditingController()
       ..tradPriceTextEditField = TextEditingController()
       ..tradePriceFocusNode = FocusNode()
-      ..marketData = const MarketModel(shortName: 'GP', fullName: 'GP Ltd');
+      // A selected stock (no order book shows the "select instrument" state).
+      ..marketData = const MarketModel(
+        orderBook: 101,
+        shortName: 'GP',
+        fullName: 'GP Ltd',
+      );
     home.qtyTextEditField.addListener(home.calculateTotal);
     home.tradPriceTextEditField.addListener(home.calculateTotal);
   });

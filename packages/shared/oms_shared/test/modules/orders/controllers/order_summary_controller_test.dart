@@ -33,6 +33,12 @@ class _QuietHomeController extends HomeController {
   @override
   // ignore: must_call_super
   Future<void> onReady() async {}
+
+  // Nothing was started (onInit skipped), so nothing to close; the real
+  // onClose disposes fields onInit creates, after a delay.
+  @override
+  // ignore: must_call_super
+  void onClose() {}
 }
 
 void main() {
@@ -80,6 +86,8 @@ void main() {
     expect(uri.path, endsWith('order_summary/C-100/all/'));
     expect(uri.queryParameters['token'], 'user-token');
 
+    // Its onClose closes its socket through WebSocketService.
+    Get.delete<OrderSummaryController>(force: true);
     Get.delete<WebSocketService>(force: true);
     await tester.pump(const Duration(seconds: 2));
   });

@@ -56,6 +56,12 @@ class _QuietHomeController extends HomeController {
   @override
   // ignore: must_call_super
   Future<void> onReady() async {}
+
+  // Nothing was started (onInit skipped), so nothing to close; the real
+  // onClose disposes fields onInit creates, after a delay.
+  @override
+  // ignore: must_call_super
+  void onClose() {}
 }
 
 /// Money leaves the account only after a fingerprint (where the phone has

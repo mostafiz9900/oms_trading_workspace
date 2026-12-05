@@ -76,6 +76,9 @@ void main() {
   }
 
   Future<void> finish(WidgetTester tester) async {
+    // HomeController first: its onClose disposes the form fields after
+    // fieldsDisposeDelay (a timer that must end inside the test).
+    Get.delete<HomeController>(force: true);
     Get.delete<WebSocketService>(force: true);
     await tester.pump(const Duration(seconds: 6));
   }
