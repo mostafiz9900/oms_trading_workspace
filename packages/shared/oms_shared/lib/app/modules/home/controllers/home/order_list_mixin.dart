@@ -3,12 +3,14 @@ part of '../home_controller.dart';
 /// Orders for order_list_tab_widget: list, modify, cancel, confirmations.
 mixin OrderListMixin on HomeState {
   /// Stock of [orderBookId] in the selected exchange's feed: the CSE feed
-  /// while CSE is shown, else the DSE list as before.
+  /// (its own service) while a house on both exchanges has CSE selected,
+  /// else this controller's lists — a single-exchange house (DSE only or
+  /// CSE only) has just that one feed, and CseMarketService does not run.
   MarketModel _marketForOrderBook(
     MarketIdentifier orderBookId, {
     ExchangeScope scope = ExchangeScope.quoteTrade,
   }) {
-    if (!isCseOrderFor(scope)) {
+    if (!isCseOrderFor(scope) || !_cseFeedApart) {
       return getMarketByOrderBookId(orderBookId);
     }
     final quotes = Get.find<CseMarketService>().quotes;
@@ -23,7 +25,7 @@ mixin OrderListMixin on HomeState {
     MarketIdentifier? orderBookId, {
     ExchangeScope scope = ExchangeScope.quoteTrade,
   }) {
-    if (isCseOrderFor(scope)) {
+    if (isCseOrderFor(scope) && _cseFeedApart) {
       final quotes = Get.find<CseMarketService>().quotes;
       final exactMatch = quotes.firstWhereOrNull(
         (m) => m.orderBook == orderBookId,

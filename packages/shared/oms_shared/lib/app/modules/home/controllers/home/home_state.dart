@@ -334,7 +334,10 @@ abstract class HomeState extends SuperController {
       ? Get.find<CseMarketService>().session.value
       : currentSession.value;
 
-  String orderSessionFor(ExchangeScope scope) => isCseOrderFor(scope)
+  /// Like [orderSession] for [scope]: CSE's own feed only on a house on both
+  /// exchanges (a CSE-only house has one feed: this controller's).
+  String orderSessionFor(ExchangeScope scope) =>
+      isCseOrderFor(scope) && _cseFeedApart
       ? Get.find<CseMarketService>().session.value
       : currentSession.value;
 
