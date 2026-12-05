@@ -68,7 +68,24 @@ class StorageService extends GetxService {
         printLog('Secure token read failed: $error');
       }
     }
+    await _scrubUserInfoTokens();
     await _box.write(_secureInstallKey, true);
+  }
+
+  /// The login profile JSON includes `token` (access + refresh). Those live
+  /// only in the secure store; this key is never written to the plain file.
+  static const _userInfoTokenField = 'token';
+
+  /// Removes the token copy older versions saved inside `userInfo` (nothing
+  /// reads it: every caller reads [StorageConstants.token]).
+  static Future<void> _scrubUserInfoTokens() async {
+    final info = _box.read(StorageConstants.userInfo);
+    if (info is Map && info.containsKey(_userInfoTokenField)) {
+      await _box.write(
+        StorageConstants.userInfo,
+        Map<String, dynamic>.from(info)..remove(_userInfoTokenField),
+      );
+    }
   }
 
   static Future<void> save(String key, dynamic value) async {
@@ -110,8 +127,15 @@ class StorageService extends GetxService {
   }
 
   // Save Map
+  /// Plain GetStorage. For [StorageConstants.userInfo] the session tokens
+  /// are left out (they are saved to the secure store separately).
   static Future<void> saveMap(String key, Map<String, dynamic> map) async {
-    await _box.write(key, map);
+    await _box.write(
+      key,
+      key == StorageConstants.userInfo
+          ? (Map<String, dynamic>.from(map)..remove(_userInfoTokenField))
+          : map,
+    );
   }
 
   // Get Map

@@ -160,6 +160,7 @@ mixin TradeMixin on HomeState {
     // Set the in-flight flag before any await, so a second tap cannot send a
     // second order while the first one is still being prepared.
     if (isOrderConfirmLoading) return;
+    if (!_orderQtyValid(int.tryParse(qtyTextEditField.text) ?? 0)) return;
     isOrderConfirmLoading = true;
     update(['order_confirm_btn']);
 

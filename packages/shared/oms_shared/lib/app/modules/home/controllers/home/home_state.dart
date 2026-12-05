@@ -353,6 +353,17 @@ abstract class HomeState extends SuperController {
     return true;
   }
 
+  /// Shown when an order would go out with no quantity.
+  static const zeroQtyMessage = 'Quantity must be more than 0.';
+
+  /// An order (new, replace, duplicate) is never sent with a quantity of 0
+  /// or less (empty / non-numeric input parses as 0); the user is told why.
+  bool _orderQtyValid(int qty) {
+    if (qty > 0) return true;
+    _showOrderAlert('Order not sent', zeroQtyMessage);
+    return false;
+  }
+
   /// Shows an order alert right away. GetX shows one snackbar at a time and
   /// queues the rest, so behind the persistent "No internet" bar an alert
   /// stayed hidden and then replayed once per tap after reconnecting.

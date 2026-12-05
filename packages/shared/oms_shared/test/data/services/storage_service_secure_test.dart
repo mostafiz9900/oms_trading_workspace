@@ -96,4 +96,55 @@ void main() {
 
     expect(await StorageService.read(StorageConstants.token), 'stored');
   });
+
+  group('userInfo never holds the session tokens (OWASP C-1)', () {
+    // What the login API returns and auth_controller saves.
+    Map<String, dynamic> loginProfile() => {
+      'id': 42,
+      'username': 'client1',
+      'email': 'client@house.test',
+      'token': {'access': 'jwt-access', 'refresh': 'jwt-refresh'},
+      'user_detail': {'bo_id': '1201234567890123'},
+    };
+
+    test('saveMap(userInfo) drops token, keeps the profile', () async {
+      final profile = loginProfile();
+
+      await StorageService.saveMap(StorageConstants.userInfo, profile);
+
+      final stored = GetStorage().read(StorageConstants.userInfo) as Map;
+      expect(stored.containsKey('token'), isFalse);
+      expect(stored['username'], 'client1');
+      expect(stored['user_detail'], {'bo_id': '1201234567890123'});
+      expect(StorageService.getMap(StorageConstants.userInfo)!['id'], 42);
+      expect(profile.containsKey('token'), isTrue, reason: 'caller map untouched');
+    });
+
+    test('other maps are saved as given', () async {
+      await StorageService.saveMap('other', {'token': 'kept'});
+      expect(GetStorage().read('other'), {'token': 'kept'});
+    });
+
+    test('upgrade: token copy in an existing userInfo is removed', () async {
+      await GetStorage().write(StorageConstants.userInfo, loginProfile());
+      await GetStorage().write(StorageConstants.token, 'jwt-access');
+
+      await StorageService.initSecure();
+
+      final stored = GetStorage().read(StorageConstants.userInfo) as Map;
+      expect(stored.containsKey('token'), isFalse);
+      expect(stored['email'], 'client@house.test');
+      expect(
+        await StorageService.read(StorageConstants.token),
+        'jwt-access',
+        reason: 'session kept (from the secure store)',
+      );
+    });
+
+    test('upgrade: a userInfo without token is left as it is', () async {
+      await GetStorage().write(StorageConstants.userInfo, {'id': 7});
+      await StorageService.initSecure();
+      expect(GetStorage().read(StorageConstants.userInfo), {'id': 7});
+    });
+  });
 }

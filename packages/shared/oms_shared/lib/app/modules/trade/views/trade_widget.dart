@@ -532,10 +532,12 @@ class TradeWidget extends StatelessWidget {
                                       Helpers.snackbarForErorr2(
                                         bodyText: 'Select validity',
                                       );
-                                    } else if (con
-                                        .qtyTextEditField
-                                        .text
-                                        .isEmpty) {
+                                    } else if ((int.tryParse(
+                                              con.qtyTextEditField.text,
+                                            ) ??
+                                            0) <=
+                                        0) {
+                                      // Empty, 0 or not a number.
                                       Helpers.snackbarForErorr2(
                                         bodyText: 'Input qty',
                                       );

@@ -389,6 +389,7 @@ mixin OrderListMixin on HomeState {
     // .parse এর বদলে .tryParse ব্যবহার করা হয়েছে, যাতে null/ফাঁকা আসলে ক্র্যাশ না করে 0.0 বসিয়ে দেয়।
     var price = double.tryParse('${order.limit}') ?? 0.0;
     var qty = int.tryParse('${order.sentQty}') ?? 0;
+    if (!_orderQtyValid(qty)) return;
 
     OrderConfirmRequest requestBody = OrderConfirmRequest(
       action: actionValues[action],
@@ -518,6 +519,7 @@ mixin OrderListMixin on HomeState {
     //  5. SAFEGUARD: Ensure price and qty are parsed safely.
     final price = double.tryParse(tradPriceTextEditField.text) ?? 0.0;
     final qty = int.tryParse(qtyTextEditField.text) ?? 0;
+    if (!_orderQtyValid(qty)) return;
 
     // Fetch the reference price safely
     final marketPrice = marketFindByOrderBookId.reference ?? 0.0;

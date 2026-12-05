@@ -382,15 +382,81 @@ void main() {
 
     // Current behaviour, reported for review: the parse error is swallowed,
     // so the user sees the button unlock with no message.
-    testWidgets('the quantity is empty (silently)', (tester) async {
+    // User decision 2026-12-05: never send a quantity of 0 (it used to fail
+    // silently when empty); the user is told why.
+    for (final qty in ['', '0', '-5', 'abc']) {
+      testWidgets('the quantity is "$qty": not sent, user told', (
+        tester,
+      ) async {
+        await startApp(tester);
+        home.qtyTextEditField.text = qty;
+
+        home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
+        await pumpFor(tester, const Duration(seconds: 1));
+
+        expect(sockets, isEmpty, reason: 'order socket not even opened');
+        expect(home.isOrderConfirmLoading, isFalse, reason: 'button usable');
+        expect(find.text(HomeState.zeroQtyMessage), findsOneWidget);
+        await finish(tester);
+      });
+    }
+
+    testWidgets('modify with quantity 0: not sent, user told', (tester) async {
       await startApp(tester);
-      home.qtyTextEditField.clear();
+      home.marketListAll.add(home.marketData);
+      home.qtyTextEditField.text = '0';
+
+      home.orderConfirmSubmittedReplaceOrder(
+        SideType2.BUY,
+        ActionsType.REPLACE_ORDER,
+        order: UserOrder(
+          orderId: 'OID-1',
+          clientOrderId: 'COID-1',
+          orderBookId: 101,
+          side: 'BUY',
+          limit: 300,
+          sentQty: 100,
+        ),
+      );
+      await pumpFor(tester, const Duration(seconds: 2));
+
+      expect(sockets, isEmpty);
+      expect(find.text(HomeState.zeroQtyMessage), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('duplicate of an order with quantity 0: not sent', (
+      tester,
+    ) async {
+      await startApp(tester);
+      home.marketListAll.add(home.marketData);
+
+      home.orderDuplicateSubmitted(
+        ActionsType.ORDER,
+        order: UserOrder(
+          orderId: 'OID-1',
+          clientOrderId: 'COID-1',
+          orderBookId: 101,
+          side: 'BUY',
+          limit: 300,
+          sentQty: 0,
+        ),
+      );
+      await pumpFor(tester, const Duration(seconds: 2));
+
+      expect(sockets, isEmpty);
+      expect(find.text(HomeState.zeroQtyMessage), findsOneWidget);
+      await finish(tester);
+    });
+
+    testWidgets('quantity 1 is still sent', (tester) async {
+      await startApp(tester);
+      home.qtyTextEditField.text = '1';
 
       home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
       final socket = await openOrderSocket(tester);
 
-      expect(socket.sent, isEmpty);
-      expect(home.isOrderConfirmLoading, isFalse);
+      expect(sentOrder(socket), containsPair('qty', 1));
       await finish(tester);
     });
   });
