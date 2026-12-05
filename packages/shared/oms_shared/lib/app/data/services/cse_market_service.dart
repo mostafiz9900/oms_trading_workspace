@@ -382,7 +382,7 @@ class CseMarketService extends GetxService implements MarketFeedView {
     _suspended = true;
     _pendingFlush?.cancel();
     _pendingFlush = null;
-    WebSocketService.instance.disconnect(AppConfig.cseMarketSocketId);
+    _disconnect(AppConfig.cseMarketSocketId);
     _closeDetails(clearData: false);
   }
 
@@ -404,7 +404,7 @@ class CseMarketService extends GetxService implements MarketFeedView {
     if (!_open && !_detailsOpen && !_suspended) return;
     _open = false;
     _suspended = false;
-    WebSocketService.instance.disconnect(AppConfig.cseMarketSocketId);
+    _disconnect(AppConfig.cseMarketSocketId);
     _closeDetails();
     _pendingFlush?.cancel();
     _pendingFlush = null;
@@ -425,8 +425,8 @@ class CseMarketService extends GetxService implements MarketFeedView {
     final wasOpen = _detailsOpen;
     _detailsOpen = false;
     if (wasOpen) {
-      WebSocketService.instance.disconnect(AppConfig.cseMarketDepthSocketId);
-      WebSocketService.instance.disconnect(AppConfig.cseNewsTimeSalesSocketId);
+      _disconnect(AppConfig.cseMarketDepthSocketId);
+      _disconnect(AppConfig.cseNewsTimeSalesSocketId);
     }
     _timeSalesRedraw?.cancel();
     _timeSalesRedraw = null;
@@ -561,6 +561,13 @@ class CseMarketService extends GetxService implements MarketFeedView {
         ],
       ]);
     }
+  }
+
+  /// Closes [socketId] if the socket service is still there (at app or test
+  /// shutdown it can be deleted before this service).
+  static void _disconnect(String socketId) {
+    if (!Get.isRegistered<WebSocketService>()) return;
+    WebSocketService.instance.disconnect(socketId);
   }
 
   @override

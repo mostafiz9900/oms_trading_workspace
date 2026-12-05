@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
 
 import '../../../core/utils/extensions/market_model_extensions.dart';
+import '../../../core/utils/helpers/single_open_guard.dart';
+import '../../../data/models/market_identifier.dart';
 import '../../../data/models/response/market_model.dart';
 import '../views/global_search_view.dart';
 import '../../home/controllers/home_controller.dart';
@@ -35,15 +39,21 @@ class GlobalSearchController extends GetxController {
   Worker? _exchangeWorker;
   Worker? _cseWorker;
 
-  List<MarketModel> get recentSearches {
-    List<MarketModel> liveRecentItems = [];
-    for (final id in recentService.recentOrderBookIds) {
-      final matches = _validHomeData.where((m) => m.orderBook == id);
-      if (matches.isNotEmpty) {
-        liveRecentItems.add(matches.first);
-      }
+  /// Recent searches with their live quotes, rebuilt with the results
+  /// ([searchData]). It used to be a getter that filtered the whole feed
+  /// once per recent id, and the screen read it several times per build and
+  /// once per row, on every feed flush: the screen slowed down and could hang.
+  List<MarketModel> recentSearches = [];
+
+  List<MarketModel> _liveRecent(List<MarketModel> valid) {
+    final byOrderBook = <MarketIdentifier, MarketModel>{};
+    for (final m in valid) {
+      final ob = m.orderBook;
+      if (ob != null) byOrderBook.putIfAbsent(ob, () => m);
     }
-    return liveRecentItems;
+    return [
+      for (final id in recentService.recentOrderBookIds) ?byOrderBook[id],
+    ];
   }
 
   @override
@@ -75,7 +85,15 @@ class GlobalSearchController extends GetxController {
     super.onClose();
   }
 
+  /// Set while a refresh ran in this event-loop turn: one CSE flush calls
+  /// this twice (the quotes worker and HomeController), so the second
+  /// filter + sort of the whole feed is skipped.
+  bool _syncedThisTurn = false;
+
   void syncLiveData() {
+    if (_syncedThisTurn) return;
+    _syncedThisTurn = true;
+    scheduleMicrotask(() => _syncedThisTurn = false);
     searchData(currentSearchQuery);
   }
 
@@ -98,12 +116,14 @@ class GlobalSearchController extends GetxController {
   void searchData(String query) {
     currentSearchQuery = query;
 
-    filteredItems = _validHomeData.where((item) {
+    final valid = _validHomeData;
+    final q = query.toLowerCase();
+    filteredItems = valid.where((item) {
       bool matchesSearch =
-          query.isEmpty ||
-          item.displayName.toLowerCase().contains(query.toLowerCase());
+          query.isEmpty || item.displayName.toLowerCase().contains(q);
       return matchesSearch;
     }).toList();
+    recentSearches = _liveRecent(valid);
 
     filteredItems.sort((a, b) {
       int result = 0;
@@ -158,16 +178,27 @@ class GlobalSearchController extends GetxController {
   void addToRecent(MarketModel item) {
     if (item.orderBook == null) return;
     recentService.addToRecentSearch(item.orderBook!);
+    recentSearches = _liveRecent(_validHomeData);
   }
 
   void clearRecent() {
     recentService.clearRecentSearches();
+    recentSearches = [];
     update(['searchList']);
   }
 }
 
 class SearchHelper {
-  static Future<MarketModel?> open() async {
+  /// Busy from the first tap until the search screen is closed: fast repeated
+  /// taps used to push several search screens, each replacing the one
+  /// GlobalSearchController, so closing one broke (or froze) the others.
+  static final SingleOpenGuard _guard = SingleOpenGuard();
+
+  static bool get isOpen => _guard.isBusy;
+
+  static Future<MarketModel?> open() => _guard.run(_open);
+
+  static Future<MarketModel?> _open() async {
     final selectedItem = await Get.to(
       () => const GlobalSearchScreen(),
       transition: Transition.downToUp,

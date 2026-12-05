@@ -76,6 +76,9 @@ void main() {
   }
 
   Future<void> finish(WidgetTester tester) async {
+    // HomeController first: its onClose disposes the form fields after
+    // fieldsDisposeDelay (a timer that must end inside the test).
+    Get.delete<HomeController>(force: true);
     Get.delete<WebSocketService>(force: true);
     await tester.pump(const Duration(seconds: 6));
   }
@@ -137,5 +140,46 @@ void main() {
     expect(results(search), ['GP']);
     expect(search.recentSearches.map((m) => m.shortName), ['GP']);
     await finish(tester);
+  });
+
+  group('opening the search screen', () {
+    testWidgets('recent searches: built with the results, not per read', (
+      tester,
+    ) async {
+      await start(tester, ExchangeMode.dseAndCse);
+      final search = await openSearch();
+      search.addToRecent(_dseGp);
+
+      final recent = search.recentSearches;
+      expect(recent.map((m) => m.shortName), ['GP']);
+      expect(
+        identical(search.recentSearches, recent),
+        isTrue,
+        reason: 'the screen reads it several times per build and per row',
+      );
+
+      search.clearRecent();
+      expect(search.recentSearches, isEmpty);
+      await finish(tester);
+    });
+
+    testWidgets('one feed flush refreshes the results once', (tester) async {
+      await start(tester, ExchangeMode.dseAndCse);
+      final search = await openSearch();
+      await tester.pump();
+      var refreshes = 0;
+      final listener = search.addListenerId('searchList', () => refreshes++);
+
+      // A CSE flush calls it twice (quotes worker + HomeController).
+      search.syncLiveData();
+      search.syncLiveData();
+      expect(refreshes, 1);
+
+      await tester.pump(); // next event-loop turn: refreshes again
+      search.syncLiveData();
+      expect(refreshes, 2);
+      listener();
+      await finish(tester);
+    });
   });
 }
