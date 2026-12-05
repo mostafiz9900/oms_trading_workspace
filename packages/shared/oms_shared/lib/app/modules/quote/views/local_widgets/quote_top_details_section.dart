@@ -5,7 +5,6 @@ import 'package:flutter_svg/flutter_svg.dart';
 import 'package:getxify/getxify.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
-import '../../../../core/utils/extensions/date_time_extensions.dart';
 import '../../../../core/utils/extensions/market_model_extensions.dart';
 import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
@@ -522,7 +521,7 @@ class _DividendInfo extends StatelessWidget {
         _buildDateText(
           context,
           "Record date:",
-          '${homeCon.company?.fundamentals!.recordDate ?? "N/A"}',
+          homeCon.company?.fundamentals!.recordDate ?? "N/A",
         ),
       ],
     );

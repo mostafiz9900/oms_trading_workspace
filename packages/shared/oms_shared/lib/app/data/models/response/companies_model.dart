@@ -71,59 +71,6 @@ Map<String, double?>? _growthField(Map<String, dynamic> json) {
   });
 }
 
-String? _formatDate(DateTime? date) {
-  if (date == null) return null;
-  final year = date.year.toString().padLeft(4, '0');
-  final month = date.month.toString().padLeft(2, '0');
-  final day = date.day.toString().padLeft(2, '0');
-  return '$year-$month-$day';
-}
-
-DateTime? _dateField(Map<String, dynamic> json, String key, String modelField) {
-  final value = json[key];
-  if (value == null) return null;
-  if (value is! String) {
-    throw FormatException(
-      'CompaniesModel.$modelField (JSON "$key") expected a date string, '
-      'got ${value.runtimeType}: $value. '
-      'See packages/shared/oms_shared/lib/app/data/models/response/companies_model.dart:50',
-    );
-  }
-
-  final normalizedValue = value.trim();
-  if (normalizedValue.isEmpty ||
-      const {
-        'n/a',
-        'na',
-        'null',
-        '-',
-        '--',
-      }.contains(normalizedValue.toLowerCase())) {
-    return null;
-  }
-
-  final isoDate = DateTime.tryParse(normalizedValue);
-  if (isoDate != null) return isoDate;
-
-  final dayFirst = RegExp(r'^(\d{2})-(\d{2})-(\d{4})$')
-      .firstMatch(normalizedValue);
-  if (dayFirst != null) {
-    final day = int.parse(dayFirst.group(1) ?? '0');
-    final month = int.parse(dayFirst.group(2) ?? '0');
-    final year = int.parse(dayFirst.group(3) ?? '0');
-    final parsed = DateTime(year, month, day);
-    if (parsed.year == year && parsed.month == month && parsed.day == day) {
-      return parsed;
-    }
-  }
-
-  throw FormatException(
-    'CompaniesModel.$modelField (JSON "$key") has invalid date: "$value". '
-    'Expected ISO date or dd-MM-yyyy. '
-    'See packages/shared/oms_shared/lib/app/data/models/response/companies_model.dart:50',
-  );
-}
-
 class CompaniesModel {
   final String? companyName;
   final Fundamentals? fundamentals;
