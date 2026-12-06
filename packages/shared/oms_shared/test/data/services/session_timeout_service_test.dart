@@ -59,4 +59,72 @@ void main() {
       isNull,
     );
   });
+
+  group('foreground idle timeout (15 min without a touch)', () {
+    Future<void> pumpApp(
+      WidgetTester tester, {
+      String route = Routes.HOME,
+    }) async {
+      Get.put<SessionTimeoutService>(SessionTimeoutService(), permanent: true);
+      await tester.pumpWidget(
+        GetMaterialApp(
+          initialRoute: route,
+          getPages: [
+            GetPage(name: Routes.HOME, page: () => const Scaffold()),
+            GetPage(name: Routes.LOGIN, page: () => const Scaffold()),
+          ],
+        ),
+      );
+      await tester.pump();
+    }
+
+    testWidgets('logs out after 15:00 without a touch, not at 14:59', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+
+      await tester.pump(const Duration(minutes: 14, seconds: 59));
+      expect(Get.currentRoute, Routes.HOME);
+
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pumpAndSettle();
+      expect(Get.currentRoute, Routes.LOGIN);
+      expect(StorageService.readSync<String>(StorageConstants.token), isNull);
+    });
+
+    testWidgets('a touch restarts the 15 minutes', (tester) async {
+      await pumpApp(tester);
+
+      await tester.pump(const Duration(minutes: 10));
+      await tester.tapAt(const Offset(10, 10));
+      await tester.pump(const Duration(minutes: 14));
+      expect(Get.currentRoute, Routes.HOME, reason: '24 min, last touch 14');
+
+      await tester.pump(const Duration(minutes: 1));
+      await tester.pumpAndSettle();
+      expect(Get.currentRoute, Routes.LOGIN);
+    });
+
+    testWidgets('in the background only the 5-minute rule counts', (
+      tester,
+    ) async {
+      await pumpApp(tester);
+      final service = Get.find<SessionTimeoutService>();
+
+      await tester.pump(const Duration(minutes: 14));
+      service.didChangeAppLifecycleState(AppLifecycleState.hidden);
+      await tester.pump(const Duration(minutes: 2));
+      service.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump(const Duration(minutes: 14));
+      expect(Get.currentRoute, Routes.HOME, reason: 'idle restarted on resume');
+    });
+
+    testWidgets('no session: nothing happens', (tester) async {
+      StorageService.remove(StorageConstants.token);
+      await pumpApp(tester, route: Routes.LOGIN);
+
+      await tester.pump(const Duration(minutes: 30));
+      expect(Get.currentRoute, Routes.LOGIN);
+    });
+  });
 }

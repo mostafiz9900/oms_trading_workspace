@@ -9,6 +9,7 @@ import '../../../../data/enums/app_enum.dart';
 import '../../../../data/models/order_confirm_holder.dart';
 import '../../../../global_widgets/custom_app_bar.dart';
 import '../../../../global_widgets/custom_button.dart';
+import '../../../../global_widgets/secure_screen.dart';
 import '../../../home/controllers/home_controller.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -36,8 +37,11 @@ class TradeConfirmOrders extends StatelessWidget {
   static final Color _buyColor = HexColor('#22C665');
   static final Color _sellColor = HexColor('#F70042');
 
+  // Hidden from screenshots / recent apps (OWASP M-2).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SecureScreen(child: _page(context));
+
+  Widget _page(BuildContext context) {
     // 🚀 গ্লোবাল GetBuilder রিমুভ করে দেওয়া হয়েছে! পেজটি এখন 100% স্ট্যাটিক ও ফাস্ট রেন্ডার হবে।
     return Scaffold(
       appBar: CustomAppBar(

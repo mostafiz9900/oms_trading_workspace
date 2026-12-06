@@ -1,0 +1,28 @@
+name: screen_privacy
+description: Hides sensitive screens from screenshots, screen recording and the recent-apps preview (Android FLAG_SECURE, iOS cover).
+version: 0.1.0
+publish_to: none
+
+environment:
+  sdk: ^3.13.5
+  flutter: ">=3.38.0"
+
+resolution: workspace
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+dev_dependencies:
+  flutter_lints: ^6.0.0
+  flutter_test:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: com.oms.core.screen_privacy
+        pluginClass: ScreenPrivacyPlugin
+      ios:
+        pluginClass: ScreenPrivacyPlugin

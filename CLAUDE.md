@@ -39,6 +39,7 @@ apps/<house>/                 Thin broker shell (only benemoy today)
 packages/core/broker_config   Typed house config from --dart-define-from-file
 packages/core/trading_core    ApiResponse, ErrorResponse, JwtToken (tiny)
 packages/core/trading_ui      ResponsiveLayout, CustomContainerWidget (tiny)
+packages/core/screen_privacy  Flutter plugin: FLAG_SECURE / iOS cover (used via SecureScreen in oms_shared)
 packages/shared/localization  GetX translations (en, bn)
 packages/shared/oms_shared    THE APP, GetX CLI layout:
   lib/app/modules/<name>/{bindings,controllers,views/(local_widgets)}

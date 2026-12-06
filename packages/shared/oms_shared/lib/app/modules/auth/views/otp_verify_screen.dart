@@ -1,5 +1,6 @@
 import '../../../core/utils/extensions/app_context.dart';
 import '../../../global_widgets/custom_button.dart';
+import '../../../global_widgets/secure_screen.dart';
 import '../controllers/auth_controller.dart';
 
 import 'package:material_ui/material_ui.dart';
@@ -12,8 +13,13 @@ class OtpVerifyScreen extends HookConsumerWidget {
   const OtpVerifyScreen({super.key, required this.email});
   final String email;
 
+  // Hidden from screenshots / recent apps (OWASP M-2). The hooks below run
+  // inside build, as before.
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context, WidgetRef ref) =>
+      SecureScreen(child: _page(context, ref));
+
+  Widget _page(BuildContext context, WidgetRef ref) {
     final otpDurationAsync = ref.watch(otpDurationProvider);
 
     final otpController = useTextEditingController();

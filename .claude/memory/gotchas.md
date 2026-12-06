@@ -143,6 +143,13 @@
 - **Hosts today (2026-12-06)**: skytrade.us prod + all csstradexpert = Google Trust Services; skytrade UAT, arena, fakhrul, tksharesbd = Let's Encrypt. `uat-itch.skytrade.us` cert expired 2026-11-25 (Benemoy UAT market/index/depth sockets fail), `uat-itch-chart` expired 2026-08-11; cssl prod, tkshares prod, arena `itch.` hosts have no DNS. arena + cssl `prod.json` CSE feed points at a **UAT** host (`cse-uat-firstservice.fistradebd.com`).
 - **Discovered**: 2026-12-06
 
+#### Security — sensitive screens, device integrity, idle logout (2026-12-06)
+- **Screen privacy**: Trade + Portfolio tabs (`HomeView._secureTabs = {4, 5}`: keep in step if tabs move), order confirm, OTP, withdrawal are wrapped in `SecureScreen`; a new sensitive screen = wrap its build (`build => SecureScreen(child: _page(context))`). Native side is the in-repo plugin `packages/core/screen_privacy` (Android FLAG_SECURE; iOS blur in the app switcher / while recording; iOS cannot block screenshots). Every app gets it through oms_shared, no per-app native code.
+- **Device integrity** (`DeviceIntegrity.report()`, started in `runOmsApp`): rooted/jailbroken or Frida → fingerprint login + confirm off; emulator → report only; each finding reported once per run as a non-fatal `DeviceIntegrityFinding` (Crashlytics in release). Never blocks the app. Withdrawal on a rooted phone is still allowed (fingerprint skipped) — blocking it needs the user.
+- **Idle logout**: 15 min in the foreground without a touch (`SessionTimeoutConfig.foregroundIdleTimeout`, global pointer route). Soft-keyboard typing is not a pointer event; a user only watching the market is logged out after 15 min.
+- **Tests**: `SessionTimeoutService` is closed by GetX on dispose — don't call `onClose()` in tests (it was not idempotent before 2026-12-06). `ScreenPrivacyService.reset()` + a fake `setSecure` in widget tests that show secure screens.
+- **Discovered**: 2026-12-06
+
 ## Template
 #### [Module] — [Title]
 - **What Happens**:

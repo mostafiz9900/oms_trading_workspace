@@ -59,3 +59,18 @@ Tests: `storage_service_secure_test.dart` (+6), `log_redaction_test.dart` (4); m
 - 4e Play Integrity / App Attest: only with backend verification
 - L-5 foreground idle timeout: yes / no
 - Not committed (not mine, left in the tree): `order_summary_controller.dart`, `portfolio_widget.dart`
+
+## Step 3/4 — visible items (user choices 2026-12-06)
+User picked: screenshot block on sensitive screens only; RASP "report + limit"; 15-min idle timeout; no Play Integrity/App Attest.
+| Item | Change |
+|---|---|
+| 3e M-2 | New plugin `packages/core/screen_privacy` (Android FLAG_SECURE, iOS blur in app switcher + while recording). `ScreenPrivacyService` (ref-counted) + `global_widgets/secure_screen.dart`. On: Trade + Portfolio tabs, order confirm, OTP, withdrawal. Android debug APK + iOS simulator build checked (Swift plugin compiled + registered). |
+| 4d M-4 | `DeviceIntegrity`: + emulator (safe_device `isRealDevice`), + Frida (`/proc/self/maps`, port 27042). Rooted/hooked → fingerprint off (as root before); emulator report only; one non-fatal Crashlytics report per run (`runOmsApp` sets the reporter, check starts after runApp). Never blocks. |
+| L-5 | 15 min foreground idle → logout (`SessionTimeoutService`, global pointer route; restart on resume/login). |
+Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (4); mutations caught.
+`make check`: all green except `tab_scaffold_kept_test` "Portfolio…", caused by the user's uncommitted debug edit in `portfolio_widget.dart` (`Get.find<OrderSummaryController>()`); passes without it.
+
+## Open
+- [ ] User: block withdrawal on rooted/hooked phones? (today allowed, fingerprint skipped) — I mis-described this as "already blocked" in the question; not changed.
+- [ ] Device test: FLAG_SECURE (screenshot black on Trade/Portfolio, normal on Market), iOS app-switcher blur, idle logout, CSE switch
+- [ ] Play Integrity / App Attest: user said no for now

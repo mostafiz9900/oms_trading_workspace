@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:broker_config/broker_config.dart';
@@ -13,6 +14,7 @@ import 'app/core/utils/helpers/log_helper.dart';
 import 'app/core/values/app_config.dart';
 import 'app/core/values/colors.dart';
 import 'app/core/values/storage.dart';
+import 'app/data/services/device_integrity.dart';
 import 'app/data/services/storage_service.dart';
 import 'app/di.dart';
 import 'app/data/services/notification_service.dart';
@@ -78,6 +80,9 @@ Future<void> runOmsApp({
   ]);
   runApp(UncontrolledProviderScope(container: providerContainer, child: app()));
   configLoading();
+  // Root / emulator / hooking-tool checks: reported once, never blocking.
+  DeviceIntegrity.reporter = reportError;
+  unawaited(DeviceIntegrity.report());
 }
 
 /// Errors never stop the app (Flutter keeps running either way); this makes

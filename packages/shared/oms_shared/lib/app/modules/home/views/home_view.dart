@@ -20,6 +20,7 @@ import '../../portfolio/views/portfolio_widget.dart';
 import '../../quote/views/quote_widget.dart';
 import '../../trade/views/trade_widget.dart';
 import '../../watchlist/views/watch_list_widget.dart';
+import '../../../global_widgets/secure_screen.dart';
 
 class HomeView extends StatelessWidget {
   const HomeView({super.key});
@@ -103,21 +104,29 @@ class HomeView extends StatelessWidget {
     );
   }
 
+  /// Tab indexes of Portfolio and Trade (see the IndexedStack below).
+  static const _secureTabs = {4, 5};
+
   Scaffold buildScafoldWidget(HomeController homeCon, BuildContext context) {
     return Scaffold(
       // const tabs: a bare HomeController update() (tab change, etc.) must
       // not rebuild all six pages. Each page redraws itself through its own
       // GetBuilders; only id-less ones still follow a bare update().
-      body: IndexedStack(
-        index: homeCon.currentIndex,
-        children: const [
-          MarketWidget(),
-          QuoteWidget(),
-          WatchListWidget(),
-          FavMarketView(),
-          PortfolioWidget(),
-          TradeWidget(),
-        ],
+      // Portfolio (4) and Trade (5) are hidden from screenshots / recent
+      // apps while shown (OWASP M-2); the other tabs are not.
+      body: SecureScreen(
+        enabled: _secureTabs.contains(homeCon.currentIndex),
+        child: IndexedStack(
+          index: homeCon.currentIndex,
+          children: const [
+            MarketWidget(),
+            QuoteWidget(),
+            WatchListWidget(),
+            FavMarketView(),
+            PortfolioWidget(),
+            TradeWidget(),
+          ],
+        ),
       ),
 
       bottomNavigationBar: _buildPlatformNavigationBar(homeCon, context),

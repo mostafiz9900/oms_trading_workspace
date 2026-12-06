@@ -6,6 +6,7 @@ import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/values/colors.dart';
 import '../../../global_widgets/custom_app_bar.dart';
 import '../../../global_widgets/custom_edit_text_form_field.dart';
+import '../../../global_widgets/secure_screen.dart';
 import '../controllers/withdrawal_request_controller.dart';
 import '../../../global_widgets/loaders/order_list_loader.dart';
 import '../../../data/models/response/withdraw_model.dart'; //  মডেল ইম্পোর্ট করা হলো
@@ -13,8 +14,11 @@ import '../../../data/models/response/withdraw_model.dart'; //  মডেল ই
 class WithdrawalRequestView extends GetView<WithdrawalRequestController> {
   const WithdrawalRequestView({super.key});
 
+  // Hidden from screenshots / recent apps (OWASP M-2).
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context) => SecureScreen(child: _page(context));
+
+  Widget _page(BuildContext context) {
     final isDark = context.isDark;
 
     return Scaffold(
