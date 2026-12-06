@@ -22,7 +22,6 @@ class TradeOrderBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.cardColor,
@@ -37,73 +36,88 @@ class TradeOrderBar extends StatelessWidget {
       ),
       child: SafeArea(
         top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-          child: Row(
-            spacing: 12,
-            children: [
-              // Order value
-              Expanded(
-                flex: 4,
-                child: GetBuilder<HomeController>(
-                  id: 'total_amount_update',
-                  builder: (con) => Column(
-                    mainAxisSize: MainAxisSize.min,
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 1,
-                    children: [
-                      Text(
-                        'Order value',
-                        maxLines: 1,
-                        style: textTheme.bodySmall?.copyWith(
-                          fontSize: 11,
-                          color: context.textColor.withValues(alpha: 0.6),
-                        ),
-                      ),
-                      FittedBox(
-                        fit: BoxFit.scaleDown,
-                        alignment: Alignment.centerLeft,
-                        child: Text(
-                          '${NumberFormatter.bdFormat(con.totalAmount)} BDT',
-                          maxLines: 1,
-                          style: textTheme.titleMedium?.copyWith(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w700,
-                            color: context.textColor,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // Buy / Sell
-              Expanded(
-                flex: 5,
-                child: GetBuilder<HomeController>(
-                  id: 'buy_sell_tab',
-                  builder: (con) {
-                    final isBuy = con.buySellTabActive == SideType2.BUY;
-                    final symbol = con.marketData.shortName ?? '';
-                    return CustomButton(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w700,
-                      height: 46,
-                      width: double.infinity,
-                      radius: 10,
-                      backgroundColor: isBuy
-                          ? TradeOrderForm.buyColor
-                          : TradeOrderForm.sellColor,
-                      onPressed: () => _submit(con),
-                      title: '${isBuy ? 'Buy' : 'Sell'} $symbol'.trim(),
-                    );
-                  },
-                ),
-              ),
-            ],
+        child: Align(
+          alignment: Alignment.topCenter,
+          heightFactor: 1,
+          child: ConstrainedBox(
+            // Lined up with the form on tablets / landscape.
+            constraints: const BoxConstraints(
+              maxWidth: TradeOrderForm.maxWidth,
+            ),
+            child: _content(context),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _content(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      child: Row(
+        spacing: 12,
+        children: [
+          // Order value
+          Expanded(
+            flex: 4,
+            child: GetBuilder<HomeController>(
+              id: 'total_amount_update',
+              builder: (con) => Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                spacing: 1,
+                children: [
+                  Text(
+                    'Order value',
+                    maxLines: 1,
+                    style: textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      color: context.textColor.withValues(alpha: 0.6),
+                    ),
+                  ),
+                  FittedBox(
+                    fit: BoxFit.scaleDown,
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      '${NumberFormatter.bdFormat(con.totalAmount)} BDT',
+                      maxLines: 1,
+                      style: textTheme.titleMedium?.copyWith(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: context.textColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+          // Buy / Sell
+          Expanded(
+            flex: 5,
+            child: GetBuilder<HomeController>(
+              id: 'buy_sell_tab',
+              builder: (con) {
+                final isBuy = con.buySellTabActive == SideType2.BUY;
+                final symbol = con.marketData.shortName ?? '';
+                return CustomButton(
+                  fontSize: 16,
+                  fontWeight: FontWeight.w700,
+                  height: 46,
+                  width: double.infinity,
+                  radius: 10,
+                  backgroundColor: isBuy
+                      ? TradeOrderForm.buyColor
+                      : TradeOrderForm.sellColor,
+                  onPressed: () => _submit(con),
+                  title: '${isBuy ? 'Buy' : 'Sell'} $symbol'.trim(),
+                );
+              },
+            ),
+          ),
+        ],
       ),
     );
   }

@@ -190,11 +190,9 @@ void main() {
     expect(home.minQtyTextEditField.text, '50');
     expect(find.text('IOC · Park · Min 50'), findsOneWidget);
 
-    // Order type: still the dropdown.
-    await tester.tap(find.text('Limit'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Market').last);
-    await tester.pumpAndSettle();
+    // Order type: one-tap chips.
+    await tester.tap(find.text('Market'));
+    await tester.pump();
     expect(home.selectOrderType, 'Market');
   });
 
@@ -221,6 +219,37 @@ void main() {
     await tester.pump();
     expect(home.buySellTabActive, SideType2.SELL);
     expect(find.text('Sell GP'), findsOneWidget);
+  });
+
+  testWidgets('320 px phone, 1.5x font, open: no overflow, nothing clipped', (
+    tester,
+  ) async {
+    tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+    addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+    await pump(tester, width: 320);
+    await tester.tap(find.text('Advanced options'));
+    await tester.pumpAndSettle();
+    await shot(tester, 'open_320_font150');
+    expect(tester.takeException(), isNull);
+
+    final price = tester.getSize(find.byKey(TradeOrderForm.priceFieldKey));
+    final minus = tester.getSize(find.bySemanticsLabel('Decrease price'));
+    expect(price.height, greaterThanOrEqualTo(42));
+    expect(minus.height, closeTo(price.height, 1), reason: '− as tall');
+  });
+
+  testWidgets('tablet: form and bar at most 600 px wide, centred', (
+    tester,
+  ) async {
+    await pump(tester, width: 1000);
+    await shot(tester, 'tablet_1000');
+    final form = tester.getRect(find.byType(TradeOrderForm).first);
+    final buy = tester.getRect(find.text('Buy GP'));
+    final field = tester.getRect(find.byKey(TradeOrderForm.qtyFieldKey));
+    expect(form.width, 1000, reason: 'the widget itself spans the page');
+    expect(field.left, greaterThanOrEqualTo(200 - 1));
+    expect(buy.right, lessThanOrEqualTo(800 + 1));
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('320 px dark, open: no overflow', (tester) async {

@@ -156,3 +156,8 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
   `TradeOrderBar`, Scaffold `bottomNavigationBar` of TradeWidget, shown only with a stock; stays above the keyboard).
   Submit code moved there unchanged. `TradeWidget` is now Stateful only to own the `advancedOpen` notifier shared by
   form and bar. Tighter form: fields 42 px, labels 11.5 / 4 px gap, section gaps 6–10 px, chips 36, quick chips 30.
+- Follow-up (user): Order type back to one-tap chips (house accent). Responsive: form and bottom bar at most 600 px
+  wide, centred (`TradeOrderForm.maxWidth`; tablets / landscape); number + price fields take their height from the
+  font (min 42 px) instead of a fixed height; − / + stretch to the price field (IntrinsicHeight). Tests: 320 px with
+  1.5x font (no overflow, − as tall as price), 1000 px tablet (≤ 600 px, centred). make check green (497 + 21).
+  Not changed: header / ticker / market depth above the form stay full width.

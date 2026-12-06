@@ -9,10 +9,9 @@ import '../../../../core/utils/helpers/zero_price_input_formatter.dart';
 import '../../../../core/values/colors.dart';
 import '../../../../data/enums/app_enum.dart';
 import '../../../../global_provider.dart';
-import '../../../../global_widgets/custom_dropdown.dart';
 import '../../../home/controllers/home_controller.dart';
 
-/// Trade order form: side, order type (dropdown), price, quantity,
+/// Trade order form: side, order type, price, quantity,
 /// disclosed qty and advanced options (validity, type, min qty). Order value
 /// and the submit button are in [TradeOrderBar] at the bottom of the page.
 /// Layout only: every value is read from and written to [HomeController]
@@ -29,6 +28,9 @@ class TradeOrderForm extends StatefulWidget {
   /// Advanced options open (user's choice; [TradeOrderBar] opens it when a
   /// choice in it is missing).
   final ValueNotifier<bool> advancedOpen;
+
+  /// Widest the form and the bottom bar get (tablets, landscape).
+  static const maxWidth = 600.0;
 
   static final buyColor = HexColor('#22C665');
   static final sellColor = HexColor('#F70042');
@@ -55,6 +57,17 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
 
   @override
   Widget build(BuildContext context) {
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        // Phones: full width. Tablets / landscape: a readable form width.
+        constraints: const BoxConstraints(maxWidth: TradeOrderForm.maxWidth),
+        child: _form(context),
+      ),
+    );
+  }
+
+  Widget _form(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Column(
@@ -78,18 +91,10 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
             id: 'trade_dropdowns',
             builder: (con) => _Labeled(
               label: 'Order type',
-              // The same dropdown as before (user, 2026-12-06).
-              child: ClipRRect(
-                borderRadius: _radius,
-                child: OrderTypeDropdownListWidget(
-                  height: _fieldHeight,
-                  valueChanged: (String? value) {
-                    con.changeOrderType(value!);
-                  },
-                  selectedValueNotifier: ValueNotifier<String?>(
-                    con.selectOrderType,
-                  ),
-                ),
+              child: _ChoiceSegment(
+                options: _options(orderTypeProvider),
+                selected: con.selectOrderType,
+                onSelected: con.changeOrderType,
               ),
             ),
           ),
@@ -329,7 +334,7 @@ class _SideSwitch extends StatelessWidget {
   }
 }
 
-/// One-tap choice (validity, type). Long names shrink to fit.
+/// One-tap choice (order type, validity, type). Long names shrink to fit.
 class _ChoiceSegment extends StatelessWidget {
   const _ChoiceSegment({
     required this.options,
@@ -403,7 +408,7 @@ InputDecoration _fieldDecoration(BuildContext context, String hint) =>
         fontSize: 15,
         color: context.textColor.withValues(alpha: 0.35),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
       border: const OutlineInputBorder(
         borderRadius: _radius,
         borderSide: BorderSide.none,
@@ -427,8 +432,10 @@ class _NumberField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: _fieldHeight,
+    // Height from the font (≈ 42 px at normal size), so a large phone font
+    // grows the field instead of clipping the number.
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: _fieldHeight),
       child: TextFormField(
         controller: controller,
         keyboardType: TextInputType.number,
@@ -464,7 +471,6 @@ class _PriceStepper extends StatelessWidget {
         borderRadius: _radius,
         child: SizedBox(
           width: 46,
-          height: _fieldHeight,
           child: Icon(
             icon,
             size: 22,
@@ -475,40 +481,44 @@ class _PriceStepper extends StatelessWidget {
       ),
     );
 
-    return Row(
-      spacing: 6,
-      children: [
-        step(Icons.remove, con.decrementTradValue, 'Decrease price'),
-        Expanded(
-          child: SizedBox(
-            height: _fieldHeight,
-            child: TextFormField(
-              key: TradeOrderForm.priceFieldKey,
-              controller: con.tradPriceTextEditField,
-              focusNode: con.tradePriceFocusNode,
-              textAlign: TextAlign.center,
-              textAlignVertical: TextAlignVertical.center,
-              textInputAction: TextInputAction.done,
-              inputFormatters: [
-                const ZeroPriceInputFormatter(),
-                FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d?')),
-              ],
-              keyboardType: const TextInputType.numberWithOptions(
-                decimal: true,
+    // − / + as tall as the field, whatever the font size.
+    return IntrinsicHeight(
+      child: Row(
+        spacing: 6,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          step(Icons.remove, con.decrementTradValue, 'Decrease price'),
+          Expanded(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: _fieldHeight),
+              child: TextFormField(
+                key: TradeOrderForm.priceFieldKey,
+                controller: con.tradPriceTextEditField,
+                focusNode: con.tradePriceFocusNode,
+                textAlign: TextAlign.center,
+                textAlignVertical: TextAlignVertical.center,
+                textInputAction: TextInputAction.done,
+                inputFormatters: [
+                  const ZeroPriceInputFormatter(),
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d?')),
+                ],
+                keyboardType: const TextInputType.numberWithOptions(
+                  decimal: true,
+                ),
+                onChanged: con.onChanged,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w700,
+                  color: context.textColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+                decoration: _fieldDecoration(context, '0.0'),
               ),
-              onChanged: con.onChanged,
-              style: TextStyle(
-                fontSize: 17,
-                fontWeight: FontWeight.w700,
-                color: context.textColor,
-                fontFeatures: const [FontFeature.tabularFigures()],
-              ),
-              decoration: _fieldDecoration(context, '0.0'),
             ),
           ),
-        ),
-        step(Icons.add, con.incrementTradValue, 'Increase price'),
-      ],
+          step(Icons.add, con.incrementTradValue, 'Increase price'),
+        ],
+      ),
     );
   }
 }
