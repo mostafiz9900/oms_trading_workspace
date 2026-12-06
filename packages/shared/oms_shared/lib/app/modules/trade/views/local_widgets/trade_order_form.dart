@@ -8,6 +8,7 @@ import '../../../../core/utils/helpers/app_helper.dart';
 import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
 import '../../../../core/utils/helpers/zero_price_input_formatter.dart';
+import '../../../../core/values/colors.dart';
 import '../../../../data/enums/app_enum.dart';
 import '../../../../data/models/order_confirm_holder.dart';
 import '../../../../global_provider.dart';
@@ -272,7 +273,10 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
 // ----------------------------------------------------------------------
 Color _muted(BuildContext context) => context.textColor.withValues(alpha: 0.6);
 
-Color _accent(BuildContext context) => Theme.of(context).colorScheme.primary;
+/// Selected chip / focused field: the house accent colour
+/// (`OMS_BRAND_ACCENT_COLOR`), readable on light and dark. The app theme's
+/// `colorScheme.primary` is black in light mode, not the brand.
+Color _accent(BuildContext context) => ColorConstants.secondaryColorLight;
 
 const _radius = BorderRadius.all(Radius.circular(10));
 const _fieldHeight = 46.0;
@@ -652,38 +656,42 @@ class _AdvancedOptions extends StatelessWidget {
                 spacing: 10,
                 children: [
                   Icon(Icons.tune_rounded, size: 18, color: _muted(context)),
-                  Flexible(
-                    child: Text(
-                      'Advanced options',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: textTheme.titleSmall?.copyWith(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: context.textColor,
-                      ),
-                    ),
-                  ),
+                  // Summary under the title: both fit on a 320 px phone.
                   Expanded(
-                    child: ValueListenableBuilder<TextEditingValue>(
-                      valueListenable: minQty,
-                      builder: (context, min, _) => Text(
-                        [
-                          validity ?? 'Validity?',
-                          type ?? 'Type?',
-                          if (min.text.isNotEmpty && min.text != '0')
-                            'Min ${min.text}',
-                        ].join(' · '),
-                        textAlign: TextAlign.end,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: textTheme.bodySmall?.copyWith(
-                          fontSize: 12,
-                          color: validity == null || type == null
-                              ? Theme.of(context).colorScheme.error
-                              : _muted(context),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Text(
+                          'Advanced options',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.titleSmall?.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: context.textColor,
+                          ),
                         ),
-                      ),
+                        ValueListenableBuilder<TextEditingValue>(
+                          valueListenable: minQty,
+                          builder: (context, min, _) => Text(
+                            [
+                              validity ?? 'Validity?',
+                              type ?? 'Type?',
+                              if (min.text.isNotEmpty && min.text != '0')
+                                'Min ${min.text}',
+                            ].join(' · '),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              fontSize: 12,
+                              color: validity == null || type == null
+                                  ? ColorConstants.error
+                                  : _muted(context),
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                   AnimatedRotation(

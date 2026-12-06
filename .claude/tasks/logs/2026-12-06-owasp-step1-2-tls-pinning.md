@@ -148,3 +148,7 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
   caught. make check green (495 + 21). Header title ellipsizes (overflowed at 320 px with a wide font).
 - Follow-up (user): Order type back to the old dropdown (`OrderTypeDropdownListWidget`, same callback), labelled
   "Order type", rounded corners; Validity and Type stay as chips in Advanced options.
+- Follow-up (user: "select color theme theke"): selected chips + focused fields use the house accent
+  `ColorConstants.secondaryColorLight` (`OMS_BRAND_ACCENT_COLOR`, Benemoy #177DFF). The app theme's
+  `colorScheme.primary` is black (light) / Flutter default (dark), so it is not the brand. Missing-choice summary uses
+  `ColorConstants.error`. Advanced header: summary moved under the title (title was cut to "Advanced opti…" at 320 px).
