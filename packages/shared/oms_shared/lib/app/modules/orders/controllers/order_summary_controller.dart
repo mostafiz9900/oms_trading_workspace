@@ -4,6 +4,7 @@ import 'package:uuid/uuid.dart';
 import '../../../core/values/app_config.dart';
 import '../../../core/values/storage.dart';
 import '../../../data/models/response/order_summary_model.dart';
+import '../../../data/models/response/user_profile.dart';
 import '../../../data/services/socket_db_service.dart';
 import '../../../data/services/storage_service.dart';
 import '../../home/controllers/home_controller.dart';
@@ -37,10 +38,9 @@ class OrderSummaryController extends GetxController {
 
       // 🚀 ডাইনামিক টোকেন এবং ইনভেস্টর কোড রিড করা
       String token = await StorageService.read(StorageConstants.token) ?? '';
-      String investorCode =
-          homeController.userInfo.userDetail?.investorCode ?? '';
+      final code = summaryCodeFor(homeController.userInfo.userDetail);
 
-      if (token.isEmpty || investorCode.isEmpty) {
+      if (token.isEmpty || code == null) {
         _setErrorState("Authentication failed. Please login again.");
         return;
       }
@@ -48,7 +48,8 @@ class OrderSummaryController extends GetxController {
       // সকেট কনফ্লিক্ট এড়াতে ইউনিক ID
       String individualId = const Uuid().v4();
       String url =
-          "${AppConfig.socketBaseUrl}order_summary/$investorCode/all/?token=$token&individual_id=$individualId";
+          "${AppConfig.socketBaseUrl}order_summary/$code/all/?token=$token&individual_id=$individualId";
+      printLog('order summary socket url: $url');
 
       await WebSocketService.instance.connect(
         socketId: _socketId,
@@ -67,6 +68,19 @@ class OrderSummaryController extends GetxController {
     } catch (e) {
       _setErrorState("Something went wrong. Please try again.");
     }
+  }
+
+  /// Code in the order-summary socket path. An investor login (has an
+  /// investor code) gets its own summary; a trader login (no investor code)
+  /// gets its trader code, whose summary lists all of its clients
+  /// (`order_summary/BENTRDR001/all/` on UAT, 2026-12-06). Investors also
+  /// carry their dealer's trader code, so the investor code must win, or an
+  /// investor would see every client of that trader. Null = neither.
+  static String? summaryCodeFor(UserDetail? detail) {
+    final investorCode = detail?.investorCode?.trim() ?? '';
+    if (investorCode.isNotEmpty) return investorCode;
+    final traderCode = detail?.traderCode?.trim() ?? '';
+    return traderCode.isEmpty ? null : traderCode;
   }
 
   void _parseSocketData(String message) {

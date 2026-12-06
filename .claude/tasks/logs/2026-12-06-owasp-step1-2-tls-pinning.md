@@ -74,3 +74,14 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
 - [ ] User: block withdrawal on rooted/hooked phones? (today allowed, fingerprint skipped) — I mis-described this as "already blocked" in the question; not changed.
 - [ ] Device test: FLAG_SECURE (screenshot black on Trade/Portfolio, normal on Market), iOS app-switcher blur, idle logout, CSE switch
 - [ ] Play Integrity / App Attest: user said no for now
+
+## Order summary socket (user request, 2026-12-06)
+- Probed `wss://uat-api-admin.skytrade.us/order_summary/BENTRDR001/all/` with the user's UAT token: first message
+  `{message_type: order_summary, data: {client_orders: [...2 clients...], summary: [SELL, TOTAL, BUY]}, table_id: all}`
+  → `OrderSummaryModel` already matches every field; no model change.
+- `BENTRDR001` = trader code; its summary lists all of that trader's clients. User chose "trader login: trader_code".
+  Investors also carry their dealer's `trader_code`, so `OrderSummaryController.summaryCodeFor` puts the
+  **investor code first** (investor login → own summary), trader code only when there is no investor code.
+- Tests: summaryCodeFor (3) + UAT message parsing; mutation (trader first) caught.
+- Open: confirm with backend that a trader login has no `investor_code` (no role field in the login profile).
+- `portfolio_widget.dart` (user's `Get.find<OrderSummaryController>()` debug edit) still uncommitted.
