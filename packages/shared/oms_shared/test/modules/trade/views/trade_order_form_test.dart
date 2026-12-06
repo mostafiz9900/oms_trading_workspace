@@ -15,6 +15,7 @@ import 'package:oms_shared/app/data/services/socket_db_service.dart';
 import 'package:oms_shared/app/modules/home/controllers/home_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/companies_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/market_index_controller.dart';
+import 'package:oms_shared/app/modules/trade/views/local_widgets/trade_order_bar.dart';
 import 'package:oms_shared/app/modules/trade/views/local_widgets/trade_order_form.dart';
 
 import '../../../helpers/fake_socket.dart';
@@ -68,6 +69,7 @@ Future<void> _loadRoboto() async {
 
 void main() {
   late HomeController home;
+  late ValueNotifier<bool> advancedOpen;
 
   setUpAll(() async {
     await initTestStorage();
@@ -88,6 +90,8 @@ void main() {
         onlineChanges: const Stream.empty(),
       ),
     );
+    advancedOpen = ValueNotifier(false);
+    addTearDown(advancedOpen.dispose);
     home = Get.put<HomeController>(_QuietHomeController(repo));
     home
       ..disclosedQtyTextEditField = TextEditingController()
@@ -113,7 +117,7 @@ void main() {
     double width = 390,
     ThemeMode mode = ThemeMode.light,
   }) async {
-    tester.view.physicalSize = Size(width, 1100);
+    tester.view.physicalSize = Size(width, 820);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
@@ -127,15 +131,15 @@ void main() {
             textTheme: ThemeData.dark().textTheme.apply(fontFamily: 'Roboto'),
           ),
           themeMode: mode,
-          home: Scaffold(
-            body: RepaintBoundary(
-              key: boundary,
-              child: Builder(
-                builder: (context) => ColoredBox(
-                  color: Theme.of(context).scaffoldBackgroundColor,
-                  child: SingleChildScrollView(
-                    child: TradeOrderForm(homeCon: home),
-                  ),
+          // As on the Trade page: form scrolls, bar fixed at the bottom.
+          home: RepaintBoundary(
+            key: boundary,
+            child: Scaffold(
+              bottomNavigationBar: TradeOrderBar(advancedOpen: advancedOpen),
+              body: SingleChildScrollView(
+                child: TradeOrderForm(
+                  homeCon: home,
+                  advancedOpen: advancedOpen,
                 ),
               ),
             ),

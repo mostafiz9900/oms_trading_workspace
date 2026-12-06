@@ -4,28 +4,34 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:getxify/getxify.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
-import '../../../../core/utils/helpers/app_helper.dart';
-import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
 import '../../../../core/utils/helpers/zero_price_input_formatter.dart';
 import '../../../../core/values/colors.dart';
 import '../../../../data/enums/app_enum.dart';
-import '../../../../data/models/order_confirm_holder.dart';
 import '../../../../global_provider.dart';
-import '../../../../global_widgets/custom_button.dart';
 import '../../../../global_widgets/custom_dropdown.dart';
 import '../../../home/controllers/home_controller.dart';
-import 'trade_confirm_order.dart';
 
-/// Trade order form: side, order type (dropdown), price, quantity, disclosed qty,
-/// advanced options (validity, type, min qty), order value and the submit
-/// button. Layout only: every value is read from and written to
-/// [HomeController] exactly as before, and the submit checks and
-/// [OrderConfirmHolder] are unchanged.
+/// Trade order form: side, order type (dropdown), price, quantity,
+/// disclosed qty and advanced options (validity, type, min qty). Order value
+/// and the submit button are in [TradeOrderBar] at the bottom of the page.
+/// Layout only: every value is read from and written to [HomeController]
+/// exactly as before.
 class TradeOrderForm extends StatefulWidget {
-  const TradeOrderForm({super.key, required this.homeCon});
+  const TradeOrderForm({
+    super.key,
+    required this.homeCon,
+    required this.advancedOpen,
+  });
 
   final HomeController homeCon;
+
+  /// Advanced options open (user's choice; [TradeOrderBar] opens it when a
+  /// choice in it is missing).
+  final ValueNotifier<bool> advancedOpen;
+
+  static final buyColor = HexColor('#22C665');
+  static final sellColor = HexColor('#F70042');
 
   /// Keys for tests.
   static const priceFieldKey = Key('trade_price_field');
@@ -38,21 +44,11 @@ class TradeOrderForm extends StatefulWidget {
 }
 
 class _TradeOrderFormState extends State<TradeOrderForm> {
-  static final _buyColor = HexColor('#22C665');
-  static final _sellColor = HexColor('#F70042');
   static const _quickQty = ['2', '5', '20', '100', '500', '1K'];
-
-  /// Advanced options open (user's choice; also opened when a choice in it
-  /// is missing).
-  final _advancedOpen = ValueNotifier<bool>(false);
 
   HomeController get _con => widget.homeCon;
 
-  @override
-  void dispose() {
-    _advancedOpen.dispose();
-    super.dispose();
-  }
+  ValueNotifier<bool> get _advancedOpen => widget.advancedOpen;
 
   List<String> _options(Provider<List<String>> provider) =>
       ProviderScope.containerOf(context, listen: false).read(provider);
@@ -69,13 +65,13 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
             id: 'buy_sell_tab',
             builder: (con) => _SideSwitch(
               isBuy: con.buySellTabActive == SideType2.BUY,
-              buyColor: _buyColor,
-              sellColor: _sellColor,
+              buyColor: TradeOrderForm.buyColor,
+              sellColor: TradeOrderForm.sellColor,
               onBuy: () => con.setBuySellActive(SideType2.BUY),
               onSell: () => con.setBuySellActive(SideType2.SELL),
             ),
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Order type
           GetBuilder<HomeController>(
@@ -97,19 +93,19 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
 
           // Price
           _Labeled(
             label: 'Price (BDT)',
             child: _PriceStepper(con: _con),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
 
           // Quantity + disclosed quantity
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 10,
+            spacing: 8,
             children: [
               Expanded(
                 child: _Labeled(
@@ -134,7 +130,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
               ),
             ],
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
 
           // Quick add quantity
           Row(
@@ -149,7 +145,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
                 ),
             ],
           ),
-          const SizedBox(height: 14),
+          const SizedBox(height: 10),
 
           // Advanced options: validity, type, min qty
           GetBuilder<HomeController>(
@@ -197,74 +193,10 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
               ),
             ),
           ),
-          const SizedBox(height: 14),
-
-          // Order value
-          GetBuilder<HomeController>(
-            id: 'total_amount_update',
-            builder: (con) => _OrderValue(amount: con.totalAmount),
-          ),
           const SizedBox(height: 12),
-
-          // Submit
-          GetBuilder<HomeController>(
-            id: 'buy_sell_tab',
-            builder: (con) {
-              final isBuy = con.buySellTabActive == SideType2.BUY;
-              final symbol = con.marketData.shortName ?? '';
-              return CustomButton(
-                fontSize: 18,
-                fontWeight: FontWeight.w700,
-                height: 50,
-                radius: 12,
-                backgroundColor: isBuy ? _buyColor : _sellColor,
-                onPressed: () => _submit(con),
-                title: '${isBuy ? 'Buy' : 'Sell'} $symbol'.trim(),
-              );
-            },
-          ),
-          const SizedBox(height: 100),
         ],
       ),
     );
-  }
-
-  /// Same checks, messages and [OrderConfirmHolder] as before.
-  void _submit(HomeController con) {
-    FocusManager.instance.primaryFocus?.unfocus();
-    if (con.selectOrderType == null) {
-      Helpers.snackbarForErorr2(bodyText: 'Select order type');
-    } else if (con.selectType == null) {
-      _advancedOpen.value = true;
-      Helpers.snackbarForErorr2(bodyText: 'Select type');
-    } else if (con.selectValidity == null) {
-      _advancedOpen.value = true;
-      Helpers.snackbarForErorr2(bodyText: 'Select validity');
-    } else if ((int.tryParse(con.qtyTextEditField.text) ?? 0) <= 0) {
-      // Empty, 0 or not a number.
-      Helpers.snackbarForErorr2(bodyText: 'Input qty');
-    } else if ((double.tryParse(con.tradPriceTextEditField.text) ?? 0) <= 0) {
-      // Empty, 0 / 0.0 / 0.00 or not a number.
-      Helpers.snackbarForErorr2(bodyText: 'Input price');
-    } else {
-      final orderConfirmData = OrderConfirmHolder(
-        sideType: con.buySellTabActive,
-        marketData: con.marketData,
-        orderType: con.selectOrderType,
-        type: con.selectType,
-        validity: con.selectValidity,
-        qty: con.qtyTextEditField.text,
-        disclosedQty: con.disclosedQtyTextEditField.text.isEmpty
-            ? "0"
-            : con.disclosedQtyTextEditField.text,
-        minQty: con.minQtyTextEditField.text.isEmpty
-            ? '0'
-            : con.minQtyTextEditField.text,
-        price: double.parse(con.tradPriceTextEditField.text),
-      );
-      // One confirm screen at a time.
-      TradeConfirmOrders.open(orderConfirmData);
-    }
   }
 }
 
@@ -279,7 +211,7 @@ Color _muted(BuildContext context) => context.textColor.withValues(alpha: 0.6);
 Color _accent(BuildContext context) => ColorConstants.secondaryColorLight;
 
 const _radius = BorderRadius.all(Radius.circular(10));
-const _fieldHeight = 46.0;
+const _fieldHeight = 42.0;
 
 /// Small label above a control; "optional" in a lighter tone.
 class _Labeled extends StatelessWidget {
@@ -298,13 +230,13 @@ class _Labeled extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodySmall;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 6,
+      spacing: 4,
       children: [
         Text.rich(
           TextSpan(
             text: label,
             style: style?.copyWith(
-              fontSize: 12,
+              fontSize: 11.5,
               fontWeight: FontWeight.w600,
               color: _muted(context),
             ),
@@ -353,7 +285,7 @@ class _SideSwitch extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
-            height: 42,
+            height: 38,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? color : Colors.transparent,
@@ -373,7 +305,7 @@ class _SideSwitch extends StatelessWidget {
               style: TextStyle(
                 color: selected ? Colors.white : _muted(context),
                 fontWeight: FontWeight.w700,
-                fontSize: 16,
+                fontSize: 15,
               ),
             ),
           ),
@@ -382,7 +314,7 @@ class _SideSwitch extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(4),
+      padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: context.tapBg,
         borderRadius: const BorderRadius.all(Radius.circular(13)),
@@ -413,7 +345,7 @@ class _ChoiceSegment extends StatelessWidget {
   Widget build(BuildContext context) {
     final accent = _accent(context);
     return Row(
-      spacing: 6,
+      spacing: 5,
       children: [
         for (final option in options)
           Expanded(
@@ -425,7 +357,7 @@ class _ChoiceSegment extends StatelessWidget {
                 borderRadius: _radius,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  height: 40,
+                  height: 36,
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
@@ -471,7 +403,7 @@ InputDecoration _fieldDecoration(BuildContext context, String hint) =>
         fontSize: 15,
         color: context.textColor.withValues(alpha: 0.35),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 13),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
       border: const OutlineInputBorder(
         borderRadius: _radius,
         borderSide: BorderSide.none,
@@ -531,7 +463,7 @@ class _PriceStepper extends StatelessWidget {
         onTap: onTap,
         borderRadius: _radius,
         child: SizedBox(
-          width: 52,
+          width: 46,
           height: _fieldHeight,
           child: Icon(
             icon,
@@ -544,7 +476,7 @@ class _PriceStepper extends StatelessWidget {
     );
 
     return Row(
-      spacing: 8,
+      spacing: 6,
       children: [
         step(Icons.remove, con.decrementTradValue, 'Decrease price'),
         Expanded(
@@ -593,7 +525,7 @@ class _QuickChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: const BorderRadius.all(Radius.circular(8)),
       child: Container(
-        height: 32,
+        height: 30,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: const BorderRadius.all(Radius.circular(8)),
@@ -651,7 +583,7 @@ class _AdvancedOptions extends StatelessWidget {
             onTap: onToggle,
             borderRadius: const BorderRadius.all(Radius.circular(12)),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
               child: Row(
                 spacing: 10,
                 children: [
@@ -712,59 +644,14 @@ class _AdvancedOptions extends StatelessWidget {
             alignment: Alignment.topCenter,
             child: open
                 ? Padding(
-                    padding: const EdgeInsets.fromLTRB(12, 0, 12, 14),
+                    padding: const EdgeInsets.fromLTRB(10, 0, 10, 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.stretch,
-                      spacing: 12,
+                      spacing: 8,
                       children: children,
                     ),
                   )
                 : const SizedBox(width: double.infinity),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _OrderValue extends StatelessWidget {
-  const _OrderValue({required this.amount});
-
-  final double amount;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-      decoration: BoxDecoration(
-        color: context.tapBg,
-        borderRadius: const BorderRadius.all(Radius.circular(12)),
-      ),
-      child: Row(
-        children: [
-          Text(
-            'Order value',
-            style: textTheme.bodyMedium?.copyWith(
-              fontSize: 14,
-              color: _muted(context),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: FittedBox(
-              fit: BoxFit.scaleDown,
-              alignment: Alignment.centerRight,
-              child: Text(
-                '${NumberFormatter.bdFormat(amount)} BDT',
-                style: textTheme.titleMedium?.copyWith(
-                  fontSize: 17,
-                  fontWeight: FontWeight.w700,
-                  color: context.textColor,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
           ),
         ],
       ),

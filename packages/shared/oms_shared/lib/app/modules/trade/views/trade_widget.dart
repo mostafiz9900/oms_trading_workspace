@@ -14,10 +14,26 @@ import '../../../data/services/exchange_service.dart';
 import 'local_widgets/trade_client_code_widget.dart';
 import 'local_widgets/bank_percentage_widget.dart';
 import 'local_widgets/market_depth_sticky_delegate.dart';
+import 'local_widgets/trade_order_bar.dart';
 import 'local_widgets/trade_order_form.dart';
 
-class TradeWidget extends StatelessWidget {
+class TradeWidget extends StatefulWidget {
   const TradeWidget({super.key});
+
+  @override
+  State<TradeWidget> createState() => _TradeWidgetState();
+}
+
+class _TradeWidgetState extends State<TradeWidget> {
+  /// Advanced options open; shared by the form and the bottom bar (which
+  /// opens it when type / validity is missing).
+  final _advancedOpen = ValueNotifier<bool>(false);
+
+  @override
+  void dispose() {
+    _advancedOpen.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -42,6 +58,10 @@ class TradeWidget extends StatelessWidget {
               ],
             ),
           ),
+          // Order value + Buy / Sell, always visible under the form.
+          bottomNavigationBar: homeCon.marketData.orderBook == null
+              ? null
+              : TradeOrderBar(advancedOpen: _advancedOpen),
           body: homeCon.marketData.orderBook == null
               ? const SelectInstrumentEmptyState(targetIndex: 5)
               : GestureDetector(
@@ -98,7 +118,10 @@ class TradeWidget extends StatelessWidget {
                         //  BOTTOM FORM SECTION
                         // ==========================================
                         SliverToBoxAdapter(
-                          child: TradeOrderForm(homeCon: homeCon),
+                          child: TradeOrderForm(
+                            homeCon: homeCon,
+                            advancedOpen: _advancedOpen,
+                          ),
                         ),
                       ],
                     ),

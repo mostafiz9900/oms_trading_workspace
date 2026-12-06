@@ -152,3 +152,7 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
   `ColorConstants.secondaryColorLight` (`OMS_BRAND_ACCENT_COLOR`, Benemoy #177DFF). The app theme's
   `colorScheme.primary` is black (light) / Flutter default (dark), so it is not the brand. Missing-choice summary uses
   `ColorConstants.error`. Advanced header: summary moved under the title (title was cut to "Advanced opti…" at 320 px).
+- Follow-up (user): Order value + Buy/Sell button moved to a fixed bottom bar (`local_widgets/trade_order_bar.dart`,
+  `TradeOrderBar`, Scaffold `bottomNavigationBar` of TradeWidget, shown only with a stock; stays above the keyboard).
+  Submit code moved there unchanged. `TradeWidget` is now Stateful only to own the `advancedOpen` notifier shared by
+  form and bar. Tighter form: fields 42 px, labels 11.5 / 4 px gap, section gaps 6–10 px, chips 36, quick chips 30.
