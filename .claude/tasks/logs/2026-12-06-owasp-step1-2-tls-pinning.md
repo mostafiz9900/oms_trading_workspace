@@ -128,3 +128,21 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
   green (490 + 21).
 - Not changed: the search copies `marketList` once on open; if the market feed is still empty (e.g. UAT itch cert
   expired) it spins until reopened.
+
+## Trade page: order form redesign + Advanced options (user request, UI only, 2026-12-06)
+- New `trade/views/local_widgets/trade_order_form.dart` (`TradeOrderForm`), used by `trade_widget.dart` in place of
+  the old form section (header, client code, ticker, sticky depth unchanged).
+- Layout: Buy/Sell segmented switch; Order type chips (Limit / Market / Market At Based); labelled price stepper
+  (− value +); Quantity + Disclosed qty (optional) fields; quick chips "+2 … +1K" (updateQuantity adds, as before);
+  **Advanced options** card (Validity chips Day/FOK/IOC/Session, Type chips Placed/Park/Unpark, Min qty optional),
+  header shows "Day · Placed · Min N"; Order value card; button "Buy GP" / "Sell GP". Accent = house
+  `colorScheme.primary`; buy/sell colours unchanged (#22C665 / #F70042).
+- Same controller calls (changeOrderType/changeType/changeValidity/setBuySellActive/updateQuantity/
+  increment/decrementTradValue/onChanged), same price formatters + focus node, same submit checks/messages and
+  `OrderConfirmHolder`; GetBuilder ids unchanged. Option lists from the existing Riverpod providers (read only).
+- Advanced opens by itself when Type or Validity is null (the modify dialog's Cancel nulls `selectValidity` on the
+  shared HomeController) and on a "Select type/validity" refusal.
+- `custom_dropdown.dart` untouched (modify dialog still uses it).
+- Tests: `trade_order_form_test.dart` (5; `TRADE_SHOT_DIR` + `FLUTTER_ROOT` write Roboto screenshots),
+  `trade_input_stress_test.dart` finders updated (price key, "+100", "+1K", Icons.remove). Mutation (no auto-open)
+  caught. make check green (495 + 21). Header title ellipsizes (overflowed at 320 px with a wide font).

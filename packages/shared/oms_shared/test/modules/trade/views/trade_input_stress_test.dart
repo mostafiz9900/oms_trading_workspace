@@ -14,6 +14,7 @@ import 'package:oms_shared/app/modules/home/controllers/home_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/companies_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/market_index_controller.dart';
 import 'package:oms_shared/app/modules/orders/views/local_widgets/order_form_dialog.dart';
+import 'package:oms_shared/app/modules/trade/views/local_widgets/trade_order_form.dart';
 import 'package:oms_shared/app/modules/trade/views/trade_widget.dart';
 
 import '../../../helpers/fake_socket.dart';
@@ -141,7 +142,7 @@ void main() {
       if (round.isOdd && find.text('Show More').evaluate().isNotEmpty) {
         await tester.tap(find.text('Show More'), warnIfMissed: false);
       }
-      final price = find.byType(TextFormField).at(3);
+      final price = find.byKey(TradeOrderForm.priceFieldKey);
       await tester.drag(
         find.byType(CustomScrollView),
         Offset(0, round.isEven ? -200 : 120),
@@ -152,7 +153,7 @@ void main() {
       await tester.showKeyboard(price);
       keyboard(tester, true);
       await tester.pump(const Duration(milliseconds: 50));
-      await tester.tap(find.text('100'), warnIfMissed: false);
+      await tester.tap(find.text('+100'), warnIfMissed: false);
       await tester.pump();
       await tester.tap(find.byIcon(Icons.add), warnIfMissed: false);
       home.update();
@@ -161,10 +162,10 @@ void main() {
       home.update(['market_depth', 'trade_ticker_data', 'trade_root']);
       await tester.pump(const Duration(milliseconds: 16));
       depth((round + 3) % 9);
-      await tester.tap(find.text('1K'), warnIfMissed: false);
+      await tester.tap(find.text('+1K'), warnIfMissed: false);
       await tester.tap(price, warnIfMissed: false);
       await tester.pump(const Duration(milliseconds: 16));
-      await tester.tap(find.byIcon(Icons.minimize), warnIfMissed: false);
+      await tester.tap(find.byIcon(Icons.remove), warnIfMissed: false);
       keyboard(tester, false);
       home.update();
       await tester.pump(const Duration(milliseconds: 100));
