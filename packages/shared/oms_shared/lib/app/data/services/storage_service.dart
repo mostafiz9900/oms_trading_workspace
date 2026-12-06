@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter/foundation.dart';
 import 'package:getxify/getxify.dart';
 import 'package:get_storage/get_storage.dart';
@@ -15,6 +17,13 @@ class StorageService extends GetxService {
     StorageConstants.token,
     StorageConstants.refreshToken,
   };
+
+  /// Maps kept in the secure store as JSON (OWASP M-1: the login profile
+  /// holds email, BO id, investor code). Use [saveMap] / [getMap] / [remove].
+  static const Set<String> secureMapKeys = {StorageConstants.userInfo};
+
+  /// In-memory copy of [secureMapKeys] (reads stay synchronous).
+  static final Map<String, Map<String, dynamic>> _secureMaps = {};
 
   /// Marks that [initSecure] has run once on this install (GetStorage is
   /// app-private and excluded from backups, so it dies with the install).
@@ -70,27 +79,64 @@ class StorageService extends GetxService {
         printLog('Secure token read failed: $error');
       }
     }
-    await _scrubUserInfoTokens();
+    _secureMaps.clear();
+    for (final key in secureMapKeys) {
+      await _loadSecureMap(key, freshInstall);
+    }
     await _box.write(_secureInstallKey, true);
+  }
+
+  /// Loads one of [secureMapKeys]. A plain copy (written by an older version,
+  /// or kept because a secure write failed) wins and is moved to the secure
+  /// store; the plain copy is deleted only once that write succeeded.
+  static Future<void> _loadSecureMap(String key, bool freshInstall) async {
+    final plain = _box.read(key);
+    if (plain is Map) {
+      final clean = _withoutTokens(key, plain);
+      _secureMaps[key] = clean;
+      try {
+        await secureStore.write(key, jsonEncode(clean));
+        await _box.remove(key);
+      } catch (error) {
+        // Keep a plain copy (never with the tokens); the next start retries.
+        printLog('Secure profile migration failed: $error');
+        await _box.write(key, clean);
+      }
+      return;
+    }
+    try {
+      if (freshInstall) {
+        await secureStore.delete(key);
+        return;
+      }
+      final json = await secureStore.read(key);
+      if (json == null || json.isEmpty) return;
+      final decoded = jsonDecode(json);
+      if (decoded is Map) _secureMaps[key] = Map<String, dynamic>.from(decoded);
+    } catch (error) {
+      printLog('Secure profile read failed: $error');
+    }
   }
 
   /// The login profile JSON includes `token` (access + refresh). Those live
   /// only in the secure store; this key is never written to the plain file.
   static const _userInfoTokenField = 'token';
 
-  /// Removes the token copy older versions saved inside `userInfo` (nothing
-  /// reads it: every caller reads [StorageConstants.token]).
-  static Future<void> _scrubUserInfoTokens() async {
-    final info = _box.read(StorageConstants.userInfo);
-    if (info is Map && info.containsKey(_userInfoTokenField)) {
-      await _box.write(
-        StorageConstants.userInfo,
-        Map<String, dynamic>.from(info)..remove(_userInfoTokenField),
-      );
-    }
+  /// [map] without the session tokens when [key] is `userInfo` (older
+  /// versions saved them inside it; every caller reads [StorageConstants.token]).
+  static Map<String, dynamic> _withoutTokens(String key, Map map) {
+    final copy = Map<String, dynamic>.from(map);
+    if (key == StorageConstants.userInfo) copy.remove(_userInfoTokenField);
+    return copy;
   }
 
   static Future<void> save(String key, dynamic value) async {
+    if (secureMapKeys.contains(key)) {
+      if (value is Map) return saveMap(key, Map<String, dynamic>.from(value));
+      if (value != null) throw ArgumentError.value(value, key, 'Must be a Map');
+      remove(key);
+      return;
+    }
     if (secureKeys.contains(key)) {
       if (value == null || value.toString().isEmpty) {
         remove(key);
@@ -108,17 +154,28 @@ class StorageService extends GetxService {
   // Function to retrieve a value by its key
   static Future<dynamic> read(String key) async {
     if (secureKeys.contains(key)) return _secure[key];
+    if (secureMapKeys.contains(key)) return _secureMaps[key];
     return await _box.read(key);
   }
 
   /// Synchronous read, for values needed while a service is constructed.
   static T? readSync<T>(String key) {
     if (secureKeys.contains(key)) return _secure[key] as T?;
+    if (secureMapKeys.contains(key)) return _secureMaps[key] as T?;
     return _box.read<T>(key);
   }
 
   // Function to remove a value by its key
   static void remove(String key) {
+    if (secureMapKeys.contains(key)) {
+      _secureMaps.remove(key);
+      _box.remove(key);
+      _enqueue(() async {
+        await secureStore.delete(key);
+        await _box.remove(key);
+      });
+      return;
+    }
     if (secureKeys.contains(key)) {
       _secure.remove(key);
       _box.remove(key);
@@ -128,20 +185,31 @@ class StorageService extends GetxService {
     _box.remove(key);
   }
 
-  // Save Map
-  /// Plain GetStorage. For [StorageConstants.userInfo] the session tokens
-  /// are left out (they are saved to the secure store separately).
+  /// [secureMapKeys] go to the secure store (`userInfo` without the session
+  /// tokens, which are saved separately); other keys to plain GetStorage.
+  /// If the secure write fails, a plain copy is kept so the profile (BO id,
+  /// trader codes used by orders) is never lost.
   static Future<void> saveMap(String key, Map<String, dynamic> map) async {
-    await _box.write(
-      key,
-      key == StorageConstants.userInfo
-          ? (Map<String, dynamic>.from(map)..remove(_userInfoTokenField))
-          : map,
-    );
+    if (!secureMapKeys.contains(key)) {
+      await _box.write(key, map);
+      return;
+    }
+    final clean = _withoutTokens(key, map);
+    _secureMaps[key] = clean;
+    await _enqueue(() async {
+      try {
+        await secureStore.write(key, jsonEncode(clean));
+        await _box.remove(key);
+      } catch (error) {
+        // A later remove() / saveMap() is queued after this, so it wins.
+        await _box.write(key, clean);
+        rethrow;
+      }
+    });
   }
 
-  // Get Map
   static Map<String, dynamic>? getMap(String key) {
+    if (secureMapKeys.contains(key)) return _secureMaps[key];
     return _box.read(key);
   }
 
@@ -164,6 +232,7 @@ class StorageService extends GetxService {
   @visibleForTesting
   static void resetSecureCache() {
     _secure.clear();
+    _secureMaps.clear();
     _queue = null;
   }
 }

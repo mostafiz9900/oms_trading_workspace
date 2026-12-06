@@ -204,6 +204,7 @@ void _validateApp(Directory app) {
   _validateMainActivity(app, name);
   _validateNoBackup(app, name);
   _validateNoCleartext(app, name);
+  _validateStoragePermissions(app, name);
   _expect(
     File('${app.path}/android/app/google-services.json').existsSync(),
     name,
@@ -290,6 +291,23 @@ void _validateMainActivity(Directory app, String name) {
 /// through Android cloud backup or a device-to-device transfer.
 /// Trading traffic must be HTTPS / WSS only: no cleartext on Android and no
 /// App Transport Security exception on iOS.
+/// Old storage permissions do nothing on newer Android: each must carry a
+/// maxSdkVersion so new phones never get them (OWASP L-2).
+void _validateStoragePermissions(Directory app, String name) {
+  final manifest = File('${app.path}/android/app/src/main/AndroidManifest.xml');
+  if (!manifest.existsSync()) return;
+  final permissions = RegExp(
+    r'<uses-permission[^>]*(READ|WRITE)_EXTERNAL_STORAGE[^>]*>',
+  ).allMatches(manifest.readAsStringSync());
+  for (final permission in permissions) {
+    _expect(
+      permission[0]!.contains('android:maxSdkVersion='),
+      name,
+      '${permission[1]}_EXTERNAL_STORAGE needs android:maxSdkVersion',
+    );
+  }
+}
+
 void _validateNoCleartext(Directory app, String name) {
   final manifest = File('${app.path}/android/app/src/main/AndroidManifest.xml');
   if (manifest.existsSync()) {

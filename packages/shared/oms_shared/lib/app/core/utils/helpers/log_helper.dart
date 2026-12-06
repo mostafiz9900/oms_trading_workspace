@@ -11,9 +11,23 @@ const kLOGENABLE = kDebugMode;
 
 void printLog(dynamic data) {
   if (kLOGENABLE) {
-    print("$kLOGTAG:👍 ⚖️ ${data.toString()}");
+    print("$kLOGTAG:👍 ⚖️ ${redactSecrets(data.toString())}");
   }
 }
+
+final _jwt = RegExp(r'eyJ[\w-]+\.[\w-]+\.[\w-]*');
+final _tokenParam = RegExp(r'([?&](?:token|access|refresh)=)[^&\s]+');
+final _password = RegExp(
+  r'''(password["']?\s*[:=]\s*["']?)[^,}&\s"']+''',
+  caseSensitive: false,
+);
+
+/// Masks JWTs, `token=` URL parameters and passwords, so debug / UAT logs
+/// (shared with the team, attached to tickets) never carry a session.
+String redactSecrets(String text) => text
+    .replaceAll(_jwt, '<jwt>')
+    .replaceAllMapped(_tokenParam, (m) => '${m[1]}<redacted>')
+    .replaceAllMapped(_password, (m) => '${m[1]}<redacted>');
 
 void printWrapped(String? text) {
   if (!kLOGENABLE) return;
@@ -22,6 +36,7 @@ void printWrapped(String? text) {
     return;
   }
 
+  text = redactSecrets(text);
   const chunkSize = 800;
   final pattern = RegExp('.{1,$chunkSize}', dotAll: true);
 

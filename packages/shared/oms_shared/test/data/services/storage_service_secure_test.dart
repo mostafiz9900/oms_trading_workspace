@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:oms_shared/app/core/values/storage.dart';
@@ -107,17 +109,29 @@ void main() {
       'user_detail': {'bo_id': '1201234567890123'},
     };
 
+    Map<String, dynamic> secureProfile() =>
+        jsonDecode(secure.values[StorageConstants.userInfo]!)
+            as Map<String, dynamic>;
+
     test('saveMap(userInfo) drops token, keeps the profile', () async {
       final profile = loginProfile();
 
       await StorageService.saveMap(StorageConstants.userInfo, profile);
 
-      final stored = GetStorage().read(StorageConstants.userInfo) as Map;
+      final stored = secureProfile();
       expect(stored.containsKey('token'), isFalse);
       expect(stored['username'], 'client1');
       expect(stored['user_detail'], {'bo_id': '1201234567890123'});
       expect(StorageService.getMap(StorageConstants.userInfo)!['id'], 42);
-      expect(profile.containsKey('token'), isTrue, reason: 'caller map untouched');
+      expect(
+        StorageService.getMap(StorageConstants.userInfo)!.containsKey('token'),
+        isFalse,
+      );
+      expect(
+        profile.containsKey('token'),
+        isTrue,
+        reason: 'caller map untouched',
+      );
     });
 
     test('other maps are saved as given', () async {
@@ -131,20 +145,103 @@ void main() {
 
       await StorageService.initSecure();
 
-      final stored = GetStorage().read(StorageConstants.userInfo) as Map;
-      expect(stored.containsKey('token'), isFalse);
-      expect(stored['email'], 'client@house.test');
+      expect(secureProfile().containsKey('token'), isFalse);
+      expect(secureProfile()['email'], 'client@house.test');
       expect(
         await StorageService.read(StorageConstants.token),
         'jwt-access',
         reason: 'session kept (from the secure store)',
       );
     });
+  });
 
-    test('upgrade: a userInfo without token is left as it is', () async {
-      await GetStorage().write(StorageConstants.userInfo, {'id': 7});
-      await StorageService.initSecure();
-      expect(GetStorage().read(StorageConstants.userInfo), {'id': 7});
+  group('userInfo lives in the secure store (OWASP M-1)', () {
+    const profile = {
+      'id': 7,
+      'email': 'a@house.test',
+      'user_detail': {'bo_id': '1201'},
+    };
+
+    test('login: profile in the secure store, not in the plain file', () async {
+      await StorageService.saveMap(StorageConstants.userInfo, profile);
+
+      expect(GetStorage().read(StorageConstants.userInfo), isNull);
+      expect(jsonDecode(secure.values[StorageConstants.userInfo]!), profile);
+      expect(StorageService.getMap(StorageConstants.userInfo), profile);
+      expect(await StorageService.read(StorageConstants.userInfo), profile);
     });
+
+    test(
+      'upgrade: a plain profile moves to the secure store, still readable',
+      () async {
+        await GetStorage().write(StorageConstants.userInfo, profile);
+
+        await StorageService.initSecure();
+
+        expect(GetStorage().read(StorageConstants.userInfo), isNull);
+        expect(jsonDecode(secure.values[StorageConstants.userInfo]!), profile);
+        expect(StorageService.getMap(StorageConstants.userInfo), profile);
+      },
+    );
+
+    test('later starts load the profile from the secure store', () async {
+      await StorageService.initSecure(); // app start, then login
+      await StorageService.saveMap(StorageConstants.userInfo, profile);
+      StorageService.resetSecureCache(); // app restart
+
+      await StorageService.initSecure();
+
+      expect(StorageService.getMap(StorageConstants.userInfo), profile);
+    });
+
+    test('fresh install drops a profile left in the Keychain', () async {
+      secure.values[StorageConstants.userInfo] = jsonEncode(profile);
+
+      await StorageService.initSecure();
+
+      expect(StorageService.getMap(StorageConstants.userInfo), isNull);
+      expect(secure.values, isEmpty);
+    });
+
+    test(
+      'secure write fails: a plain copy (no token) keeps the profile',
+      () async {
+        secure.failWrites = true;
+
+        await StorageService.saveMap(StorageConstants.userInfo, {
+          ...profile,
+          'token': {'access': 'jwt'},
+        });
+
+        expect(StorageService.getMap(StorageConstants.userInfo), profile);
+        expect(GetStorage().read(StorageConstants.userInfo), profile);
+
+        StorageService.resetSecureCache(); // app restart
+        await StorageService.initSecure();
+        expect(StorageService.getMap(StorageConstants.userInfo), profile);
+      },
+    );
+
+    test('logout removes both copies, even after a failed write', () async {
+      secure.failWrites = true;
+      final saving = StorageService.saveMap(StorageConstants.userInfo, profile);
+      StorageService.remove(StorageConstants.userInfo);
+      await saving;
+      await StorageService.save(StorageConstants.token, 'x'); // flush queue
+
+      expect(StorageService.getMap(StorageConstants.userInfo), isNull);
+      expect(GetStorage().read(StorageConstants.userInfo), isNull);
+      expect(secure.values.containsKey(StorageConstants.userInfo), isFalse);
+    });
+
+    test(
+      'save(userInfo, map) and save(userInfo, null) work as before',
+      () async {
+        await StorageService.save(StorageConstants.userInfo, {'id': 1});
+        expect(await StorageService.read(StorageConstants.userInfo), {'id': 1});
+        await StorageService.save(StorageConstants.userInfo, null);
+        expect(await StorageService.read(StorageConstants.userInfo), isNull);
+      },
+    );
   });
 }

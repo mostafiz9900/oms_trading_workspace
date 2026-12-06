@@ -41,3 +41,21 @@ Critical + High fixes in 4 steps; Steps 1–2 done here. **Wait for the user's O
 - [ ] User OK → Step 3 (M-1 userInfo PII to secure store, M-2 FLAG_SECURE/iOS cover, L-3 debug logs) and Step 4 (RASP/attestation, L-2 storage permissions)
 - [ ] Device test enforce on UAT once a house's UAT hosts are all OK (today only `fakhrul/prod` is fully OK;
       every UAT has a SKIP — expired `uat-itch-chart` / `uat-itch` certs or missing DNS)
+
+## Step 3/4 — items with no visible change (user "ok", 2026-12-06)
+| Item | Change |
+|---|---|
+| 3a M-1 | `userInfo` (email, BO id, investor code…) now in Keychain/Keystore as JSON (`StorageService.secureMapKeys`), in-memory copy keeps `getMap` sync. Upgrade moves the plain copy; fresh install wipes a stale Keychain copy; a failed secure write keeps a plain copy (never the token) so orders never lose BO id / trader codes; logout deletes both (queued). |
+| 3c | already done (release logs off) |
+| 3d L-3 | `printLog` / `printWrapped` mask JWTs, `token=` / `access=` / `refresh=` URL params and passwords (`redactSecrets`, debug builds only). Covered: login body logs, order/balance/position/order-summary socket URLs, reset-password request. |
+| 4a | already done, incl. Shorebird release + patch (`$(OBFUSCATE)`) |
+| 4b | already done (`allowBackup="false"`) |
+| 4c L-2 | `READ_EXTERNAL_STORAGE` maxSdk 32, `WRITE_` maxSdk 28 in all 5 manifests; `make validate` requires the cap. Benemoy debug APK builds; merged manifest keeps the caps. |
+Tests: `storage_service_secure_test.dart` (+6), `log_redaction_test.dart` (4); mutations caught. `make check`: 0 issues, 21 + 460 tests.
+
+## Still waiting for the user
+- 3e FLAG_SECURE / iOS cover: which screens (recommended: Trade, Order confirm, Portfolio, OTP, Withdrawal) or whole app / per house
+- 4d root / emulator / hook: report-only + biometric & withdrawal off (recommended) vs warn vs block
+- 4e Play Integrity / App Attest: only with backend verification
+- L-5 foreground idle timeout: yes / no
+- Not committed (not mine, left in the tree): `order_summary_controller.dart`, `portfolio_widget.dart`
