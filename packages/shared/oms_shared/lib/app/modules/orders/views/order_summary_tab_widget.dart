@@ -1,0 +1,809 @@
+import 'package:material_ui/material_ui.dart';
+import 'package:getxify/getxify.dart';
+
+import '../../../core/utils/extensions/app_context.dart';
+import '../../../core/utils/helpers/formatter_helper.dart';
+import '../../../core/values/colors.dart';
+import '../../../data/models/response/order_summary_model.dart';
+import '../../../global_widgets/loaders/order_list_loader.dart';
+import '../controllers/order_summary_controller.dart';
+
+/// Portfolio → "Order Summary": today's executed buy / sell totals and the
+/// client-wise breakdown, live from the order-summary socket.
+class OrderSummaryTabWidget extends StatelessWidget {
+  const OrderSummaryTabWidget({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    // Registered lazily by HomeBinding; created (and its socket opened) the
+    // first time this tab is shown.
+    if (!Get.isRegistered<OrderSummaryController>()) {
+      Get.put(OrderSummaryController());
+    }
+
+    return GetBuilder<OrderSummaryController>(
+      builder: (con) {
+        final data = con.orderSummaryData;
+
+        if (data == null) {
+          if (con.hasError) {
+            return _ErrorState(
+              message: con.errorMessage,
+              onRetry: con.refreshData,
+            );
+          }
+          return const OrderListLoader();
+        }
+
+        final clientOrders = [...?data.clientOrders]
+          ..sort(
+            (a, b) => '${a.clientCode}${a.symbol}'.compareTo(
+              '${b.clientCode}${b.symbol}',
+            ),
+          );
+        final total = _side(data, 'TOTAL');
+        final buy = _side(data, 'BUY');
+        final sell = _side(data, 'SELL');
+        final isEmpty = clientOrders.isEmpty && (total?.orders ?? 0) == 0;
+
+        return RefreshIndicator(
+          onRefresh: () async => con.refreshData(),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(
+              parent: BouncingScrollPhysics(),
+            ),
+            padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+            children: [
+              Center(
+                child: ConstrainedBox(
+                  // Readable width on tablets / web; full width on phones.
+                  constraints: const BoxConstraints(maxWidth: 600),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    spacing: 12,
+                    children: [
+                      if (con.isLoading)
+                        const LinearProgressIndicator(minHeight: 2),
+                      if (isEmpty)
+                        const _EmptyState()
+                      else ...[
+                        _TotalCard(
+                          total: total,
+                          buy: buy,
+                          sell: sell,
+                          reconnecting: con.hasError,
+                        ),
+                        Row(
+                          spacing: 12,
+                          children: [
+                            Expanded(
+                              child: _SideCard(
+                                title: 'Buy',
+                                summary: buy,
+                                color: ColorConstants.upColor,
+                                icon: Icons.south_west_rounded,
+                              ),
+                            ),
+                            Expanded(
+                              child: _SideCard(
+                                title: 'Sell',
+                                summary: sell,
+                                color: ColorConstants.downColor,
+                                icon: Icons.north_east_rounded,
+                              ),
+                            ),
+                          ],
+                        ),
+                        _ClientOrdersCard(orders: clientOrders),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+  }
+
+  static Summary? _side(OrderSummaryData data, String side) =>
+      data.summary?.firstWhereOrNull((s) => s.side?.toUpperCase() == side);
+}
+
+// ----------------------------------------------------------------------
+//  Cards
+// ----------------------------------------------------------------------
+class _Card extends StatelessWidget {
+  const _Card({required this.child, this.padding = 16});
+
+  final Widget child;
+  final double padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: context.cardColor,
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: context.borderSideColor),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: context.isDark ? 0.2 : 0.04),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: Padding(padding: EdgeInsets.all(padding), child: child),
+    );
+  }
+}
+
+class _TotalCard extends StatelessWidget {
+  const _TotalCard({
+    required this.total,
+    required this.buy,
+    required this.sell,
+    required this.reconnecting,
+  });
+
+  final Summary? total;
+  final Summary? buy;
+  final Summary? sell;
+  final bool reconnecting;
+
+  @override
+  Widget build(BuildContext context) {
+    final buyValue = buy?.execVal ?? 0;
+    final sellValue = sell?.execVal ?? 0;
+    final both = buyValue + sellValue;
+    final textTheme = Theme.of(context).textTheme;
+
+    return _Card(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        spacing: 14,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  "Today's executed value",
+                  style: textTheme.bodySmall?.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: _muted(context),
+                  ),
+                ),
+              ),
+              _LiveBadge(reconnecting: reconnecting),
+            ],
+          ),
+          _Amount(value: total?.execVal ?? both, fontSize: 26),
+          Row(
+            spacing: 8,
+            children: [
+              _Stat(label: 'Orders', value: '${total?.orders ?? 0}'),
+              _Stat(
+                label: 'Quantity',
+                value: NumberFormatter.bdFormatInt(total?.quantity ?? 0),
+              ),
+              _Stat(label: 'Filled', value: _percent(total?.filled)),
+            ],
+          ),
+          if (both > 0) ...[
+            ClipRRect(
+              borderRadius: BorderRadius.circular(4),
+              child: SizedBox(
+                height: 8,
+                child: Row(
+                  children: [
+                    if (buyValue > 0)
+                      Expanded(
+                        flex: (buyValue / both * 1000).round().clamp(1, 1000),
+                        child: ColoredBox(color: ColorConstants.upColor),
+                      ),
+                    if (sellValue > 0)
+                      Expanded(
+                        flex: (sellValue / both * 1000).round().clamp(1, 1000),
+                        child: ColoredBox(color: ColorConstants.downColor),
+                      ),
+                  ],
+                ),
+              ),
+            ),
+            Row(
+              children: [
+                _Legend(
+                  color: ColorConstants.upColor,
+                  text: 'Buy ${_share(buyValue, both)}',
+                ),
+                const Spacer(),
+                _Legend(
+                  color: ColorConstants.downColor,
+                  text: 'Sell ${_share(sellValue, both)}',
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
+  static String _share(double part, double whole) =>
+      whole <= 0 ? '0%' : '${(part / whole * 100).toStringAsFixed(0)}%';
+}
+
+class _SideCard extends StatelessWidget {
+  const _SideCard({
+    required this.title,
+    required this.summary,
+    required this.color,
+    required this.icon,
+  });
+
+  final String title;
+  final Summary? summary;
+  final Color color;
+  final IconData icon;
+
+  @override
+  Widget build(BuildContext context) {
+    final filled = ((summary?.filled ?? 0) / 100).clamp(0.0, 1.0);
+    final textTheme = Theme.of(context).textTheme;
+
+    return _Card(
+      padding: 14,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 10,
+        children: [
+          Row(
+            spacing: 8,
+            children: [
+              Container(
+                padding: const EdgeInsets.all(5),
+                decoration: BoxDecoration(
+                  color: color.withValues(alpha: 0.12),
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Icon(icon, size: 14, color: color),
+              ),
+              Text(
+                title,
+                style: textTheme.titleSmall?.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: context.textColor,
+                ),
+              ),
+            ],
+          ),
+          _Amount(value: summary?.execVal ?? 0, fontSize: 17, color: color),
+          Text(
+            'Qty ${NumberFormatter.bdFormatInt(summary?.quantity ?? 0)}'
+            ' · ${_orders(summary?.orders ?? 0)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.bodySmall?.copyWith(
+              fontSize: 12,
+              fontWeight: FontWeight.w600,
+              color: context.textColor,
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            spacing: 4,
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: LinearProgressIndicator(
+                  value: filled,
+                  minHeight: 5,
+                  color: color,
+                  backgroundColor: color.withValues(alpha: 0.15),
+                ),
+              ),
+              Text(
+                'Filled ${_percent(summary?.filled)}',
+                style: textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: _muted(context),
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ClientOrdersCard extends StatelessWidget {
+  const _ClientOrdersCard({required this.orders});
+
+  final List<ClientOrder> orders;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return _Card(
+      padding: 0,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            child: Row(
+              spacing: 8,
+              children: [
+                Icon(
+                  Icons.people_alt_outlined,
+                  size: 18,
+                  color: ColorConstants.unchangedColor,
+                ),
+                Expanded(
+                  child: Text(
+                    'Client-wise executions',
+                    style: textTheme.titleSmall?.copyWith(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w700,
+                      color: context.textColor,
+                    ),
+                  ),
+                ),
+                _CountChip(count: orders.length),
+              ],
+            ),
+          ),
+          if (orders.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+              child: Text(
+                'No client executions yet.',
+                style: textTheme.bodySmall?.copyWith(color: _muted(context)),
+              ),
+            )
+          else
+            for (var i = 0; i < orders.length; i++) ...[
+              Divider(height: 1, thickness: 1, color: context.dividerColor),
+              _ClientOrderRow(order: orders[i]),
+            ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ClientOrderRow extends StatelessWidget {
+  const _ClientOrderRow({required this.order});
+
+  final ClientOrder order;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final net = order.netExecVal ?? 0;
+    final netColor = net > 0
+        ? ColorConstants.upColor
+        : net < 0
+        ? ColorConstants.downColor
+        : context.textColor;
+    final buyQty = order.buyExecQty ?? 0;
+    final sellQty = order.sellExecQty ?? 0;
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        spacing: 12,
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              spacing: 6,
+              children: [
+                Row(
+                  spacing: 8,
+                  children: [
+                    Flexible(
+                      child: Text(
+                        order.symbol ?? '--',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleSmall?.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: context.textColor,
+                        ),
+                      ),
+                    ),
+                    _ClientChip(code: order.clientCode ?? '--'),
+                  ],
+                ),
+                if (buyQty > 0)
+                  _Execution(
+                    label: 'B',
+                    qty: buyQty,
+                    avg: order.buyAvgPx ?? 0,
+                    color: ColorConstants.upColor,
+                  ),
+                if (sellQty > 0)
+                  _Execution(
+                    label: 'S',
+                    qty: sellQty,
+                    avg: order.sellAvgPx ?? 0,
+                    color: ColorConstants.downColor,
+                  ),
+              ],
+            ),
+          ),
+          Column(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            spacing: 4,
+            children: [
+              Text(
+                'Net',
+                style: textTheme.bodySmall?.copyWith(
+                  fontSize: 11,
+                  color: _muted(context),
+                ),
+              ),
+              Text(
+                '${net > 0 ? '+' : ''}${NumberFormatter.bdFormat(net)}',
+                style: textTheme.titleSmall?.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: netColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+// ----------------------------------------------------------------------
+//  Small pieces
+// ----------------------------------------------------------------------
+String _orders(int count) => count == 1 ? '1 order' : '$count orders';
+
+Color _muted(BuildContext context) => context.textColor.withValues(alpha: 0.55);
+
+String _percent(double? value) {
+  final v = value ?? 0;
+  return '${v.toStringAsFixed(v == v.roundToDouble() ? 0 : 2)}%';
+}
+
+/// Amount with a small "BDT" suffix; scales down rather than overflowing.
+class _Amount extends StatelessWidget {
+  const _Amount({required this.value, required this.fontSize, this.color});
+
+  final double value;
+  final double fontSize;
+  final Color? color;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return FittedBox(
+      fit: BoxFit.scaleDown,
+      alignment: Alignment.centerLeft,
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.baseline,
+        textBaseline: TextBaseline.alphabetic,
+        spacing: 4,
+        children: [
+          Text(
+            NumberFormatter.bdFormat(value),
+            style: textTheme.titleMedium?.copyWith(
+              fontSize: fontSize,
+              fontWeight: FontWeight.bold,
+              color: color ?? context.textColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          Text(
+            'BDT',
+            style: textTheme.bodySmall?.copyWith(
+              fontSize: (fontSize * 0.45).clamp(10, 14),
+              fontWeight: FontWeight.w600,
+              color: _muted(context),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _Stat extends StatelessWidget {
+  const _Stat({required this.label, required this.value});
+
+  final String label;
+  final String value;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Expanded(
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: context.tapBg,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          spacing: 2,
+          children: [
+            Text(
+              label,
+              maxLines: 1,
+              style: textTheme.bodySmall?.copyWith(
+                fontSize: 11,
+                color: _muted(context),
+              ),
+            ),
+            FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                value,
+                style: textTheme.titleSmall?.copyWith(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: context.textColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Execution extends StatelessWidget {
+  const _Execution({
+    required this.label,
+    required this.qty,
+    required this.avg,
+    required this.color,
+  });
+
+  final String label;
+  final int qty;
+  final double avg;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      spacing: 6,
+      children: [
+        Container(
+          width: 18,
+          height: 18,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(
+            color: color.withValues(alpha: 0.14),
+            borderRadius: BorderRadius.circular(5),
+          ),
+          child: Text(
+            label,
+            style: textTheme.labelSmall?.copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              color: color,
+            ),
+          ),
+        ),
+        Flexible(
+          child: Text(
+            '${NumberFormatter.bdFormatInt(qty)} @ '
+            '${NumberFormatter.bdFormat(avg)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.bodySmall?.copyWith(
+              fontSize: 12,
+              color: context.textColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _ClientChip extends StatelessWidget {
+  const _ClientChip({required this.code});
+
+  final String code;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+      decoration: BoxDecoration(
+        color: ColorConstants.unchangedColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(6),
+      ),
+      child: Text(
+        code,
+        style: Theme.of(context).textTheme.labelSmall?.copyWith(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: ColorConstants.unchangedColor,
+        ),
+      ),
+    );
+  }
+}
+
+class _CountChip extends StatelessWidget {
+  const _CountChip({required this.count});
+
+  final int count;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+      decoration: BoxDecoration(
+        color: context.tapBg,
+        borderRadius: BorderRadius.circular(10),
+      ),
+      child: Text(
+        '$count',
+        style: Theme.of(context).textTheme.labelSmall
+            ?.copyWith(fontWeight: FontWeight.w700, color: context.textColor),
+      ),
+    );
+  }
+}
+
+class _Legend extends StatelessWidget {
+  const _Legend({required this.color, required this.text});
+
+  final Color color;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      spacing: 6,
+      children: [
+        Container(
+          width: 8,
+          height: 8,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+        ),
+        Text(
+          text,
+          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+            fontSize: 11,
+            fontWeight: FontWeight.w600,
+            color: _muted(context),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LiveBadge extends StatelessWidget {
+  const _LiveBadge({required this.reconnecting});
+
+  final bool reconnecting;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = reconnecting
+        ? ColorConstants.goldenYellow
+        : ColorConstants.upColor;
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.12),
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        spacing: 5,
+        children: [
+          Container(
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+          ),
+          Text(
+            reconnecting ? 'Reconnecting' : 'Live',
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w700,
+              color: color,
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _EmptyState extends StatelessWidget {
+  const _EmptyState();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Padding(
+      padding: const EdgeInsets.only(top: 64),
+      child: Column(
+        spacing: 10,
+        children: [
+          Icon(Icons.receipt_long_outlined, size: 48, color: _muted(context)),
+          Text(
+            'No executions today',
+            style: textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: context.textColor,
+            ),
+          ),
+          Text(
+            'Executed buy and sell orders will appear here live.',
+            textAlign: TextAlign.center,
+            style: textTheme.bodySmall?.copyWith(color: _muted(context)),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _ErrorState extends StatelessWidget {
+  const _ErrorState({required this.message, required this.onRetry});
+
+  final String message;
+  final VoidCallback onRetry;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          spacing: 12,
+          children: [
+            Icon(
+              Icons.cloud_off_rounded,
+              size: 44,
+              color: ColorConstants.downColor,
+            ),
+            Text(
+              message.isEmpty ? 'Could not load the order summary.' : message,
+              textAlign: TextAlign.center,
+              style: textTheme.bodyMedium?.copyWith(color: context.textColor),
+            ),
+            OutlinedButton.icon(
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded, size: 18),
+              label: const Text('Retry'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

@@ -10,6 +10,7 @@ import '../../../global_widgets/custom_drawer.dart';
 import '../../../global_widgets/exchange/exchange_switcher.dart';
 import '../../../data/services/exchange_service.dart';
 import '../../home/controllers/home_controller.dart';
+import '../../orders/views/order_summary_tab_widget.dart';
 import 'local_widgets/account_summary_tab_widget.dart';
 import '../../../global_widgets/appbar_right_search_tap.dart';
 import '../../orders/views/order_list_tab_widget.dart';
@@ -79,7 +80,7 @@ class _CustomTabWidgetState extends State<_CustomTabWidget>
     super.initState();
     final homeCon = Get.find<HomeController>();
     _tabController = TabController(
-      length: 3,
+      length: 4,
       vsync: this,
       initialIndex: homeCon.currentTabIndexPortfolio,
     );
@@ -94,7 +95,6 @@ class _CustomTabWidgetState extends State<_CustomTabWidget>
   @override
   Widget build(BuildContext context) {
     final homeCon = Get.find<HomeController>();
-
     return Column(
       children: [
         Container(
@@ -125,6 +125,7 @@ class _CustomTabWidgetState extends State<_CustomTabWidget>
               Tab(icon: Text("Position")),
               Tab(icon: Text("Order List")),
               Tab(icon: Text("Account Summery")),
+              Tab(icon: Text("Order Summery")),
             ],
           ),
         ),
@@ -137,6 +138,7 @@ class _CustomTabWidgetState extends State<_CustomTabWidget>
               PositionTabWidget(),
               OrderListTabWidget(),
               AccountSummaryTabWidget(),
+              OrderSummaryTabWidget(),
             ],
           ),
         ),

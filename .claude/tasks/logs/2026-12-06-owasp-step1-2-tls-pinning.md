@@ -85,3 +85,14 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
 - Tests: summaryCodeFor (3) + UAT message parsing; mutation (trader first) caught.
 - Open: confirm with backend that a trader login has no `investor_code` (no role field in the login profile).
 - `portfolio_widget.dart` (user's `Get.find<OrderSummaryController>()` debug edit) still uncommitted.
+
+## Order Summary tab UI (user request, 2026-12-06)
+- `orders/views/order_summary_tab_widget.dart`: total card (executed value, orders, qty, filled %, buy/sell value bar,
+  Live / Reconnecting badge), Buy and Sell cards (value, qty · orders, filled % bar), client-wise list (symbol,
+  client code, B/S qty @ avg, net cash ±). Loading shimmer, error + Retry, empty state, pull to refresh, max width 600,
+  app theme colours (cardColor, textColor, upColor/downColor), dark + light.
+- Portfolio gets a 4th tab "Order Summery" (user's wiring; label spelling as the user wrote it, like "Account Summery").
+- Tests: `test/modules/orders/views/order_summary_tab_widget_test.dart` (5: UAT data, 320 px dark no overflow,
+  error/Retry, reconnecting keeps data, empty). Overflow at 390 px found by the test and fixed. Mutations caught.
+- NOT committed: user's local hard-coded UAT URL + token in `order_summary_controller.dart` (testing only),
+  commented printLog in `order_list_mixin.dart`.
