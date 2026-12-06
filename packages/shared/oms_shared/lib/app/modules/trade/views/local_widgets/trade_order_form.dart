@@ -12,10 +12,11 @@ import '../../../../data/enums/app_enum.dart';
 import '../../../../data/models/order_confirm_holder.dart';
 import '../../../../global_provider.dart';
 import '../../../../global_widgets/custom_button.dart';
+import '../../../../global_widgets/custom_dropdown.dart';
 import '../../../home/controllers/home_controller.dart';
 import 'trade_confirm_order.dart';
 
-/// Trade order form: side, order type, price, quantity, disclosed qty,
+/// Trade order form: side, order type (dropdown), price, quantity, disclosed qty,
 /// advanced options (validity, type, min qty), order value and the submit
 /// button. Layout only: every value is read from and written to
 /// [HomeController] exactly as before, and the submit checks and
@@ -80,10 +81,18 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
             id: 'trade_dropdowns',
             builder: (con) => _Labeled(
               label: 'Order type',
-              child: _ChoiceSegment(
-                options: _options(orderTypeProvider),
-                selected: con.selectOrderType,
-                onSelected: con.changeOrderType,
+              // The same dropdown as before (user, 2026-12-06).
+              child: ClipRRect(
+                borderRadius: _radius,
+                child: OrderTypeDropdownListWidget(
+                  height: _fieldHeight,
+                  valueChanged: (String? value) {
+                    con.changeOrderType(value!);
+                  },
+                  selectedValueNotifier: ValueNotifier<String?>(
+                    con.selectOrderType,
+                  ),
+                ),
               ),
             ),
           ),
@@ -384,7 +393,7 @@ class _SideSwitch extends StatelessWidget {
   }
 }
 
-/// One-tap choice (order type, validity, type). Long names shrink to fit.
+/// One-tap choice (validity, type). Long names shrink to fit.
 class _ChoiceSegment extends StatelessWidget {
   const _ChoiceSegment({
     required this.options,

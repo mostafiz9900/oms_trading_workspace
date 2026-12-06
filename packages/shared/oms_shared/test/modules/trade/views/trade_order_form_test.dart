@@ -186,8 +186,11 @@ void main() {
     expect(home.minQtyTextEditField.text, '50');
     expect(find.text('IOC · Park · Min 50'), findsOneWidget);
 
-    await tester.tap(find.text('Market'));
-    await tester.pump();
+    // Order type: still the dropdown.
+    await tester.tap(find.text('Limit'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Market').last);
+    await tester.pumpAndSettle();
     expect(home.selectOrderType, 'Market');
   });
 

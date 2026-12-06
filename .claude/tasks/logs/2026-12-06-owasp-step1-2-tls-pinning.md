@@ -146,3 +146,5 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
 - Tests: `trade_order_form_test.dart` (5; `TRADE_SHOT_DIR` + `FLUTTER_ROOT` write Roboto screenshots),
   `trade_input_stress_test.dart` finders updated (price key, "+100", "+1K", Icons.remove). Mutation (no auto-open)
   caught. make check green (495 + 21). Header title ellipsizes (overflowed at 320 px with a wide font).
+- Follow-up (user): Order type back to the old dropdown (`OrderTypeDropdownListWidget`, same callback), labelled
+  "Order type", rounded corners; Validity and Type stay as chips in Advanced options.
