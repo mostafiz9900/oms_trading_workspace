@@ -137,6 +137,12 @@
 - **Not checked on purpose**: replace and duplicate paths — a Market order can carry limit 0 there. `activePrice` left unchanged (wide blast radius).
 - **Discovered**: 2026-12-05
 
+#### Network — Flutter ignores native TLS pin config; pinning is in Dart
+- **What Happens**: dart:io (Dio, WebSocketChannel) does its own TLS: Android `network_security_config` `<pin-set>` and iOS `NSPinnedDomains` have no effect on it.
+- **How to Avoid**: pin only through `TlsPinning` (`data/api/tls_pinning.dart`): every new Dio goes through `TlsPinning.pin(Dio(...))`, sockets through `WebSocketService` (default connector `TlsPinning.connect`). Before `OMS_TLS_PINNING: enforce` for a house: `make check-pins APP=<house>` all `OK`, then a device test (UAT first). Root certs are exported from the macOS system trust store, never typed.
+- **Hosts today (2026-12-06)**: skytrade.us prod + all csstradexpert = Google Trust Services; skytrade UAT, arena, fakhrul, tksharesbd = Let's Encrypt. `uat-itch.skytrade.us` cert expired 2026-11-25 (Benemoy UAT market/index/depth sockets fail), `uat-itch-chart` expired 2026-08-11; cssl prod, tkshares prod, arena `itch.` hosts have no DNS. arena + cssl `prod.json` CSE feed points at a **UAT** host (`cse-uat-firstservice.fistradebd.com`).
+- **Discovered**: 2026-12-06
+
 ## Template
 #### [Module] — [Title]
 - **What Happens**:

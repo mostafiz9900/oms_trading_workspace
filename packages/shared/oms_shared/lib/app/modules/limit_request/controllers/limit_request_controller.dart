@@ -8,6 +8,7 @@ import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/app_config.dart';
 import '../../../core/values/colors.dart';
 import '../../../core/values/storage.dart';
+import '../../../data/api/tls_pinning.dart';
 import '../../../data/services/storage_service.dart';
 import '../../../global_widgets/custom_edit_text_form_field.dart';
 import '../../../global_widgets/shared_market_components.dart';
@@ -19,12 +20,14 @@ import 'package:image_picker/image_picker.dart';
 import 'package:intl/intl.dart';
 
 class LimitRequestController extends GetxController {
-  final Dio _connect = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 30),
-      responseType: ResponseType.json,
-      validateStatus: (status) => status != null,
+  final Dio _connect = TlsPinning.pin(
+    Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.json,
+        validateStatus: (status) => status != null,
+      ),
     ),
   );
   final ScrollController scrollController = ScrollController();

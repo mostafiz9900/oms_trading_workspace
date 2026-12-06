@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/app_config.dart';
+import '../../../data/api/tls_pinning.dart';
 
 import 'package:getxify/getxify.dart';
 
@@ -10,7 +11,7 @@ import '../../../data/models/response/dividend_model.dart';
 import '../../../data/models/response/eps_model.dart';
 
 class CompaniesController extends GetxController {
-  final Dio _httpClient = Dio();
+  final Dio _httpClient = TlsPinning.pin(Dio());
 
   @override
   void onClose() {
@@ -19,12 +20,14 @@ class CompaniesController extends GetxController {
     super.onClose();
   }
 
-  final _connect = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 30),
-      receiveTimeout: const Duration(seconds: 30),
-      responseType: ResponseType.json,
-      validateStatus: (status) => status != null,
+  final _connect = TlsPinning.pin(
+    Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.json,
+        validateStatus: (status) => status != null,
+      ),
     ),
   );
 

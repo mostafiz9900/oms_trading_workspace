@@ -7,6 +7,7 @@ import 'package:web_socket_channel/status.dart' as status;
 import 'package:web_socket_channel/web_socket_channel.dart';
 
 import '../../core/utils/helpers/log_helper.dart';
+import '../api/tls_pinning.dart';
 
 /// Opens a websocket channel; replaced in tests.
 typedef WebSocketConnector = WebSocketChannel Function(Uri uri);
@@ -19,7 +20,7 @@ typedef WebSocketConnector = WebSocketChannel Function(Uri uri);
 /// when the network comes back or the app returns to the foreground.
 class WebSocketService extends GetxService with WidgetsBindingObserver {
   WebSocketService({WebSocketConnector? connector, Stream<bool>? onlineChanges})
-    : _connector = connector ?? WebSocketChannel.connect,
+    : _connector = connector ?? TlsPinning.connect,
       _onlineChanges = onlineChanges ?? _connectivityOnline();
 
   static WebSocketService get instance => Get.find<WebSocketService>();

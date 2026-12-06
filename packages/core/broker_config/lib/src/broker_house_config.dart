@@ -1,4 +1,5 @@
 import 'stock_exchange.dart';
+import 'tls_pinning.dart';
 
 /// Build-time identity, branding, localization, and endpoint configuration
 /// shared by OMS broker-house applications.
@@ -32,6 +33,8 @@ class BrokerHouseConfig {
     this.cseIndexSocketUrl = '',
     this.cseMarketDepthSocketUrl = '',
     this.cseNewsTimeSalesSocketUrl = '',
+    this.tlsPinning = TlsPinningMode.off,
+    this.tlsPinnedCas = PinnedCertificateAuthorities.defaultIds,
   });
 
   final String houseId;
@@ -72,6 +75,11 @@ class BrokerHouseConfig {
   final String cseMarketDepthSocketUrl;
   final String cseNewsTimeSalesSocketUrl;
 
+  /// `OMS_TLS_PINNING` (off / enforce, default off) and `OMS_TLS_PINNED_CAS`
+  /// (root CA ids, default isrg,gts). See [PinnedCertificateAuthorities].
+  final TlsPinningMode tlsPinning;
+  final List<String> tlsPinnedCas;
+
   /// Market feed of [exchange]; CSE falls back to the DSE feed when no CSE
   /// URL is configured.
   String marketSocketUrlFor(StockExchange exchange) =>
@@ -105,12 +113,7 @@ class BrokerHouseConfig {
     Map<String, String> fallbackValues = const {},
   }) {
     final config = BrokerHouseConfig(
-      houseId: _value(
-        'OMS_HOUSE_ID',
-        fallbackValues,
-        'OMS_HOUSE_ID',
-        'benemoy',
-      ),
+      houseId: _value('OMS_HOUSE_ID', fallbackValues, 'OMS_HOUSE_ID'),
       displayName: _value(
         'OMS_HOUSE_NAME',
         fallbackValues,
@@ -233,6 +236,12 @@ class BrokerHouseConfig {
         'OMS_CSE_SOCKET_NEWS_TIME_SALES_URL',
         fallbackValues,
       ),
+      tlsPinning: TlsPinningMode.parse(
+        _optionalValue('OMS_TLS_PINNING', fallbackValues),
+      ),
+      tlsPinnedCas: PinnedCertificateAuthorities.parseIds(
+        _optionalValue('OMS_TLS_PINNED_CAS', fallbackValues),
+      ),
     );
     config._validate();
     return config;
@@ -331,6 +340,10 @@ class BrokerHouseConfig {
         return const String.fromEnvironment(
           'OMS_CSE_SOCKET_NEWS_TIME_SALES_URL',
         ).trim();
+      case 'OMS_TLS_PINNING':
+        return const String.fromEnvironment('OMS_TLS_PINNING').trim();
+      case 'OMS_TLS_PINNED_CAS':
+        return const String.fromEnvironment('OMS_TLS_PINNED_CAS').trim();
       default:
         throw ArgumentError.value(name, 'name', 'Unknown broker config key');
     }
@@ -346,37 +359,31 @@ class BrokerHouseConfig {
     if (!const {'en_US', 'bn_BD'}.contains(defaultLocale)) {
       throw StateError('OMS_DEFAULT_LOCALE must be en_US or bn_BD.');
     }
-    _validateUrl('OMS_API_BASE_URL', apiBaseUrl, const {'http', 'https'});
-    _validateUrl('OMS_API_CHART_BASE_URL', chartBaseUrl, const {
-      'http',
-      'https',
-    });
-    _validateUrl('OMS_API_ITCH_BASE_URL', itchBaseUrl, const {'http', 'https'});
-    _validateUrl('OMS_SOCKET_BASE_URL', socketBaseUrl, const {'ws', 'wss'});
-    _validateUrl('OMS_SOCKET_MARKET_URL', marketSocketUrl, const {'ws', 'wss'});
-    _validateUrl('OMS_SOCKET_NEWS_URL', newsSocketUrl, const {'ws', 'wss'});
-    _validateUrl('OMS_SOCKET_INDEX_URL', indexSocketUrl, const {'ws', 'wss'});
+    _validateUrl('OMS_API_BASE_URL', apiBaseUrl, const {'https'});
+    _validateUrl('OMS_API_CHART_BASE_URL', chartBaseUrl, const {'https'});
+    _validateUrl('OMS_API_ITCH_BASE_URL', itchBaseUrl, const {'https'});
+    _validateUrl('OMS_SOCKET_BASE_URL', socketBaseUrl, const {'wss'});
+    _validateUrl('OMS_SOCKET_MARKET_URL', marketSocketUrl, const {'wss'});
+    _validateUrl('OMS_SOCKET_NEWS_URL', newsSocketUrl, const {'wss'});
+    _validateUrl('OMS_SOCKET_INDEX_URL', indexSocketUrl, const {'wss'});
     _validateUrl('OMS_SOCKET_MARKET_DEPTH_URL', marketDepthSocketUrl, const {
-      'ws',
       'wss',
     });
     _validateUrl(
       'OMS_SOCKET_NEWS_TIME_SALES_URL',
       newsTimeSalesSocketUrl,
-      const {'ws', 'wss'},
+      const {'wss'},
     );
     if (contractUrl.isNotEmpty) {
       _validateUrl('OMS_CONTRACT_URL', contractUrl, const {'http', 'https'});
     }
     if (cseMarketSocketUrl.isNotEmpty) {
       _validateUrl('OMS_CSE_SOCKET_MARKET_URL', cseMarketSocketUrl, const {
-        'ws',
         'wss',
       });
     }
     if (cseIndexSocketUrl.isNotEmpty) {
       _validateUrl('OMS_CSE_SOCKET_INDEX_URL', cseIndexSocketUrl, const {
-        'ws',
         'wss',
       });
     }
@@ -384,14 +391,14 @@ class BrokerHouseConfig {
       _validateUrl(
         'OMS_CSE_SOCKET_MARKET_DEPTH_URL',
         cseMarketDepthSocketUrl,
-        const {'ws', 'wss'},
+        const {'wss'},
       );
     }
     if (cseNewsTimeSalesSocketUrl.isNotEmpty) {
       _validateUrl(
         'OMS_CSE_SOCKET_NEWS_TIME_SALES_URL',
         cseNewsTimeSalesSocketUrl,
-        const {'ws', 'wss'},
+        const {'wss'},
       );
     }
     _validateColor('OMS_BRAND_PRIMARY_COLOR', primaryColor);

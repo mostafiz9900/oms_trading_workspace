@@ -15,5 +15,7 @@
   "OMS_BRAND_PRIMARY_COLOR": "#184A94",
   "OMS_BRAND_ACCENT_COLOR": "#177DFF",
   "OMS_BRAND_BUTTON_COLOR": "#177DFF",
-  "OMS_CONTRACT_URL": "https://www.example.com/contract"
+  "OMS_CONTRACT_URL": "https://www.example.com/contract",
+  "OMS_TLS_PINNING": "off",
+  "OMS_TLS_PINNED_CAS": "isrg,gts"
 }

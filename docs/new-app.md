@@ -47,6 +47,29 @@ cp apps/fakhrul/env/example.json apps/fakhrul/env/prod.json
 - Keep `OMS_HOUSE_NAME`, colors and locale identical in both files.
 - Both files are git-ignored automatically. Never put passwords or keys in
   them; their values are compiled into the app.
+- API URLs must be `https://` and socket URLs `wss://` (the app refuses to
+  start otherwise, and `make validate` fails).
+
+### TLS pinning (`OMS_TLS_PINNING`, `OMS_TLS_PINNED_CAS`)
+
+`"off"` (default) uses the phone's normal trust store. `"enforce"` trusts only
+the root CAs in `OMS_TLS_PINNED_CAS` (`isrg` = Let's Encrypt, `gts` = Google
+Trust Services; default `isrg,gts`) for every REST call and socket, so a
+user-installed or wrongly issued certificate cannot read or change orders.
+
+Turn it on per house and per environment, UAT first:
+
+1. `make check-pins APP=fakhrul`: every host must say `OK`. A `FAIL` means
+   that server's CA is not in the list; a `SKIP` means the host could not be
+   checked (no DNS, expired certificate). Do not enforce with either.
+2. Set `"OMS_TLS_PINNING": "enforce"` in `uat.json`, run the app, check login,
+   market, order placement, portfolio and the CSE switch.
+3. Then `prod.json`. Run `make check-pins` again before every release, and
+   ask the server team to tell you before they move a server to another CA.
+
+The pinned roots live in `packages/core/broker_config/lib/src/tls_pinning.dart`
+(Dart, so a change ships with a Shorebird patch). Flutter ignores Android
+`network_security_config` pin-sets and iOS `NSPinnedDomains`: do not pin there.
 
 ## 4. Brand images: `apps/fakhrul/assets/brand/`
 

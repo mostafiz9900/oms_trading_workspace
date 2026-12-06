@@ -13,18 +13,21 @@ import 'package:getxify/getxify.dart';
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/utils/helpers/update_throttle.dart';
 import '../../../core/values/app_config.dart';
+import '../../../data/api/tls_pinning.dart';
 import '../../../data/models/response/index_model.dart';
 import '../../../data/services/exchange_service.dart';
 import '../../../data/services/socket_db_service.dart';
 
 class LiveIndexController extends GetxController {
   final WebSocketService _webSocketService = WebSocketService.instance;
-  final _connection = Dio(
-    BaseOptions(
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 30),
-      responseType: ResponseType.json,
-      validateStatus: (status) => status != null,
+  final _connection = TlsPinning.pin(
+    Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.json,
+        validateStatus: (status) => status != null,
+      ),
     ),
   );
 

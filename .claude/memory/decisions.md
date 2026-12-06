@@ -67,3 +67,10 @@
 - **Tradeoffs**: Turning the flag off after release: moved users must enable again (plain key deleted on move).
 - **Update (same day)**: `new_version_plus` removed (force update now from flutter_in_store_app_version_checker only, same rule) → flutter_secure_storage **11.2** with `requireBiometricsPerOperation` (Android prompts on every read/write, no key cached in memory); `share_plus` pinned **13.0.0** (13.1+ fails to compile here, Built-in Kotlin detection; 13.x needed for win32 6). Rooted/jailbroken phones (safe_device, on-device only): fingerprint off + one warning. Withdrawal request asks for a fingerprint (not again within 5 min). All behind the same flag.
 - **Revisit If**: the backend adds challenge-response / key revocation; share_plus fixes Built-in Kotlin.
+
+#### 2026-12-06 — TLS pinning: CA roots per house, in Dart, opt-in
+- **Problem**: OWASP H-1, no pinning. Flutter's dart:io ignores Android `network_security_config` pin-sets and iOS `NSPinnedDomains`, so the native fix in the 12-05 recheck would protect nothing.
+- **Options Considered**: leaf SPKI pinning (breaks every user on each server key change); CA root pinning; none.
+- **Decision** (user, 2026-12-06): CA root pinning in Dart (`SecurityContext(withTrustedRoots: false)` + roots in `broker_config/lib/src/tls_pinning.dart`) for every Dio client and WebSocket (`TlsPinning` in `oms_shared/lib/app/data/api/`). Per house + env via `OMS_TLS_PINNING` (off default / enforce) and `OMS_TLS_PINNED_CAS` (default `isrg,gts`). Off = byte-for-byte old path (Dio adapter untouched, `WebSocketChannel.connect`).
+- **Reason**: survives the 90-day renewals; pins are Dart, so a Shorebird patch can change them; UAT first, prod after `make check-pins` + a device test.
+- **Tradeoffs**: trusts any certificate from Let's Encrypt / Google Trust Services (not only ours); a server moved to another CA goes dark for that house until a patch → server team must warn first.

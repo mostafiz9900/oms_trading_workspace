@@ -24,7 +24,7 @@ SB_FLUTTER = $(shell sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' .fvmrc)
 OBFUSCATE = --obfuscate --split-debug-info=build/symbols
 
 .DEFAULT_GOAL := help
-.PHONY: help setup apps devices doctor run apk appbundle ipa deploy-android deploy-ios pods check analyze test validate new-app clean \
+.PHONY: help setup apps devices doctor run apk appbundle ipa deploy-android deploy-ios pods check analyze test validate check-pins new-app clean \
 	sb-doctor sb-release-android sb-release-ios sb-patch-android sb-patch-ios _sb
 
 help: ## Show available commands
@@ -100,6 +100,9 @@ test: ## Run all tests (unit + widget/UI tests)
 
 validate: ## Check env files, brand assets and app ids of every app
 	$(DART) run tool/validate_apps.dart
+
+check-pins: ## TLS pinning: every server of every house (or APP=x) passes its pinned CAs
+	$(DART) run packages/core/broker_config/tool/check_pins.dart $(if $(filter command line,$(origin APP)),$(APP),)
 
 new-app: ## Create a broker app: make new-app ID=x NAME="X Ltd" ANDROID_ID=com.x.app IOS_ID=com.x.app [EXCHANGE=dse|cse|both]
 	$(DART) run tool/new_app.dart --id "$(ID)" --name "$(NAME)" --android-id "$(ANDROID_ID)" --ios-id "$(IOS_ID)" --exchange "$(or $(EXCHANGE),dse)"

@@ -93,6 +93,7 @@ See .claude/memory/decisions.md.
 - New broker app: `make new-app ID=x NAME="X Ltd" ANDROID_ID=com.x.app IOS_ID=com.x.app [EXCHANGE=dse|cse|both]` (default dse), then `make validate`
 - House exchanges: `exchangeMode:` in `apps/<house>/lib/src/house_profile.dart` (`dseOnly` default · `cseOnly` · `dseAndCse`); code reads `AppConfig.hasDse/hasCse/hasBothExchanges`, never the house id
 - Biometric login: `BiometricConfig.secureMultiAccount` in `oms_shared/lib/app/core/values/biometric_config.dart` (true = secure multi-account, false = previous flow); see gotchas
+- TLS pinning (optional env keys): `OMS_TLS_PINNING` off|enforce (default off), `OMS_TLS_PINNED_CAS` (default `isrg,gts`); `make check-pins [APP=x]` must be all OK before enforcing; API/socket URLs must be https/wss (see docs/new-app.md)
 - CSE feeds (optional env keys, empty = use the DSE URL): `OMS_CSE_SOCKET_MARKET_URL`, `OMS_CSE_SOCKET_INDEX_URL`, `OMS_CSE_SOCKET_MARKET_DEPTH_URL`, `OMS_CSE_SOCKET_NEWS_TIME_SALES_URL`
 
 ## ⚙️ Settings

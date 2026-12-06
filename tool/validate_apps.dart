@@ -149,16 +149,18 @@ void _validateApp(Directory app) {
       where,
       'OMS_DEFAULT_LOCALE must be en_US or bn_BD',
     );
+    // API and sockets: TLS only (the contract page below may still be http).
     for (final key in httpKeys) {
-      _expectUrl(env[key], where, key, const {'http', 'https'});
+      _expectUrl(env[key], where, key, const {'https'});
     }
     for (final key in socketKeys) {
-      _expectUrl(env[key], where, key, const {'ws', 'wss'});
+      _expectUrl(env[key], where, key, const {'wss'});
     }
     for (final key in optionalSocketKeys) {
       if (env[key] == null || '${env[key]}'.isEmpty) continue;
-      _expectUrl(env[key], where, key, const {'ws', 'wss'});
+      _expectUrl(env[key], where, key, const {'wss'});
     }
+    _validateTlsPinning(env, where);
     for (final key in colorKeys) {
       _expect(
         env[key] is String &&
@@ -218,6 +220,29 @@ void _validateApp(Directory app) {
 /// starts (`.MainActivity` in the Gradle namespace) to be a
 /// FlutterFragmentActivity; with FlutterActivity every fingerprint prompt
 /// fails.
+/// `OMS_TLS_PINNING` (off / enforce) and `OMS_TLS_PINNED_CAS` (ids of
+/// `PinnedCertificateAuthorities.pems` in packages/core/broker_config — keep
+/// [pinnableCas] in step). Both optional. Before enforcing: `make check-pins`.
+const pinnableCas = {'isrg', 'gts'};
+
+void _validateTlsPinning(Map<String, dynamic> env, String where) {
+  final mode = env['OMS_TLS_PINNING'];
+  _expect(
+    mode == null || const {'', 'off', 'enforce'}.contains(mode),
+    where,
+    'OMS_TLS_PINNING must be off or enforce',
+  );
+  final cas = env['OMS_TLS_PINNED_CAS'];
+  if (cas == null || '$cas'.trim().isEmpty) return;
+  for (final id in '$cas'.split(',').map((id) => id.trim())) {
+    _expect(
+      pinnableCas.contains(id),
+      where,
+      'OMS_TLS_PINNED_CAS: unknown CA "$id" (known: ${pinnableCas.join(', ')})',
+    );
+  }
+}
+
 void _validateMainActivity(Directory app, String name) {
   final namespace =
       _match(

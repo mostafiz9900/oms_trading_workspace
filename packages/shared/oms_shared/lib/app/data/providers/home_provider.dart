@@ -7,17 +7,20 @@ import '../../core/values/app_config.dart';
 import '../../core/values/storage.dart';
 import '../api/base_provider.dart';
 import '../api/http_response.dart';
+import '../api/tls_pinning.dart';
 import '../services/storage_service.dart';
 import '../models/request/withdraw_request.dart';
 
 class HomeProvider extends BaseProvider {
   // Public market history endpoints intentionally bypass OMS auth headers.
-  final dio.Dio _publicClient = dio.Dio(
-    dio.BaseOptions(
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 30),
-      responseType: dio.ResponseType.json,
-      validateStatus: (status) => status != null,
+  final dio.Dio _publicClient = TlsPinning.pin(
+    dio.Dio(
+      dio.BaseOptions(
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 30),
+        responseType: dio.ResponseType.json,
+        validateStatus: (status) => status != null,
+      ),
     ),
   );
 

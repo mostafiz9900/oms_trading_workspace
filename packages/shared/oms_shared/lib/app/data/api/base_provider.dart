@@ -5,6 +5,7 @@ import '../../core/values/app_config.dart';
 import 'http_response.dart' as api;
 import 'interceptors/request_interceptor.dart';
 import 'interceptors/response_interceptor.dart';
+import 'tls_pinning.dart';
 
 /// Shared authenticated client for OMS API providers.
 ///
@@ -31,16 +32,18 @@ class BaseProvider extends GetxService {
 
   final dio.Dio _dio;
 
-  static dio.Dio _createClient() => dio.Dio(
-    dio.BaseOptions(
-      baseUrl: AppConfig.baseUrl,
-      connectTimeout: const Duration(seconds: 20),
-      receiveTimeout: const Duration(seconds: 30),
-      sendTimeout: const Duration(seconds: 30),
-      contentType: dio.Headers.jsonContentType,
-      responseType: dio.ResponseType.json,
-      headers: const {dio.Headers.acceptHeader: dio.Headers.jsonContentType},
-      validateStatus: (status) => status != null,
+  static dio.Dio _createClient() => TlsPinning.pin(
+    dio.Dio(
+      dio.BaseOptions(
+        baseUrl: AppConfig.baseUrl,
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 30),
+        sendTimeout: const Duration(seconds: 30),
+        contentType: dio.Headers.jsonContentType,
+        responseType: dio.ResponseType.json,
+        headers: const {dio.Headers.acceptHeader: dio.Headers.jsonContentType},
+        validateStatus: (status) => status != null,
+      ),
     ),
   );
 

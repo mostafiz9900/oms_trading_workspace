@@ -1,0 +1,43 @@
+# OWASP Critical/High — Steps 1 + 2 (secrets/tenant isolation, network) — 2026-12-06
+
+Branch **`fix/search-security-tests`** (continues the 12-05 security work). User asked for the
+Critical + High fixes in 4 steps; Steps 1–2 done here. **Wait for the user's OK before Steps 3–4**
+(storage/logging/screen privacy, RASP/build hardening).
+`make check` green: 0 analyzer issues (10 packages), broker_config 21 tests, oms_shared 450 tests, 5 apps valid.
+
+## Already done before today (verified, no change)
+- C-1 tokens out of `userInfo` (`f66aa82`), tokens in Keychain/Keystore, ATS on, `usesCleartextTraffic="false"`,
+  `allowBackup="false"`, obfuscation, release logs gated. No secrets in Dart or tracked config.
+
+## Done today
+| Area | Change |
+|---|---|
+| H-1 pinning | `broker_config/lib/src/tls_pinning.dart` (new): `TlsPinningMode`, `PinnedCertificateAuthorities` (ISRG X1/X2 = `isrg`, GTS R1–R4 = `gts`; PEMs exported from the macOS system trust store, SHA-256 in comments). `oms_shared/lib/app/data/api/tls_pinning.dart` (new): `TlsPinning.pin(Dio)`, `TlsPinning.connect(Uri)`. Applied to BaseProvider, HomeProvider public client, CompaniesController (2), LiveIndexController, LimitRequestController, WebSocketService default connector (covers every socket incl. order/balance/CSE). |
+| Opt-in per house | env keys `OMS_TLS_PINNING` (off default / enforce), `OMS_TLS_PINNED_CAS` (default `isrg,gts`) in `BrokerHouseConfig`, `validate_apps.dart`, every `example.json`. No local `uat.json`/`prod.json` changed → every house still off. |
+| Tool | `make check-pins [APP=x]` → `broker_config/tool/check_pins.dart`: each host of each env, system trust vs pinned; exit 1 on a pin failure. Today: 0 failures, 20 hosts SKIP (no DNS / expired cert). |
+| HTTPS/WSS | API URLs https only, sockets wss only, in `BrokerHouseConfig._validate` and `make validate` (contract URL may stay http — Fakhrul's site has a self-signed cert on https). |
+| Tenant isolation | `OMS_HOUSE_ID` no longer falls back to `benemoy`: missing → startup error. |
+| Docs | `docs/new-app.md` (TLS pinning rollout), CLAUDE.md dev command, decisions + gotchas. |
+
+## Proof
+- Prototype against real servers: right CA → OK, wrong CA only → HandshakeException, WSS through pinned client OK.
+- Tests: `broker_config/test/tls_pinning_test.dart` (parse, defaults, bad ids, roots parse, http/ws refused,
+  missing house id), `oms_shared/test/data/api/tls_pinning_test.dart` (off = adapter untouched; enforce = pinned
+  adapter). Mutations (`if (true)` / `if (false)` in `pin`) each caught.
+
+## Not done (needs others)
+- H-2 JWT in WebSocket URL → backend must accept a header / one-time ticket first.
+- M-3 one Firebase project per house → Firebase console (user/devops).
+- Device test with `enforce` (Android + iOS) — not run yet; Mac dart:io ≠ phone TLS stack.
+
+## Found, report to devops / user
+- `uat-itch.skytrade.us` cert **expired 2026-11-25** → Benemoy UAT market/index/depth sockets fail today. (`uat-api-admin` renewed to 2027-02-24.)
+- `uat-itch-chart.skytrade.us` expired 2026-08-11 (known).
+- arena + cssl `prod.json`: `OMS_CSE_SOCKET_*` point at `cse-uat-firstservice.fistradebd.com` (UAT in prod).
+- No DNS yet: cssl prod hosts, tkshares prod hosts, `itch.arenastock.com.bd`, `uat-itch.arenastock.com.bd`, `uat-itch.csstradexpert.com`, `cse-uat-itch(-chart).tksharesbd.com`.
+- Benemoy `prod.json` `OMS_CONTRACT_URL` is `www.example.com`.
+
+## Next
+- [ ] User OK → Step 3 (M-1 userInfo PII to secure store, M-2 FLAG_SECURE/iOS cover, L-3 debug logs) and Step 4 (RASP/attestation, L-2 storage permissions)
+- [ ] Device test enforce on UAT once a house's UAT hosts are all OK (today only `fakhrul/prod` is fully OK;
+      every UAT has a SKIP — expired `uat-itch-chart` / `uat-itch` certs or missing DNS)
