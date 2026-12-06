@@ -69,6 +69,7 @@ dependencies:
   cupertino_ui: ^1.1.7
   pdf: ^3.13.1
   path_provider: ^2.1.6
+  flutter_file_dialog: ^3.3.6
 dev_dependencies:
   flutter_test:
     sdk: flutter

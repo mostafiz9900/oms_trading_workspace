@@ -113,3 +113,7 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
 - Known limit: standard PDF fonts (Helvetica) = Latin only; a Bangla investor name would not print correctly.
 - Tests: pdf (3: file name, one client with icon + masked BO, several clients without icon), widget (+1 single client).
   make check green (486 + 21 tests, 0 issues, 5 apps valid).
+- Follow-up (user: "only share, no download"): user chose "Save + Share sheet". "Download PDF" now opens a bottom
+  sheet: **Save to device** (`flutter_file_dialog` ^3.3.6 system save picker: Android Downloads by default via SAF,
+  iOS Files; no permission) or **Share**. `OrderSummaryPdfExport.build/save/share`. Debug APK builds (plugin gets the
+  same KGP warning as firebase/share_plus). Widget test for the sheet; make check green (487 + 21).

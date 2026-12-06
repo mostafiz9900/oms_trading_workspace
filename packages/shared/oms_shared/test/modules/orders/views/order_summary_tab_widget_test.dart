@@ -213,6 +213,24 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('Download PDF asks: save to device or share', (tester) async {
+    await pump(tester);
+    showData();
+    await tester.pump();
+
+    await tester.tap(find.text('Download PDF'));
+    await tester.pumpAndSettle();
+    expect(find.text('Save to device'), findsOneWidget);
+    expect(find.text('Share'), findsOneWidget);
+
+    // Dismissed: nothing built, button ready again.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    expect(find.text('Save to device'), findsNothing);
+    expect(find.text('Download PDF'), findsOneWidget);
+    await finish(tester);
+  });
+
   testWidgets('fits a 320 px phone in dark mode without overflow', (
     tester,
   ) async {

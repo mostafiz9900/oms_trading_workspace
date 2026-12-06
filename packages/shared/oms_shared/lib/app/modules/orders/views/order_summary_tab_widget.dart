@@ -798,8 +798,8 @@ class _LiveBadge extends StatelessWidget {
   }
 }
 
-/// "Download PDF": builds the house-branded report and opens the share
-/// sheet (save to Files / Downloads, or send).
+/// "Download PDF": asks Save to device or Share, then builds the
+/// house-branded report and does that.
 class _PdfButton extends StatefulWidget {
   const _PdfButton({required this.data, required this.user});
 
@@ -810,19 +810,39 @@ class _PdfButton extends StatefulWidget {
   State<_PdfButton> createState() => _PdfButtonState();
 }
 
+enum _PdfAction { save, share }
+
 class _PdfButtonState extends State<_PdfButton> {
   bool _busy = false;
 
   Future<void> _export() async {
     if (_busy) return;
-    setState(() => _busy = true);
     final box = context.findRenderObject() as RenderBox?;
+    final origin = box == null
+        ? null
+        : box.localToGlobal(Offset.zero) & box.size;
+    final action = await showModalBottomSheet<_PdfAction>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => const _PdfActionSheet(),
+    );
+    if (action == null || !mounted) return;
+
+    setState(() => _busy = true);
     try {
-      await OrderSummaryPdfExport.share(
+      final file = await OrderSummaryPdfExport.build(
         data: widget.data,
         user: widget.user,
-        origin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
       );
+      switch (action) {
+        case _PdfAction.save:
+          final path = await OrderSummaryPdfExport.save(file);
+          if (path != null) {
+            Helpers.snackBarForSuccess2(bodyText: 'Saved ${file.fileName}');
+          }
+        case _PdfAction.share:
+          await OrderSummaryPdfExport.share(file, origin: origin);
+      }
     } catch (e) {
       printLog('order summary pdf failed: $e');
       Helpers.snackbarForErorr2(bodyText: 'Could not create the PDF.');
@@ -862,6 +882,48 @@ class _PdfButtonState extends State<_PdfButton> {
           label: Text(_busy ? 'Preparing…' : 'Download PDF'),
         ),
       ],
+    );
+  }
+}
+
+class _PdfActionSheet extends StatelessWidget {
+  const _PdfActionSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 0, 8, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Text(
+                'Order summary PDF',
+                style: textTheme.titleMedium?.copyWith(
+                  fontWeight: FontWeight.w700,
+                  color: context.textColor,
+                ),
+              ),
+            ),
+            ListTile(
+              leading: const Icon(Icons.download_rounded),
+              title: const Text('Save to device'),
+              subtitle: const Text('Downloads or Files'),
+              onTap: () => Navigator.pop(context, _PdfAction.save),
+            ),
+            ListTile(
+              leading: const Icon(Icons.share_outlined),
+              title: const Text('Share'),
+              subtitle: const Text('Email, WhatsApp and more'),
+              onTap: () => Navigator.pop(context, _PdfAction.share),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }

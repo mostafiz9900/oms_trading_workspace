@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/services.dart';
+import 'package:flutter_file_dialog/flutter_file_dialog.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 
@@ -10,16 +11,22 @@ import '../models/response/order_summary_model.dart';
 import '../models/response/user_profile.dart';
 import 'order_summary_pdf.dart';
 
+/// A built order-summary PDF and its file name.
+class OrderSummaryPdfFile {
+  const OrderSummaryPdfFile(this.bytes, this.fileName);
+
+  final Uint8List bytes;
+  final String fileName;
+}
+
 /// Builds the order-summary PDF for this house (its app icon, name and
-/// brand colour) and opens the share sheet, where the user can save it to
-/// Files / Downloads or send it. The file goes to the app's temp folder, so
-/// no storage permission is needed.
+/// brand colour), then saves it where the user picks or shares it. Neither
+/// needs a storage permission: saving goes through the system file picker
+/// (Android: Downloads by default; iOS: Files), sharing through a temp file.
 abstract final class OrderSummaryPdfExport {
-  /// [origin] is where the share sheet points from on iPad.
-  static Future<void> share({
+  static Future<OrderSummaryPdfFile> build({
     required OrderSummaryData data,
     UserDetail? user,
-    Rect? origin,
   }) async {
     final now = DateTime.now();
     final bytes = await OrderSummaryPdf.build(
@@ -34,16 +41,31 @@ abstract final class OrderSummaryPdfExport {
         boId: user?.boId,
       ),
     );
-
-    final dir = await getTemporaryDirectory();
-    final file = File(
-      '${dir.path}/${OrderSummaryPdf.fileName(AppConfig.houseName, now)}',
+    return OrderSummaryPdfFile(
+      bytes,
+      OrderSummaryPdf.fileName(AppConfig.houseName, now),
     );
-    await file.writeAsBytes(bytes, flush: true);
+  }
 
+  /// Opens the system "save" picker. Returns where it was saved, or null
+  /// when the user cancelled.
+  static Future<String?> save(OrderSummaryPdfFile file) =>
+      FlutterFileDialog.saveFile(
+        params: SaveFileDialogParams(
+          data: file.bytes,
+          fileName: file.fileName,
+          mimeTypesFilter: const ['application/pdf'],
+        ),
+      );
+
+  /// Opens the share sheet. [origin] is where it points from on iPad.
+  static Future<void> share(OrderSummaryPdfFile file, {Rect? origin}) async {
+    final dir = await getTemporaryDirectory();
+    final temp = File('${dir.path}/${file.fileName}');
+    await temp.writeAsBytes(file.bytes, flush: true);
     await SharePlus.instance.share(
       ShareParams(
-        files: [XFile(file.path, mimeType: 'application/pdf')],
+        files: [XFile(temp.path, mimeType: 'application/pdf')],
         subject: '${AppConfig.houseName} order summary',
         sharePositionOrigin: origin,
       ),
