@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 
 import '../../../core/utils/extensions/app_context.dart';
@@ -829,6 +830,7 @@ class _PdfButtonState extends State<_PdfButton> {
     if (action == null || !mounted) return;
 
     setState(() => _busy = true);
+    var step = 'create';
     try {
       final file = await OrderSummaryPdfExport.build(
         data: widget.data,
@@ -836,16 +838,30 @@ class _PdfButtonState extends State<_PdfButton> {
       );
       switch (action) {
         case _PdfAction.save:
+          step = 'save';
           final path = await OrderSummaryPdfExport.save(file);
           if (path != null) {
             Helpers.snackBarForSuccess2(bodyText: 'Saved ${file.fileName}');
           }
         case _PdfAction.share:
+          step = 'share';
           await OrderSummaryPdfExport.share(file, origin: origin);
       }
+    } on MissingPluginException catch (e) {
+      // A new native plugin is loaded only by a full build: stop the app
+      // and `make run` again (hot reload / restart is not enough).
+      printLog('order summary pdf: plugin missing ($step): $e');
+      Helpers.snackbarForErorr2(bodyText: 'Could not $step the PDF.');
+    } on PlatformException catch (e) {
+      printLog('order summary pdf $step failed: ${e.code} ${e.message}');
+      Helpers.snackbarForErorr2(
+        bodyText: e.code == 'activity_not_found'
+            ? 'No app found to save files. Use Share instead.'
+            : 'Could not $step the PDF.',
+      );
     } catch (e) {
-      printLog('order summary pdf failed: $e');
-      Helpers.snackbarForErorr2(bodyText: 'Could not create the PDF.');
+      printLog('order summary pdf $step failed: $e');
+      Helpers.snackbarForErorr2(bodyText: 'Could not $step the PDF.');
     } finally {
       if (mounted) setState(() => _busy = false);
     }
