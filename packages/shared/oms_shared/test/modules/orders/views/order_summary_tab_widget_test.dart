@@ -171,6 +171,44 @@ void main() {
     expect(find.text('+80.40'), findsOneWidget, reason: 'net cash in (sell)');
     expect(find.text('-80.40'), findsOneWidget, reason: 'net cash out (buy)');
     expect(find.text('2 @ 40.20'), findsNWidgets(2));
+    expect(find.text('Executions by client'), findsOneWidget);
+    expect(find.text('2 clients'), findsOneWidget);
+    expect(find.text('Download PDF'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+    await finish(tester);
+  });
+
+  testWidgets('one client (investor): by stock, client code once', (
+    tester,
+  ) async {
+    await pump(tester);
+    final uat = _uatData();
+    final data = OrderSummaryData(
+      summary: uat.summary,
+      clientOrders: [
+        uat.clientOrders![1],
+        ClientOrder(
+          clientCode: '00007',
+          symbol: 'BEXIMCO',
+          buyExecQty: 10,
+          sellExecQty: 0,
+          buyExecVal: 1149,
+          sellExecVal: 0,
+          buyAvgPx: 114.9,
+          sellAvgPx: 0,
+          netExecVal: -1149,
+        ),
+      ],
+    );
+    showData(data);
+    await tester.pump();
+
+    expect(find.text('Executions by stock'), findsOneWidget);
+    expect(find.text('Executions by client'), findsNothing);
+    expect(find.text('Client code 00007'), findsOneWidget);
+    expect(find.text('00007'), findsNothing, reason: 'no chip on each row');
+    expect(find.text('BEXIMCO'), findsOneWidget);
+    expect(find.text('Download PDF'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await finish(tester);
   });

@@ -73,13 +73,14 @@ The pinned roots live in `packages/core/broker_config/lib/src/tls_pinning.dart`
 
 ## 4. Brand images: `apps/fakhrul/assets/brand/`
 
-Replace these six files, keeping exactly these names (they start out as
+Replace these seven files, keeping exactly these names (they start out as
 Benemoy's images):
 
 ```text
 logo_light.svg     logo_dark.svg
 splash_light.svg   splash_dark.svg
 onboarding_first.png   onboarding_second.png
+app_icon.png       (square PNG, e.g. the launcher icon: printed on PDF reports)
 ```
 
 Use `apps/benemoy/assets/brand/` as the size reference.

@@ -96,3 +96,20 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
   error/Retry, reconnecting keeps data, empty). Overflow at 390 px found by the test and fixed. Mutations caught.
 - NOT committed: user's local hard-coded UAT URL + token in `order_summary_controller.dart` (testing only),
   commented printLog in `order_list_mixin.dart`.
+
+## Order Summary PDF + single-user section (user request, 2026-12-06)
+- `data/services/order_summary_pdf.dart` (`OrderSummaryPdf.build`, pure-Dart `pdf` package): A4, house brand-colour
+  header with the house app icon (initials if none), house name, trading date and generated time; account box
+  (name, client code, BO ID masked to last 4, executions); Buy/Sell/Total table; executions table "by stock"
+  (one client) or "by client" (adds Client column, trader login); totals row; disclaimer (not a contract note);
+  footer with app name, time, page x of y. File name `<House>_Order_Summary_yyyyMMdd_HHmm.pdf`.
+- `data/services/order_summary_pdf_export.dart`: loads `AppConfig.house.appIconAsset`, writes to temp dir, opens
+  the share sheet (save to Files/Downloads or send). No storage permission. Controller untouched.
+- New brand asset `apps/<house>/assets/brand/app_icon.png` for all 5 houses (copied from the xxxhdpi launcher icon);
+  `validate_apps` requires it; docs/new-app.md step 4 lists it.
+- View: "Download PDF" button + "Today, as of hh:mm"; one client → "Executions by stock" + "Client code X" once, no
+  per-row chip; several clients → "Executions by client", "N clients", chip per row. Rows sorted by symbol.
+- Deps: `pdf ^3.13.1`, `path_provider ^2.1.6` in oms_shared.
+- Known limit: standard PDF fonts (Helvetica) = Latin only; a Bangla investor name would not print correctly.
+- Tests: pdf (3: file name, one client with icon + masked BO, several clients without icon), widget (+1 single client).
+  make check green (486 + 21 tests, 0 issues, 5 apps valid).

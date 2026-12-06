@@ -14,6 +14,8 @@ const brandAssets = {
   'OMS_BRAND_DARK_SPLASH_ASSET': 'assets/brand/splash_dark.svg',
   'OMS_BRAND_ONBOARDING_FIRST_ASSET': 'assets/brand/onboarding_first.png',
   'OMS_BRAND_ONBOARDING_SECOND_ASSET': 'assets/brand/onboarding_second.png',
+  // App icon as a Flutter asset (PDF reports); same image as the launcher icon.
+  'OMS_BRAND_APP_ICON_ASSET': 'assets/brand/app_icon.png',
 };
 
 const httpKeys = [

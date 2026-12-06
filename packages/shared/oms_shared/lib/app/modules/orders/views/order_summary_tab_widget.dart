@@ -1,15 +1,23 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
+import 'package:intl/intl.dart';
 
 import '../../../core/utils/extensions/app_context.dart';
+import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/utils/helpers/formatter_helper.dart';
+import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/colors.dart';
 import '../../../data/models/response/order_summary_model.dart';
+import '../../../data/models/response/user_profile.dart';
+import '../../../data/services/order_summary_pdf_export.dart';
 import '../../../global_widgets/loaders/order_list_loader.dart';
 import '../controllers/order_summary_controller.dart';
 
 /// Portfolio → "Order Summary": today's executed buy / sell totals and the
-/// client-wise breakdown, live from the order-summary socket.
+/// executions list, live from the order-summary socket, with a PDF export.
+/// An investor sees only their own account, so the list is by stock with
+/// the client code once; a trader login (several clients) gets a client
+/// code on every row.
 class OrderSummaryTabWidget extends StatelessWidget {
   const OrderSummaryTabWidget({super.key});
 
@@ -37,10 +45,14 @@ class OrderSummaryTabWidget extends StatelessWidget {
 
         final clientOrders = [...?data.clientOrders]
           ..sort(
-            (a, b) => '${a.clientCode}${a.symbol}'.compareTo(
-              '${b.clientCode}${b.symbol}',
+            (a, b) => '${a.symbol}${a.clientCode}'.compareTo(
+              '${b.symbol}${b.clientCode}',
             ),
           );
+        final clientCodes = clientOrders
+            .map((o) => o.clientCode)
+            .whereType<String>()
+            .toSet();
         final total = _side(data, 'TOTAL');
         final buy = _side(data, 'BUY');
         final sell = _side(data, 'SELL');
@@ -67,6 +79,10 @@ class OrderSummaryTabWidget extends StatelessWidget {
                       if (isEmpty)
                         const _EmptyState()
                       else ...[
+                        _PdfButton(
+                          data: data,
+                          user: con.homeController.userInfo.userDetail,
+                        ),
                         _TotalCard(
                           total: total,
                           buy: buy,
@@ -94,7 +110,20 @@ class OrderSummaryTabWidget extends StatelessWidget {
                             ),
                           ],
                         ),
-                        _ClientOrdersCard(orders: clientOrders),
+                        _ClientOrdersCard(
+                          orders: clientOrders,
+                          // One client (an investor): its code once, in the
+                          // header; several (a trader): on every row.
+                          singleClient: clientCodes.length <= 1
+                              ? (clientCodes.firstOrNull ??
+                                    con
+                                        .homeController
+                                        .userInfo
+                                        .userDetail
+                                        ?.investorCode)
+                              : null,
+                          clientCount: clientCodes.length,
+                        ),
                       ],
                     ],
                   ),
@@ -322,9 +351,19 @@ class _SideCard extends StatelessWidget {
 }
 
 class _ClientOrdersCard extends StatelessWidget {
-  const _ClientOrdersCard({required this.orders});
+  const _ClientOrdersCard({
+    required this.orders,
+    required this.singleClient,
+    required this.clientCount,
+  });
 
   final List<ClientOrder> orders;
+
+  /// Code of the only client, shown once; null = several clients.
+  final String? singleClient;
+  final int clientCount;
+
+  bool get _many => clientCount > 1;
 
   @override
   Widget build(BuildContext context) {
@@ -340,18 +379,36 @@ class _ClientOrdersCard extends StatelessWidget {
               spacing: 8,
               children: [
                 Icon(
-                  Icons.people_alt_outlined,
+                  _many
+                      ? Icons.people_alt_outlined
+                      : Icons.receipt_long_outlined,
                   size: 18,
                   color: ColorConstants.unchangedColor,
                 ),
                 Expanded(
-                  child: Text(
-                    'Client-wise executions',
-                    style: textTheme.titleSmall?.copyWith(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w700,
-                      color: context.textColor,
-                    ),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    spacing: 2,
+                    children: [
+                      Text(
+                        _many ? 'Executions by client' : 'Executions by stock',
+                        style: textTheme.titleSmall?.copyWith(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w700,
+                          color: context.textColor,
+                        ),
+                      ),
+                      if (_many || singleClient?.isNotEmpty == true)
+                        Text(
+                          _many
+                              ? '$clientCount clients'
+                              : 'Client code $singleClient',
+                          style: textTheme.bodySmall?.copyWith(
+                            fontSize: 11,
+                            color: _muted(context),
+                          ),
+                        ),
+                    ],
                   ),
                 ),
                 _CountChip(count: orders.length),
@@ -362,14 +419,14 @@ class _ClientOrdersCard extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
               child: Text(
-                'No client executions yet.',
+                'No executions yet.',
                 style: textTheme.bodySmall?.copyWith(color: _muted(context)),
               ),
             )
           else
             for (var i = 0; i < orders.length; i++) ...[
               Divider(height: 1, thickness: 1, color: context.dividerColor),
-              _ClientOrderRow(order: orders[i]),
+              _ClientOrderRow(order: orders[i], showClient: _many),
             ],
         ],
       ),
@@ -378,9 +435,10 @@ class _ClientOrdersCard extends StatelessWidget {
 }
 
 class _ClientOrderRow extends StatelessWidget {
-  const _ClientOrderRow({required this.order});
+  const _ClientOrderRow({required this.order, required this.showClient});
 
   final ClientOrder order;
+  final bool showClient;
 
   @override
   Widget build(BuildContext context) {
@@ -420,7 +478,7 @@ class _ClientOrderRow extends StatelessWidget {
                         ),
                       ),
                     ),
-                    _ClientChip(code: order.clientCode ?? '--'),
+                    if (showClient) _ClientChip(code: order.clientCode ?? '--'),
                   ],
                 ),
                 if (buyQty > 0)
@@ -736,6 +794,74 @@ class _LiveBadge extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// "Download PDF": builds the house-branded report and opens the share
+/// sheet (save to Files / Downloads, or send).
+class _PdfButton extends StatefulWidget {
+  const _PdfButton({required this.data, required this.user});
+
+  final OrderSummaryData data;
+  final UserDetail? user;
+
+  @override
+  State<_PdfButton> createState() => _PdfButtonState();
+}
+
+class _PdfButtonState extends State<_PdfButton> {
+  bool _busy = false;
+
+  Future<void> _export() async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    final box = context.findRenderObject() as RenderBox?;
+    try {
+      await OrderSummaryPdfExport.share(
+        data: widget.data,
+        user: widget.user,
+        origin: box == null ? null : box.localToGlobal(Offset.zero) & box.size,
+      );
+    } catch (e) {
+      printLog('order summary pdf failed: $e');
+      Helpers.snackbarForErorr2(bodyText: 'Could not create the PDF.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    return Row(
+      children: [
+        Expanded(
+          child: Text(
+            'Today, as of ${DateFormat('hh:mm a').format(DateTime.now())}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: textTheme.bodySmall?.copyWith(
+              fontSize: 12,
+              color: _muted(context),
+            ),
+          ),
+        ),
+        FilledButton.tonalIcon(
+          onPressed: _busy ? null : _export,
+          style: FilledButton.styleFrom(
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 14),
+          ),
+          icon: _busy
+              ? const SizedBox.square(
+                  dimension: 16,
+                  child: CircularProgressIndicator(strokeWidth: 2),
+                )
+              : const Icon(Icons.picture_as_pdf_outlined, size: 18),
+          label: Text(_busy ? 'Preparing…' : 'Download PDF'),
+        ),
+      ],
     );
   }
 }
