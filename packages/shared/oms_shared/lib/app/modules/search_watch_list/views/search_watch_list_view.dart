@@ -125,19 +125,12 @@ class SearchWatchListView extends GetView<SearchWatchListController> {
                     : ListView.builder(
                         itemCount: controller.filteredItems.length,
                         itemBuilder: (_, index) {
+                          // The row's own stock: the list can be re-filtered
+                          // before the tap lands.
+                          final item = controller.filteredItems[index];
                           return InkWell(
-                            onTap: () {
-                              controller.homeController.goBottomNabBarPage(
-                                0,
-                                controller.filteredItems
-                                    .elementAt(index)
-                                    .orderBook!,
-                              );
-                              Get.back();
-                            },
-                            child: _WitchListItemWidget(
-                              model: controller.filteredItems.elementAt(index),
-                            ),
+                            onTap: () => controller.openDetails(item),
+                            child: _WitchListItemWidget(model: item),
                           );
                         },
                       ),

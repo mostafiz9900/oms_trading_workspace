@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../../data/models/response/market_model.dart';
+import '../../../core/utils/helpers/log_helper.dart';
 import '../../home/controllers/home_controller.dart';
 
 import 'package:getxify/getxify.dart';
@@ -44,6 +45,19 @@ class SearchWatchListController extends GetxController {
           .toList();
     }
     update();
+  }
+
+  /// Closes the search and opens Details (tab 1) on [item], like the global
+  /// search. It used to open tab 0 (Market) and threw on a row without an
+  /// order-book id, so the tap did nothing.
+  void openDetails(MarketModel item) {
+    final orderBook = item.orderBook;
+    if (orderBook == null) {
+      printLog('search watch list: ${item.shortName} has no order book id');
+      return;
+    }
+    Get.back();
+    homeController.goBottomNabBarPage(1, orderBook, selectedMarket: item);
   }
 
   void searchSector(String query) {

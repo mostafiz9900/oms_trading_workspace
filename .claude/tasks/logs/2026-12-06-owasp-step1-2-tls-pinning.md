@@ -117,3 +117,14 @@ Tests: secure_screen_test (3), device_integrity_test (6), session_timeout idle (
   sheet: **Save to device** (`flutter_file_dialog` ^3.3.6 system save picker: Android Downloads by default via SAF,
   iOS Files; no permission) or **Share**. `OrderSummaryPdfExport.build/save/share`. Debug APK builds (plugin gets the
   same KGP warning as firebase/share_plus). Widget test for the sheet; make check green (487 + 21).
+
+## Search Watch List: tap did not open Details (user report, UAT, 2026-12-06)
+- `SearchWatchListView` = default search of every `CustomAppBar` without `right:` (notifications, order details,
+  contact, limit request...). Row tap called `goBottomNabBarPage(0, orderBook!)` → tab 0 = **Market**, never Details;
+  and a row without an order-book id threw on `!` (tap did nothing). Index read from `filteredItems` at tap time.
+- Fix: `SearchWatchListController.openDetails(item)`: no order book → log + stay; else `Get.back()` then
+  `goBottomNabBarPage(1, orderBook, selectedMarket: item)` (same as global search). Row captures its item at build.
+- Tests: `test/modules/search_watch_list/search_watch_list_view_test.dart` (3); mutation (index 0) caught. make check
+  green (490 + 21).
+- Not changed: the search copies `marketList` once on open; if the market feed is still empty (e.g. UAT itch cert
+  expired) it spins until reopened.
