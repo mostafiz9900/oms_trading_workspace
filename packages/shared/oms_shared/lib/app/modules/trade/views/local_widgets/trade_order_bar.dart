@@ -6,6 +6,7 @@ import '../../../../core/utils/helpers/app_helper.dart';
 import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../data/enums/app_enum.dart';
 import '../../../../data/models/order_confirm_holder.dart';
+import '../../../../data/services/exchange_service.dart';
 import '../../../../global_widgets/custom_button.dart';
 import '../../../home/controllers/home_controller.dart';
 import 'trade_confirm_order.dart';
@@ -122,10 +123,22 @@ class TradeOrderBar extends StatelessWidget {
     );
   }
 
-  /// Same checks, messages and [OrderConfirmHolder] as before.
+  /// Same checks, messages and [OrderConfirmHolder] as before, plus
+  /// disclosed/min-qty and CSE trader-code validation across all exchange modes.
   void _submit(HomeController con) {
     FocusManager.instance.primaryFocus?.unfocus();
-    if (con.selectOrderType == null) {
+    final qtyText = con.qtyTextEditField.text.trim();
+    final priceText = con.tradPriceTextEditField.text.trim();
+    final disclosedText = con.disclosedQtyTextEditField.text.trim();
+    final minQtyText = con.minQtyTextEditField.text.trim();
+    final qty = int.tryParse(qtyText) ?? 0;
+    final price = double.tryParse(priceText) ?? 0.0;
+    final disclosedQty = int.tryParse(disclosedText) ?? 0;
+    final minQty = int.tryParse(minQtyText) ?? 0;
+
+    if (con.marketData.orderBook == null) {
+      Helpers.snackbarForErorr2(bodyText: 'Select instrument');
+    } else if (con.selectOrderType == null) {
       Helpers.snackbarForErorr2(bodyText: 'Select order type');
     } else if (con.selectType == null) {
       advancedOpen.value = true;
@@ -133,12 +146,26 @@ class TradeOrderBar extends StatelessWidget {
     } else if (con.selectValidity == null) {
       advancedOpen.value = true;
       Helpers.snackbarForErorr2(bodyText: 'Select validity');
-    } else if ((int.tryParse(con.qtyTextEditField.text) ?? 0) <= 0) {
+    } else if (qty <= 0) {
       // Empty, 0 or not a number.
       Helpers.snackbarForErorr2(bodyText: 'Input qty');
-    } else if ((double.tryParse(con.tradPriceTextEditField.text) ?? 0) <= 0) {
+    } else if (price <= 0) {
       // Empty, 0 / 0.0 / 0.00 or not a number.
       Helpers.snackbarForErorr2(bodyText: 'Input price');
+    } else if (disclosedQty > 0 && qty < disclosedQty) {
+      Helpers.snackbarForErorr2(
+        bodyText: 'Qty. cannot be less than Disclosed Qty. ($disclosedQty)',
+      );
+    } else if (minQty > 0 && minQty > qty) {
+      advancedOpen.value = true;
+      Helpers.snackbarForErorr2(
+        bodyText: 'Min Qty. cannot be greater than Qty. ($qty)',
+      );
+    } else if (con.isCseOrderFor(ExchangeScope.quoteTrade) &&
+        (con.userInfo.userDetail?.cseTraderCode?.isEmpty ?? true)) {
+      Helpers.snackbarForErorr2(
+        bodyText: HomeState.cseTraderCodeMissingMessage,
+      );
     } else {
       final orderConfirmData = OrderConfirmHolder(
         sideType: con.buySellTabActive,
@@ -146,14 +173,12 @@ class TradeOrderBar extends StatelessWidget {
         orderType: con.selectOrderType,
         type: con.selectType,
         validity: con.selectValidity,
-        qty: con.qtyTextEditField.text,
-        disclosedQty: con.disclosedQtyTextEditField.text.isEmpty
-            ? "0"
-            : con.disclosedQtyTextEditField.text,
-        minQty: con.minQtyTextEditField.text.isEmpty
-            ? '0'
-            : con.minQtyTextEditField.text,
-        price: double.parse(con.tradPriceTextEditField.text),
+        qty: qtyText,
+        disclosedQty: disclosedText.isEmpty ? "0" : disclosedText,
+        minQty: minQtyText.isEmpty ? '0' : minQtyText,
+        price: price,
+        exchange: con.orderExchange,
+        session: con.orderSession,
       );
       // One confirm screen at a time.
       TradeConfirmOrders.open(orderConfirmData);

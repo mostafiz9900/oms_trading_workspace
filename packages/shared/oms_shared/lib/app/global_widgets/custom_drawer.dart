@@ -16,8 +16,6 @@ import 'custom_edit_text_form_field.dart';
 import '../modules/home/controllers/home_controller.dart';
 import '../routes/app_routes.dart';
 
-import 'package:localization/localization.dart';
-
 import 'package:oms_shared/generated/assets.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
@@ -363,7 +361,12 @@ class CustomDrawer extends StatelessWidget {
           return Builder(
             builder: (ctx) {
               return Container(
-                padding: const .all(16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  16 + MediaQuery.viewInsetsOf(ctx).bottom,
+                ),
                 decoration: BoxDecoration(
                   color: ctx.bgColor,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -473,13 +476,15 @@ class CustomDrawer extends StatelessWidget {
                             CustomButton(
                               isLoading: controller.isLoading,
                               onPressed: () {
+                                if (controller.isLoading) return;
                                 if (controller.formKey.currentState
                                         ?.validate() ??
                                     false) {
+                                  FocusManager.instance.primaryFocus?.unfocus();
                                   controller.changePassword();
                                 }
                               },
-                              title: AppTranslations.login.tr,
+                              title: 'Change Password',
                             ),
                             AppSpace.spaceH20,
                             const SizedBox(height: 16),
@@ -492,7 +497,10 @@ class CustomDrawer extends StatelessWidget {
                       top: -15,
                       child: IconButton(
                         icon: const Icon(Icons.close, color: Colors.red),
-                        onPressed: () => Get.back(),
+                        onPressed: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          Get.back();
+                        },
                       ),
                     ),
                   ],
@@ -578,7 +586,7 @@ class CustomDrawer extends StatelessWidget {
   }
 }
 
-final refreshTokenProvider = FutureProvider<String?>((ref) {
+final refreshTokenProvider = FutureProvider.autoDispose<String?>((ref) {
   return StorageService.read(StorageConstants.refreshToken)
       .then((value) => value as String?);
 });

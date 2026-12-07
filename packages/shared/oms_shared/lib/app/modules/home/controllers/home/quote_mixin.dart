@@ -2,14 +2,28 @@ part of '../home_controller.dart';
 
 /// Selected instrument for quote_widget: company, dividend, EPS, chart.
 mixin QuoteMixin on HomeState {
+  String _historyTicker(MarketModel market) {
+    final fln = market.filterName?.trim();
+    if (fln != null && fln.isNotEmpty) return fln;
+    return market.shortName?.trim() ?? '';
+  }
+
+  @override
+  void _syncHistoricalVolume(MarketModel market) {
+    final orderBook = market.orderBook;
+    if (orderBook == null || !Get.isRegistered<HistoricalVolumeController>()) {
+      return;
+    }
+    final ticker = _historyTicker(market);
+    if (ticker.isEmpty) return;
+    Get.find<HistoricalVolumeController>().ensureLoadedFor(ticker, orderBook);
+  }
+
   void changeTabQuote(int index) {
     currentTabIndexQuote = index;
     loadTabData(index);
     if (currentTabIndexQuote == 3) {
-      Get.find<HistoricalVolumeController>().loadData(
-        marketData.filterName ?? '',
-        marketData.orderBook ?? 0,
-      );
+      _syncHistoricalVolume(marketData);
     }
     update();
   }
@@ -31,11 +45,30 @@ mixin QuoteMixin on HomeState {
     return words.isNotEmpty ? words[0] : '';
   }
 
+  int _companyLoadSeq = 0;
+
   Future<void> loadCompany(String symbol) async {
-    printLog('model.shortName: == $symbol');
-    company = await companiesController.getCompanies(symbol.toUpperCase());
-    printLog('resul====:${company?.toJson()}');
+    final clean = symbol.trim();
+    if (clean.isEmpty || clean.toLowerCase() == 'null') return;
+    final upper = clean.toUpperCase();
+    final seq = ++_companyLoadSeq;
+    printLog('model.shortName: == $clean');
+    if (company?.symbol?.toUpperCase() != upper) {
+      company = null;
+    }
+    isCompanyLoading = true;
     update(['marketList']);
+    try {
+      final fetched = await companiesController.getCompanies(upper);
+      if (isClosed || seq != _companyLoadSeq) return;
+      company = fetched;
+      printLog('resul====:${company?.toJson()}');
+    } finally {
+      if (!isClosed && seq == _companyLoadSeq) {
+        isCompanyLoading = false;
+        update(['marketList']);
+      }
+    }
   }
 
   Future<void> loadDividend(String symbol) async {
@@ -64,7 +97,8 @@ mixin QuoteMixin on HomeState {
     // reselection waiting for the previous venue's feed.
     _quoteInstrumentAfterSwitch = null;
     final MarketIdentifier orderBook =
-        await StorageService.read(_selectedOrderBookKey) ?? 0;
+        selectedMarket?.orderBook ??
+        (await StorageService.read(_selectedOrderBookKey) ?? 0);
     final marketList = shownMarket.quotes;
 
     if (orderBook == 0) {
@@ -81,20 +115,36 @@ mixin QuoteMixin on HomeState {
       _clearSelectedInstrument();
       return;
     }
+    final previousOrderBook = marketData.orderBook;
+    final instrumentChanged =
+        previousOrderBook != null && previousOrderBook != selected.orderBook;
     marketData = selected;
+
+    if (instrumentChanged) {
+      timeAndSales.clear();
+      timeAndSalesHistory.clear();
+      newsSingleItem.clear();
+    }
 
     await StorageService.save(_selectedOrderBookKey, marketData.orderBook);
     _sendMarketDepthPayload(AppConstants.subscribe, marketData.orderBook!);
-    loadComanyDividentEPS('${marketData.shortName}');
+    if ((marketData.shortName ?? '').trim().isNotEmpty) {
+      loadComanyDividentEPS(marketData.shortName!);
+    }
+    _syncHistoricalVolume(marketData);
 
     update(['marketList', 'trade_ticker_data']);
     update(['selectedInstrument']);
     update(['trade_root']);
+    if (instrumentChanged) {
+      update(['timeAndSales', 'timeAndSalesHistory', 'newsSingleItem']);
+    }
   }
 
   void _clearSelectedInstrument() {
     marketData = MarketModel();
     company = null;
+    isCompanyLoading = false;
     dividendObj = null;
     epsData.clear();
     buys.clear();
@@ -102,7 +152,17 @@ mixin QuoteMixin on HomeState {
     timeAndSales.clear();
     timeAndSalesHistory.clear();
     newsSingleItem.clear();
-    update(['marketList', 'trade_ticker_data', 'market_depth']);
+    if (Get.isRegistered<HistoricalVolumeController>()) {
+      Get.find<HistoricalVolumeController>().clearData();
+    }
+    update([
+      'marketList',
+      'trade_ticker_data',
+      'market_depth',
+      'timeAndSales',
+      'timeAndSalesHistory',
+      'newsSingleItem',
+    ]);
     update(['trade_root']);
     update(['selectedInstrument']);
   }
@@ -139,11 +199,12 @@ mixin QuoteMixin on HomeState {
   int _switchHandledEpoch = 0;
 
   @override
-  void _markExplicitQuoteSelection() {
+  void _markExplicitQuoteSelection({StockExchange? targetExchange}) {
     _quoteSelectionEpoch++;
     _quoteInstrumentAfterSwitch = null;
-    // The Rx value is already the new exchange; its listener may run later.
-    _lastPickExchange = ExchangeService.current;
+    // Record the target exchange before select() fires any synchronous or
+    // asynchronous listener so reloadMarketForExchange() recognizes this pick.
+    _lastPickExchange = targetExchange ?? ExchangeService.current;
   }
 
   /// Called by the exchange-switch listener. True when the switch was made
@@ -169,6 +230,7 @@ mixin QuoteMixin on HomeState {
   /// itself stays selected (Trade uses it) until the new feed has it.
   @override
   void _resetQuoteForExchange() {
+    FocusManager.instance.primaryFocus?.unfocus();
     final orderBook = marketData.orderBook;
     if (orderBook == null) return;
     // The old stock is on the previous exchange: unsubscribe it there.
@@ -216,18 +278,10 @@ mixin QuoteMixin on HomeState {
     await markerInfo(); // selects it, subscribes depth, loads company
     // On Trade, show the new stock's price, as opening Trade does.
     if (currentIndex == 5) {
-      tradPriceTextEditField.text = marketData.activePrice.toStringAsFixed(2);
+      setInitialPrice(marketData.activePrice);
       update(['buy_sell_tab']);
     }
     final orderBook = marketData.orderBook;
-    // Price Table tab open: load the new stock's history, as tapping it does.
-    if (currentTabIndexQuote == 3 &&
-        Get.isRegistered<HistoricalVolumeController>()) {
-      Get.find<HistoricalVolumeController>().loadData(
-        marketData.filterName ?? '',
-        orderBook ?? 0,
-      );
-    }
     if (orderBook != null) {
       subscribeTimeAndSales('tsm', '01', '$orderBook');
       subscribeTimeAndSales('tsb', '02', '$orderBook');

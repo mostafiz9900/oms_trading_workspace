@@ -9,66 +9,75 @@ CompaniesModel companiesModelFromJson(String str) =>
 
 String companiesModelToJson(CompaniesModel data) => json.encode(data.toJson());
 
+String? _stringField(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) return null;
+  if (value is String) return value;
+  return value.toString();
+}
+
+Map<String, dynamic>? _mapField(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value is Map<String, dynamic>) return value;
+  if (value is Map) return Map<String, dynamic>.from(value);
+  return null;
+}
+
 int? _intField(Map<String, dynamic> json, String key, String modelField) {
   final value = json[key];
   if (value == null) return null;
   if (value is int) return value;
-  if (value is double && value.isFinite && value == value.truncateToDouble()) {
-    return value.toInt();
+  if (value is double && value.isFinite) {
+    return value.round();
   }
   if (value is String) {
-    final parsed = int.tryParse(value);
-    if (parsed != null) return parsed;
+    final clean = value.trim().replaceAll(',', '');
+    if (clean.isEmpty) return null;
+    final parsedInt = int.tryParse(clean);
+    if (parsedInt != null) return parsedInt;
+    final parsedDouble = double.tryParse(clean);
+    if (parsedDouble != null && parsedDouble.isFinite) {
+      return parsedDouble.round();
+    }
+    return null;
   }
-  throw FormatException(
-    'CompaniesModel.$modelField (JSON "$key") expected an integer, '
-    'got ${value.runtimeType}: $value. '
-    'See packages/shared/oms_shared/lib/app/data/models/response/companies_model.dart:15',
-  );
+  return null;
 }
 
 double? _doubleField(Map<String, dynamic> json, String key, String modelField) {
   final value = json[key];
   if (value == null) return null;
-  if (value is num) return value.toDouble();
+  if (value is num) return value.isFinite ? value.toDouble() : null;
   if (value is String) {
-    final parsed = double.tryParse(value);
-    if (parsed != null) return parsed;
+    final clean = value.trim().replaceAll(',', '').replaceAll('%', '');
+    if (clean.isEmpty) return null;
+    final parsed = double.tryParse(clean);
+    return (parsed != null && parsed.isFinite) ? parsed : null;
   }
-  throw FormatException(
-    'CompaniesModel.$modelField (JSON "$key") expected a number, '
-    'got ${value.runtimeType}: $value. '
-    'See packages/shared/oms_shared/lib/app/data/models/response/companies_model.dart:33',
-  );
+  return null;
 }
 
 Map<String, double?>? _growthField(Map<String, dynamic> json) {
   final value = json['growth'];
-  if (value == null) return null;
-  if (value is! Map) {
-    throw FormatException(
-      'CompaniesModel.growth (JSON "growth") expected an object, '
-      'got ${value.runtimeType}: $value.',
-    );
-  }
+  if (value is! Map) return null;
 
-  return value.map<String, double?>((key, item) {
-    if (key is! String) {
-      throw FormatException(
-        'CompaniesModel.growth expected string keys, got ${key.runtimeType}.',
-      );
+  final result = <String, double?>{};
+  value.forEach((key, item) {
+    final stringKey = key?.toString();
+    if (stringKey == null) return;
+    if (item == null) {
+      result[stringKey] = null;
+    } else if (item is num) {
+      result[stringKey] = item.isFinite ? item.toDouble() : null;
+    } else if (item is String) {
+      final clean = item.trim().replaceAll(',', '').replaceAll('%', '');
+      final parsed = clean.isEmpty ? null : double.tryParse(clean);
+      result[stringKey] = (parsed != null && parsed.isFinite) ? parsed : null;
+    } else {
+      result[stringKey] = null;
     }
-    if (item == null) return MapEntry(key, null);
-    if (item is num) return MapEntry(key, item.toDouble());
-    if (item is String) {
-      final parsed = double.tryParse(item);
-      if (parsed != null) return MapEntry(key, parsed);
-    }
-    throw FormatException(
-      'CompaniesModel.growth.$key expected a number or null, '
-      'got ${item.runtimeType}: $item.',
-    );
   });
+  return result;
 }
 
 class CompaniesModel {
@@ -100,17 +109,21 @@ class CompaniesModel {
     symbol: symbol ?? this.symbol,
   );
 
-  factory CompaniesModel.fromJson(Map<String, dynamic> json) => CompaniesModel(
-    companyName: json["company_name"],
-    fundamentals: json["fundamentals"] == null
-        ? null
-        : Fundamentals.fromJson(json["fundamentals"]),
-    growth: _growthField(json),
-    shareHolding: json["share_holding"] == null
-        ? null
-        : ShareHolding.fromJson(json["share_holding"]),
-    symbol: json["symbol"],
-  );
+  factory CompaniesModel.fromJson(Map<String, dynamic> json) {
+    final fundamentalsMap = _mapField(json, "fundamentals");
+    final shareHoldingMap = _mapField(json, "share_holding");
+    return CompaniesModel(
+      companyName: _stringField(json, "company_name"),
+      fundamentals: fundamentalsMap == null
+          ? null
+          : Fundamentals.fromJson(fundamentalsMap),
+      growth: _growthField(json),
+      shareHolding: shareHoldingMap == null
+          ? null
+          : ShareHolding.fromJson(shareHoldingMap),
+      symbol: _stringField(json, "symbol"),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     "company_name": companyName,
@@ -248,41 +261,50 @@ class Fundamentals {
     yrEnd: yrEnd ?? this.yrEnd,
   );
 
-  factory Fundamentals.fromJson(Map<String, dynamic> json) => Fundamentals(
-    annYear: _intField(json, "ann_year", "fundamentals.annYear"),
-    authCap: _intField(json, "auth_cap", "fundamentals.authCap"),
-    cashDividend: _doubleField(
-      json,
-      "cash_dividend",
-      "fundamentals.cashDividend",
-    ),
-    category: json["category"],
-    divYear: _intField(json, "div_year", "fundamentals.divYear"),
-    divYield: json["div_yield"]?.toDouble(),
-    dividend: json["dividend"]?.toDouble(),
-    eps: json["eps"] == null ? null : Eps.fromJson(json["eps"]),
-    epsTtm: json["eps_ttm"]?.toDouble(),
-    epsYear: _intField(json, "eps_year", "fundamentals.epsYear"),
-    faceValue: _intField(json, "face_value", "fundamentals.faceValue"),
-    lastAgm: json["last_agm"],
-    marketCap: _doubleField(json, "market_cap", "fundamentals.marketCap"),
-    nav: json["nav"]?.toDouble(),
-    nocfps: json["nocfps"] == null ? null : Eps.fromJson(json["nocfps"]),
-    nocfpsYear: _intField(json, "nocfps_year", "fundamentals.nocfpsYear"),
-    paidUpCap: json["paid_up_cap"]?.toDouble(),
-    peAudited: json["pe_audited"]?.toDouble(),
-    peTrailing: json["pe_trailing"]?.toDouble(),
-    peTtm: json["pe_ttm"]?.toDouble(),
-    q1Year: _intField(json, "q1_year", "fundamentals.q1Year"),
-    q2Year: _intField(json, "q2_year", "fundamentals.q2Year"),
-    q3Year: _intField(json, "q3_year", "fundamentals.q3Year"),
-    recordDate: json["record_date"],
-    sector: json["sector"],
-    stockDividend: json["stock_dividend"]?.toDouble(),
-    ttlShare: json["ttl_share"]?.toDouble(),
-    years: json["years"] == null ? null : Years.fromJson(json["years"]),
-    yrEnd: json["yr_end"],
-  );
+  factory Fundamentals.fromJson(Map<String, dynamic> json) {
+    final epsMap = _mapField(json, "eps");
+    final nocfpsMap = _mapField(json, "nocfps");
+    final yearsMap = _mapField(json, "years");
+    return Fundamentals(
+      annYear: _intField(json, "ann_year", "fundamentals.annYear"),
+      authCap: _intField(json, "auth_cap", "fundamentals.authCap"),
+      cashDividend: _doubleField(
+        json,
+        "cash_dividend",
+        "fundamentals.cashDividend",
+      ),
+      category: _stringField(json, "category"),
+      divYear: _intField(json, "div_year", "fundamentals.divYear"),
+      divYield: _doubleField(json, "div_yield", "fundamentals.divYield"),
+      dividend: _doubleField(json, "dividend", "fundamentals.dividend"),
+      eps: epsMap == null ? null : Eps.fromJson(epsMap),
+      epsTtm: _doubleField(json, "eps_ttm", "fundamentals.epsTtm"),
+      epsYear: _intField(json, "eps_year", "fundamentals.epsYear"),
+      faceValue: _intField(json, "face_value", "fundamentals.faceValue"),
+      lastAgm: _stringField(json, "last_agm"),
+      marketCap: _doubleField(json, "market_cap", "fundamentals.marketCap"),
+      nav: _doubleField(json, "nav", "fundamentals.nav"),
+      nocfps: nocfpsMap == null ? null : Eps.fromJson(nocfpsMap),
+      nocfpsYear: _intField(json, "nocfps_year", "fundamentals.nocfpsYear"),
+      paidUpCap: _doubleField(json, "paid_up_cap", "fundamentals.paidUpCap"),
+      peAudited: _doubleField(json, "pe_audited", "fundamentals.peAudited"),
+      peTrailing: _doubleField(json, "pe_trailing", "fundamentals.peTrailing"),
+      peTtm: _doubleField(json, "pe_ttm", "fundamentals.peTtm"),
+      q1Year: _intField(json, "q1_year", "fundamentals.q1Year"),
+      q2Year: _intField(json, "q2_year", "fundamentals.q2Year"),
+      q3Year: _intField(json, "q3_year", "fundamentals.q3Year"),
+      recordDate: _stringField(json, "record_date"),
+      sector: _stringField(json, "sector"),
+      stockDividend: _doubleField(
+        json,
+        "stock_dividend",
+        "fundamentals.stockDividend",
+      ),
+      ttlShare: _doubleField(json, "ttl_share", "fundamentals.ttlShare"),
+      years: yearsMap == null ? null : Years.fromJson(yearsMap),
+      yrEnd: _stringField(json, "yr_end"),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     "ann_year": annYear,
@@ -363,17 +385,20 @@ class Eps {
     q3Year: q3Year ?? this.q3Year,
   );
 
-  factory Eps.fromJson(Map<String, dynamic> json) => Eps(
-    ann: json["ann"]?.toDouble(),
-    annYear: _intField(json, "ann_year", "fundamentals.eps.annYear"),
-    details: json["details"] == null ? null : Details.fromJson(json["details"]),
-    q1: json["q1"]?.toDouble(),
-    q1Year: _intField(json, "q1_year", "fundamentals.eps.q1Year"),
-    q2: json["q2"]?.toDouble(),
-    q2Year: _intField(json, "q2_year", "fundamentals.eps.q2Year"),
-    q3: json["q3"]?.toDouble(),
-    q3Year: _intField(json, "q3_year", "fundamentals.eps.q3Year"),
-  );
+  factory Eps.fromJson(Map<String, dynamic> json) {
+    final detailsMap = _mapField(json, "details");
+    return Eps(
+      ann: _doubleField(json, "ann", "fundamentals.eps.ann"),
+      annYear: _intField(json, "ann_year", "fundamentals.eps.annYear"),
+      details: detailsMap == null ? null : Details.fromJson(detailsMap),
+      q1: _doubleField(json, "q1", "fundamentals.eps.q1"),
+      q1Year: _intField(json, "q1_year", "fundamentals.eps.q1Year"),
+      q2: _doubleField(json, "q2", "fundamentals.eps.q2"),
+      q2Year: _intField(json, "q2_year", "fundamentals.eps.q2Year"),
+      q3: _doubleField(json, "q3", "fundamentals.eps.q3"),
+      q3Year: _intField(json, "q3_year", "fundamentals.eps.q3Year"),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     "ann": ann,
@@ -403,12 +428,18 @@ class Details {
     q3: q3 ?? this.q3,
   );
 
-  factory Details.fromJson(Map<String, dynamic> json) => Details(
-    ann: json["ann"] == null ? null : Ann.fromJson(json["ann"]),
-    q1: json["q1"] == null ? null : Ann.fromJson(json["q1"]),
-    q2: json["q2"] == null ? null : Ann.fromJson(json["q2"]),
-    q3: json["q3"] == null ? null : Ann.fromJson(json["q3"]),
-  );
+  factory Details.fromJson(Map<String, dynamic> json) {
+    final annMap = _mapField(json, "ann");
+    final q1Map = _mapField(json, "q1");
+    final q2Map = _mapField(json, "q2");
+    final q3Map = _mapField(json, "q3");
+    return Details(
+      ann: annMap == null ? null : Ann.fromJson(annMap),
+      q1: q1Map == null ? null : Ann.fromJson(q1Map),
+      q2: q2Map == null ? null : Ann.fromJson(q2Map),
+      q3: q3Map == null ? null : Ann.fromJson(q3Map),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     "ann": ann?.toJson(),
@@ -432,8 +463,8 @@ class Ann {
   );
 
   factory Ann.fromJson(Map<String, dynamic> json) => Ann(
-    diff: json["diff"]?.toDouble(),
-    val: json["val"]?.toDouble(),
+    diff: _doubleField(json, "diff", "fundamentals.eps.details.diff"),
+    val: _doubleField(json, "val", "fundamentals.eps.details.val"),
     year: _intField(json, "year", "fundamentals.eps.details.year"),
   );
 
@@ -530,21 +561,24 @@ class ShareHolding {
     sharesCr: sharesCr ?? this.sharesCr,
   );
 
-  factory ShareHolding.fromJson(Map<String, dynamic> json) => ShareHolding(
-    asOnDate: json["as_on_date"],
-    changes: json["changes"] == null ? null : Changes.fromJson(json["changes"]),
-    director: json["director"]?.toDouble(),
-    foreign: json["foreign"]?.toDouble(),
-    govt: json["govt"]?.toDouble(),
-    institute: json["institute"]?.toDouble(),
-    public: json["public"]?.toDouble(),
-    sharesCount: json["shares_count"] == null
-        ? null
-        : Changes.fromJson(json["shares_count"]),
-    sharesCr: json["shares_cr"] == null
-        ? null
-        : Changes.fromJson(json["shares_cr"]),
-  );
+  factory ShareHolding.fromJson(Map<String, dynamic> json) {
+    final changesMap = _mapField(json, "changes");
+    final sharesCountMap = _mapField(json, "shares_count");
+    final sharesCrMap = _mapField(json, "shares_cr");
+    return ShareHolding(
+      asOnDate: _stringField(json, "as_on_date"),
+      changes: changesMap == null ? null : Changes.fromJson(changesMap),
+      director: _doubleField(json, "director", "shareHolding.director"),
+      foreign: _doubleField(json, "foreign", "shareHolding.foreign"),
+      govt: _doubleField(json, "govt", "shareHolding.govt"),
+      institute: _doubleField(json, "institute", "shareHolding.institute"),
+      public: _doubleField(json, "public", "shareHolding.public"),
+      sharesCount: sharesCountMap == null
+          ? null
+          : Changes.fromJson(sharesCountMap),
+      sharesCr: sharesCrMap == null ? null : Changes.fromJson(sharesCrMap),
+    );
+  }
 
   Map<String, dynamic> toJson() => {
     "as_on_date": asOnDate,
@@ -589,11 +623,11 @@ class Changes {
   );
 
   factory Changes.fromJson(Map<String, dynamic> json) => Changes(
-    director: json["director"]?.toDouble(),
-    foreign: json["foreign"]?.toDouble(),
-    govt: json["govt"]?.toDouble(),
-    institute: json["institute"]?.toDouble(),
-    public: json["public"]?.toDouble(),
+    director: _doubleField(json, "director", "shareHolding.changes.director"),
+    foreign: _doubleField(json, "foreign", "shareHolding.changes.foreign"),
+    govt: _doubleField(json, "govt", "shareHolding.changes.govt"),
+    institute: _doubleField(json, "institute", "shareHolding.changes.institute"),
+    public: _doubleField(json, "public", "shareHolding.changes.public"),
   );
 
   Map<String, dynamic> toJson() => {

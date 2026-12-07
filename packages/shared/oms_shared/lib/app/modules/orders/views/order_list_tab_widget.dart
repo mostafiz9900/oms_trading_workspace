@@ -1,18 +1,20 @@
-import 'package:material_ui/material_ui.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:broker_config/broker_config.dart' show StockExchange;
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:getxify/getxify.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../../../core/utils/extensions/app_context.dart';
-import '../../../core/values/assets.dart';
 import '../../../core/values/app_config.dart';
+import '../../../core/values/assets.dart';
 import '../../../core/values/colors.dart';
 import '../../../core/values/constants.dart';
 import '../../../core/values/space.dart';
-import '../../home/controllers/home_controller.dart';
 import '../../../data/services/exchange_service.dart';
-import 'local_widgets/title_and_sub_title_column_widget.dart';
+import '../../../global_widgets/loaders/order_list_loader.dart';
+import '../../../global_widgets/visible_get_builder.dart';
+import '../../home/controllers/home_controller.dart';
 import 'local_widgets/order_history_widget.dart';
+import 'local_widgets/title_and_sub_title_column_widget.dart';
 
 // ----------------------------------------------------------------------
 //  Main Tab Widget (Stateful & KeepAlive to prevent view reset)
@@ -27,9 +29,18 @@ class OrderListTabWidget extends StatefulWidget {
 class _OrderListTabWidgetState extends State<OrderListTabWidget>
     with AutomaticKeepAliveClientMixin {
   bool isActionViewExpanded = true;
+  final ScrollController _scrollController = ScrollController();
+  final OrderListViewCache _orderCache = OrderListViewCache();
+  StockExchange? _lastExchange;
 
   @override
   bool get wantKeepAlive => true; // 👈 Prevents state reset when clicking Modify or switching tabs
+
+  @override
+  void dispose() {
+    _scrollController.dispose();
+    super.dispose();
+  }
 
   void toggleView() {
     setState(() {
@@ -37,26 +48,298 @@ class _OrderListTabWidgetState extends State<OrderListTabWidget>
     });
   }
 
+  void _scrollToTop() {
+    if (!_scrollController.hasClients || _scrollController.offset <= 0) return;
+    _scrollController.animateTo(
+      0,
+      duration: const Duration(milliseconds: 220),
+      curve: Curves.easeOutCubic,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return Column(
-      children: [
-        const _ClientCodeWidget(),
-        AppSpace.spaceH8,
+    final theme = Theme.of(context);
+    final textScale = MediaQuery.textScalerOf(
+      context,
+    ).scale(1.0).clamp(1.0, 1.8);
 
-        isActionViewExpanded
-            ? const _NewItemTitleWidget()
-            : const _OriginalItemTitleWidget(),
+    // The portfolio's DSE/CSE switch changes an Rx value. Observe it here so
+    // this kept-alive tab filters again even when its controller isn't updated.
+    return Obx(() {
+      final selectedExchange = ExchangeService.currentFor(
+        ExchangeScope.portfolio,
+      );
+      if (_lastExchange != null && _lastExchange != selectedExchange) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) _scrollToTop();
+        });
+      }
+      _lastExchange = selectedExchange;
 
-        Expanded(
-          child: OrderHistoryWidget(
-            isActionViewExpanded: isActionViewExpanded,
-            onToggleView: toggleView,
-          ),
+      return VisibleGetBuilder<HomeController>(
+        id: AppConstants.orderList,
+        builder: (homeCotByOrder) {
+          final isLoading = homeCotByOrder.isLoadingUserOrder;
+          final isAsc = homeCotByOrder.isAscendingOrderList;
+          final items = isLoading
+              ? const <OrderRowViewModel>[]
+              : _orderCache.resolve(
+                  rawOrders: homeCotByOrder.userOrder.data,
+                  selectedExchange: selectedExchange,
+                  selectedInstrument: homeCotByOrder.selectedInstrument,
+                  isAsc: isAsc,
+                  exchangeOfOrder: homeCotByOrder.exchangeOfOrder,
+                );
+
+          final titleExtent = (22.0 + 54.0 * textScale).ceilToDouble();
+          final toolbarExtent = isLoading
+              ? 0.0
+              : (12.0 + 28.0 * textScale).ceilToDouble();
+          final stickyExtent = titleExtent + toolbarExtent;
+
+          return RefreshIndicator(
+            onRefresh: () async {
+              homeCotByOrder.refreshUserOrderList();
+            },
+            child: CustomScrollView(
+              controller: _scrollController,
+              physics: const AlwaysScrollableScrollPhysics(),
+              scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: _ClientCodeWidget(
+                    homeCotByOrder: homeCotByOrder,
+                    selectedExchange: selectedExchange,
+                    onInstrumentChanged: _scrollToTop,
+                  ),
+                ),
+                SliverToBoxAdapter(child: AppSpace.spaceH8),
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _OrderListStickyHeaderDelegate(
+                    extent: stickyExtent,
+                    titleExtent: titleExtent,
+                    isActionViewExpanded: isActionViewExpanded,
+                    showSummaryBar: !isLoading,
+                    orderCount: items.length,
+                    isAsc: isAsc,
+                    backgroundColor: theme.scaffoldBackgroundColor,
+                    tapBgColor: context.tapBg,
+                    buttonColor: context.buttonColor,
+                    textColor: context.textColor,
+                    onToggleView: toggleView,
+                    onToggleSort: () {
+                      homeCotByOrder.isAscendingOrderList =
+                          !(homeCotByOrder.isAscendingOrderList);
+                      homeCotByOrder.update([AppConstants.orderList]);
+                      _scrollToTop();
+                    },
+                  ),
+                ),
+                if (isLoading)
+                  const SliverFillRemaining(
+                    hasScrollBody: true,
+                    child: OrderListLoader(),
+                  )
+                else if (items.isEmpty)
+                  const SliverFillRemaining(
+                    hasScrollBody: false,
+                    child: Center(child: Text('No orders found')),
+                  )
+                else
+                  SliverList.builder(
+                    itemCount: items.length,
+                    itemBuilder: (context, index) {
+                      final item = items[index];
+                      return RepaintBoundary(
+                        key: ValueKey(item.rowKey),
+                        child: OrderHistoryRow(
+                          order: item.order,
+                          formattedTime: item.formattedTime,
+                          homeCotByOrder: homeCotByOrder,
+                          isActionViewExpanded: isActionViewExpanded,
+                        ),
+                      );
+                    },
+                  ),
+                const SliverToBoxAdapter(child: SizedBox(height: 16)),
+              ],
+            ),
+          );
+        },
+      );
+    });
+  }
+}
+
+// ----------------------------------------------------------------------
+//  Pinned Sticky Header (Column Titles + Total Orders / View / Sort Bar)
+// ----------------------------------------------------------------------
+class _OrderListStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
+  const _OrderListStickyHeaderDelegate({
+    required this.extent,
+    required this.titleExtent,
+    required this.isActionViewExpanded,
+    required this.showSummaryBar,
+    required this.orderCount,
+    required this.isAsc,
+    required this.backgroundColor,
+    required this.tapBgColor,
+    required this.buttonColor,
+    required this.textColor,
+    required this.onToggleView,
+    required this.onToggleSort,
+  });
+
+  final double extent;
+  final double titleExtent;
+  final bool isActionViewExpanded;
+  final bool showSummaryBar;
+  final int orderCount;
+  final bool isAsc;
+  final Color backgroundColor;
+  final Color tapBgColor;
+  final Color buttonColor;
+  final Color textColor;
+  final VoidCallback onToggleView;
+  final VoidCallback onToggleSort;
+
+  @override
+  double get minExtent => extent;
+
+  @override
+  double get maxExtent => extent;
+
+  @override
+  Widget build(
+    BuildContext context,
+    double shrinkOffset,
+    bool overlapsContent,
+  ) {
+    final textTheme = Theme.of(context).textTheme;
+    return SizedBox(
+      height: extent,
+      child: ColoredBox(
+        color: backgroundColor,
+        child: Column(
+          mainAxisSize: MainAxisSize.max,
+          children: [
+            SizedBox(
+              height: titleExtent,
+              child: isActionViewExpanded
+                  ? const _NewItemTitleWidget()
+                  : const _OriginalItemTitleWidget(),
+            ),
+            if (showSummaryBar)
+              Expanded(
+                child: Padding(
+                  padding: const .symmetric(horizontal: 10, vertical: 4),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Total Orders: $orderCount',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                          ),
+                        ),
+                      ),
+                      Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          // 👈 View Toggle Button
+                          InkWell(
+                            onTap: onToggleView,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              padding: const .symmetric(
+                                horizontal: 6,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: hexToColor("#DFDFDF"),
+                                ),
+                                borderRadius: BorderRadius.circular(6),
+                                color: isActionViewExpanded
+                                    ? buttonColor.withAlpha(26)
+                                    : Colors.transparent,
+                              ),
+                              child: Icon(
+                                isActionViewExpanded
+                                    ? Icons.splitscreen
+                                    : Icons.menu_open,
+                                size: 16,
+                                color: isActionViewExpanded
+                                    ? buttonColor
+                                    : textColor,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          // 👈 Sort Button
+                          InkWell(
+                            onTap: onToggleSort,
+                            borderRadius: BorderRadius.circular(6),
+                            child: Container(
+                              padding: const .symmetric(
+                                horizontal: 8,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                border: Border.all(
+                                  color: hexToColor("#DFDFDF"),
+                                ),
+                                borderRadius: BorderRadius.circular(6),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.sort,
+                                    size: 14,
+                                    color: textColor,
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    isAsc ? 'Asc' : 'Des',
+                                    style: textTheme.bodySmall?.copyWith(
+                                      fontWeight: FontWeight.w400,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+          ],
         ),
-      ],
+      ),
     );
+  }
+
+  @override
+  bool shouldRebuild(covariant _OrderListStickyHeaderDelegate oldDelegate) {
+    return oldDelegate.extent != extent ||
+        oldDelegate.titleExtent != titleExtent ||
+        oldDelegate.isActionViewExpanded != isActionViewExpanded ||
+        oldDelegate.showSummaryBar != showSummaryBar ||
+        oldDelegate.orderCount != orderCount ||
+        oldDelegate.isAsc != isAsc ||
+        oldDelegate.backgroundColor != backgroundColor ||
+        oldDelegate.tapBgColor != tapBgColor ||
+        oldDelegate.buttonColor != buttonColor ||
+        oldDelegate.textColor != textColor;
   }
 }
 
@@ -148,15 +431,23 @@ class _NewItemTitleWidget extends StatelessWidget {
 // ----------------------------------------------------------------------
 //  Client Code & Instrument Dropdown
 // ----------------------------------------------------------------------
-class _ClientCodeWidget extends ConsumerWidget {
-  const _ClientCodeWidget();
+class _ClientCodeWidget extends StatelessWidget {
+  const _ClientCodeWidget({
+    required this.homeCotByOrder,
+    required this.selectedExchange,
+    required this.onInstrumentChanged,
+  });
+
+  final HomeController homeCotByOrder;
+  final StockExchange selectedExchange;
+  final VoidCallback onInstrumentChanged;
 
   @override
-  Widget build(BuildContext context, ref) {
-    var userInfo = ref.watch(userInfoProvider);
-    final HomeController homeCotByOrder = Get.find<HomeController>();
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final investorCode = homeCotByOrder.userInfo.userDetail?.investorCode ?? '';
 
-    BoxDecoration decoration = BoxDecoration(
+    final decoration = BoxDecoration(
       border: Border.all(width: 1, color: hexToColor("#DFDFDF")),
       borderRadius: BorderRadius.circular(4),
     );
@@ -175,14 +466,16 @@ class _ClientCodeWidget extends ConsumerWidget {
                 children: [
                   Text(
                     'Client Code',
-                    style: Get.context!.textTheme.bodySmall?.copyWith(
+                    style: textTheme.bodySmall?.copyWith(
                       fontSize: 13,
                       fontWeight: FontWeight.w400,
                     ),
                   ),
                   Text(
-                    userInfo.userDetail?.investorCode ?? "",
-                    style: Get.context!.textTheme.titleLarge?.copyWith(
+                    investorCode,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleLarge?.copyWith(
                       fontSize: 14,
                       fontWeight: FontWeight.w700,
                     ),
@@ -196,22 +489,18 @@ class _ClientCodeWidget extends ConsumerWidget {
             child: GestureDetector(
               onTapDown: (TapDownDetails details) {
                 final position = details.globalPosition;
-                List<String> uniqueInstruments = ['All'];
-                var allOrders = homeCotByOrder.userOrder.data ?? [];
-                if (AppConfig.hasBothExchanges) {
-                  allOrders = allOrders
-                      .where(
-                        (order) =>
-                            homeCotByOrder.exchangeOfOrder(order) ==
-                            ExchangeService.currentFor(ExchangeScope.portfolio),
-                      )
-                      .toList();
-                }
-                for (var order in allOrders) {
-                  if (order.name != null && order.name!.isNotEmpty) {
-                    if (!uniqueInstruments.contains(order.name)) {
-                      uniqueInstruments.add(order.name!);
-                    }
+                final uniqueInstruments = <String>{'All'};
+                final allOrders = homeCotByOrder.userOrder.data ?? const [];
+                final filterByExchange = AppConfig.hasBothExchanges;
+                for (final order in allOrders) {
+                  if (filterByExchange &&
+                      homeCotByOrder.exchangeOfOrder(order) !=
+                          selectedExchange) {
+                    continue;
+                  }
+                  final name = order.name;
+                  if (name != null && name.isNotEmpty) {
+                    uniqueInstruments.add(name);
                   }
                 }
                 showMenu(
@@ -228,7 +517,7 @@ class _ClientCodeWidget extends ConsumerWidget {
                       value: instrumentName,
                       child: Text(
                         instrumentName,
-                        style: Get.context!.textTheme.bodyMedium?.copyWith(
+                        style: textTheme.bodyMedium?.copyWith(
                           color:
                               homeCotByOrder.selectedInstrument ==
                                   instrumentName
@@ -237,8 +526,10 @@ class _ClientCodeWidget extends ConsumerWidget {
                           fontWeight: FontWeight.w600,
                         ),
                       ),
-                      onTap: () =>
-                          homeCotByOrder.changeInstrument(instrumentName),
+                      onTap: () {
+                        homeCotByOrder.changeInstrument(instrumentName);
+                        onInstrumentChanged();
+                      },
                     );
                   }).toList(),
                 );
@@ -251,7 +542,7 @@ class _ClientCodeWidget extends ConsumerWidget {
                   children: [
                     Text(
                       'Instrument',
-                      style: Get.context!.textTheme.bodySmall?.copyWith(
+                      style: textTheme.bodySmall?.copyWith(
                         fontSize: 13,
                         fontWeight: FontWeight.w400,
                       ),
@@ -260,20 +551,14 @@ class _ClientCodeWidget extends ConsumerWidget {
                       mainAxisAlignment: MainAxisAlignment.spaceBetween,
                       children: [
                         Expanded(
-                          child: GetBuilder<HomeController>(
-                            id: AppConstants.orderList,
-                            builder: (controller) {
-                              return Text(
-                                controller.selectedInstrument,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Get.context!.textTheme.titleLarge
-                                    ?.copyWith(
-                                      fontSize: 14,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              );
-                            },
+                          child: Text(
+                            homeCotByOrder.selectedInstrument,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.titleLarge?.copyWith(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w700,
+                            ),
                           ),
                         ),
                         SvgPicture.asset(

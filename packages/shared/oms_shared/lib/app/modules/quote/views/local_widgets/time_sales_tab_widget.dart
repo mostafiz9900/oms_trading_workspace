@@ -41,7 +41,7 @@ class TimeSalesTabWidget extends StatelessWidget {
                   height: 45,
                   padding: const EdgeInsets.symmetric(horizontal: 12.0),
                   decoration: BoxDecoration(
-                    color: Get.theme.scaffoldBackgroundColor, // ব্যাকগ্রাউন্ড কালার ঠিক রাখার জন্য
+                    color: Theme.of(context).scaffoldBackgroundColor, // ব্যাকগ্রাউন্ড কালার ঠিক রাখার জন্য
                     border: Border(
                       bottom: BorderSide(
                         color: context.dividerColor.withAlpha(50),
@@ -54,7 +54,7 @@ class TimeSalesTabWidget extends StatelessWidget {
                     children: [
                       Text(
                         homeCon.isShowTimeSalesChart ? "Charts" : "List",
-                        style: Get.context!.textTheme.titleMedium?.copyWith(
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontWeight: FontWeight.bold,
                         ),
                       ),
@@ -74,115 +74,106 @@ class TimeSalesTabWidget extends StatelessWidget {
                 ),
               ),
             ),
-            homeCon.isLoadTimeSales
-                ? TimeSalesListLoader()
-                : homeCon.shownMarket.timeAndSales.isEmpty
-                ? SliverToBoxAdapter(child: EmptyWidget())
-                : homeCon.isShowTimeSalesChart
-                ? SliverToBoxAdapter(
-                    child: TimeSalesChartsView(data: sortedList),
-                  )
-                : _StickyTapeListView(sortedList: sortedList),
+            if (homeCon.isLoadTimeSales)
+              const TimeSalesListLoader()
+            else if (homeCon.shownMarket.timeAndSales.isEmpty)
+              const SliverToBoxAdapter(child: EmptyWidget())
+            else if (homeCon.isShowTimeSalesChart)
+              SliverToBoxAdapter(
+                child: TimeSalesChartsView(data: sortedList),
+              )
+            else ...[
+              SliverPersistentHeader(
+                pinned: true,
+                delegate: _SliverHeaderDelegate(
+                  child: Container(
+                    height: 35,
+                    padding: const EdgeInsets.symmetric(horizontal: 12),
+                    decoration: BoxDecoration(color: context.tapBg),
+                    child: const Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: _TableTitleTextWidget(title: 'Time'),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: _TableTitleTextWidget(title: 'Price'),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: _TableTitleTextWidget(
+                            title: 'Volume',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: _TableTitleTextWidget(
+                            title: 'Side',
+                            textAlign: TextAlign.end,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+              SliverList(
+                delegate: SliverChildBuilderDelegate((context, index) {
+                  final model = sortedList[index];
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 4,
+                    ),
+                    decoration: BoxDecoration(
+                      color: index % 2 != 0
+                          ? context.evenColor
+                          : context.oddColor,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: _TableTitleTextWidget(
+                            title: Helpers.formatTimeToString(model.tst ?? ''),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: _TableTitleTextWidget(
+                            title: '${model.p ?? ''}',
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: _TableTitleTextWidget(
+                            title: '${model.v ?? ''}',
+                            textAlign: TextAlign.center,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: _TableTitleTextWidget(
+                            title: model.s ?? '',
+                            textAlign: TextAlign.end,
+                            textColor: model.s == 'BUY'
+                                ? ColorConstants.success
+                                : ColorConstants.error,
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                }, childCount: sortedList.length),
+              ),
+            ],
           ],
         );
       },
-    );
-  }
-}
-
-// =========================================================================
-// 🚀 2. Sticky Tape List View
-// =========================================================================
-class _StickyTapeListView extends StatelessWidget {
-  final List<dynamic> sortedList;
-
-  const _StickyTapeListView({required this.sortedList});
-
-  @override
-  Widget build(BuildContext context) {
-    return SliverMainAxisGroup(
-      slivers: [
-        SliverPersistentHeader(
-          pinned: true,
-          delegate: _SliverHeaderDelegate(
-            child: Container(
-              height: 35,
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              decoration: BoxDecoration(color: context.tapBg),
-              child: const Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: _TableTitleTextWidget(title: 'Time'),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: _TableTitleTextWidget(title: 'Price'),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: _TableTitleTextWidget(
-                      title: 'Volume',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: _TableTitleTextWidget(
-                      title: 'Side',
-                      textAlign: TextAlign.end,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-        ),
-        SliverList(
-          delegate: SliverChildBuilderDelegate((context, index) {
-            final model = sortedList[index];
-            return Container(
-              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-              decoration: BoxDecoration(
-                color: index % 2 != 0 ? context.evenColor : context.oddColor,
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    flex: 3,
-                    child: _TableTitleTextWidget(
-                      title: Helpers.formatTimeToString(model.tst ?? ''),
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: _TableTitleTextWidget(title: '${model.p ?? ''}'),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: _TableTitleTextWidget(
-                      title: '${model.v ?? ''}',
-                      textAlign: TextAlign.center,
-                    ),
-                  ),
-                  Expanded(
-                    flex: 2,
-                    child: _TableTitleTextWidget(
-                      title: model.s ?? '',
-                      textAlign: TextAlign.end,
-                      textColor: model.s == 'BUY'
-                          ? ColorConstants.success
-                          : ColorConstants.error,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          }, childCount: sortedList.length),
-        ),
-      ],
     );
   }
 }

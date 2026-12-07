@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:flutter/services.dart';
 
 import 'dart:io';
 
@@ -147,8 +148,10 @@ class LimitRequestController extends GetxController {
   @override
   void onClose() {
     scrollController.dispose();
-    amountController.dispose();
     _connect.close(force: true);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      amountController.dispose();
+    });
     super.onClose();
   }
 
@@ -199,6 +202,7 @@ class LimitRequestController extends GetxController {
                           InkWell(
                             borderRadius: BorderRadius.circular(20),
                             onTap: () {
+                              FocusManager.instance.primaryFocus?.unfocus();
                               controller.clearForm();
                               Get.back(); // ডায়ালগ ক্লোজ করবে
                             },
@@ -275,8 +279,16 @@ class LimitRequestController extends GetxController {
                                 const SizedBox(height: 8),
                                 CustomEditTextFormField(
                                   controller: controller.amountController,
-                                  keyboardType: TextInputType.number,
-                                  hintText: "e.g. 50,000",
+                                  keyboardType:
+                                      const TextInputType.numberWithOptions(
+                                        decimal: true,
+                                      ),
+                                  inputFormatters: [
+                                    FilteringTextInputFormatter.allow(
+                                      RegExp(r'^\d*\.?\d{0,2}'),
+                                    ),
+                                  ],
+                                  hintText: "e.g. 50000",
                                   onChanged: (value) {},
                                   borderRadius: 10,
                                 ),
@@ -494,17 +506,20 @@ class LimitRequestController extends GetxController {
 
   /// -------- POST LIMIT REQUEST ----------
   Future<void> submitLimitRequest(BuildContext dialogContext) async {
+    if (isSubmitting) return;
     var investorCode = homeController.userInfo.userDetail?.investorCode;
 
-    if (amountController.text.isEmpty) {
+    final rawAmount = amountController.text.trim();
+    final parsedAmount = double.tryParse(rawAmount);
+    if (rawAmount.isEmpty || parsedAmount == null || parsedAmount <= 0) {
       Helpers.snackbarForErorr2(
         titleText: "Error",
-        bodyText: "Amount is required. Please enter an amount.",
+        bodyText: "Please enter a valid amount greater than 0.",
       );
       return;
     }
 
-    if (investorCode == null) {
+    if (investorCode == null || investorCode.isEmpty) {
       Helpers.snackbarForErorr2(
         titleText: "Error",
         bodyText: "Investor code not found. Please re-login.",
@@ -512,16 +527,16 @@ class LimitRequestController extends GetxController {
       return;
     }
 
-    if (!await checkInternet()) return;
-    if (isSubmitting) return;
-
+    // Lock synchronously before any await so rapid double-taps cannot send
+    // duplicate limit requests.
     isSubmitting = true;
     update();
 
     try {
+      if (!await checkInternet()) return;
       //  ২. ডাইনামিক ম্যাপ তৈরি করা হলো
       Map<String, dynamic> requestData = {
-        "requested_amount": amountController.text.trim(),
+        "requested_amount": rawAmount,
         "investor_code": investorCode,
         "market": selectedMarket,
       };
@@ -544,6 +559,7 @@ class LimitRequestController extends GetxController {
 
       //  ৪. Robust Response Handling
       if (response.statusCode == 200 || response.statusCode == 201) {
+        FocusManager.instance.primaryFocus?.unfocus();
         if (dialogContext.mounted) {
           Navigator.of(dialogContext).pop();
         } else {
@@ -581,7 +597,7 @@ class LimitRequestController extends GetxController {
 
   /// reset form
   void clearForm() {
-    selectedMarket = 'block';
+    selectedMarket = 'public';
     amountController.clear();
     selectedFile = null;
     update();

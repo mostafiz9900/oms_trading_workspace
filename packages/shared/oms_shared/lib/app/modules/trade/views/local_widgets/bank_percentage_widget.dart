@@ -1,4 +1,5 @@
 import '../../../../core/utils/extensions/app_context.dart';
+import '../../../../core/utils/extensions/market_model_extensions.dart';
 import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../core/values/colors.dart';
 import '../../../../core/values/space.dart';
@@ -6,7 +7,6 @@ import '../../../global_search/controllers/global_search_controller.dart';
 import '../../../home/controllers/home_controller.dart';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:getxify/getxify.dart';
 
 class BankPercentageWidget extends StatelessWidget {
   const BankPercentageWidget({super.key, required this.homeController});
@@ -14,6 +14,7 @@ class BankPercentageWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 6),
       child: Row(
@@ -31,8 +32,7 @@ class BankPercentageWidget extends StatelessWidget {
                     result.orderBook!,
                     selectedMarket: result,
                   );
-                  homeController.tradPriceTextEditField.text =
-                      (result.last?.toStringAsFixed(2) ?? '0.00');
+                  homeController.setInitialPrice(result.activePrice);
                 }
               },
               child: Column(
@@ -41,7 +41,7 @@ class BankPercentageWidget extends StatelessWidget {
                   RichText(
                     text: TextSpan(
                       text: homeController.marketData.fullName ?? "",
-                      style: Get.context!.textTheme.bodySmall?.copyWith(
+                      style: textTheme.bodySmall?.copyWith(
                         fontSize: 12,
                         fontWeight: FontWeight.w700,
                         color: ColorConstants.success,
@@ -69,18 +69,18 @@ class BankPercentageWidget extends StatelessWidget {
                   RichText(
                     text: TextSpan(
                       text:
-                          "Vol: ${NumberFormatter.croreFormat(homeController.marketData.val)},",
-                      style: Get.context!.textTheme.bodySmall?.copyWith(
+                          "Vol: ${NumberFormatter.bdFormat((homeController.marketData.volume ?? 0).toDouble())},",
+                      style: textTheme.bodySmall?.copyWith(
                         fontSize: 11,
                         color: context.textColor,
                       ),
                       children: [
                         TextSpan(
                           text:
-                              " Val: ${NumberFormatter.bdFormat(homeController.marketData.volume)},",
+                              " Val: ${NumberFormatter.croreFormat(homeController.marketData.val ?? 0.0)},",
                         ),
                         TextSpan(
-                          text: " Trd: ${homeController.marketData.trades} ",
+                          text: " Trd: ${homeController.marketData.trades ?? 0} ",
                         ),
                       ],
                     ),

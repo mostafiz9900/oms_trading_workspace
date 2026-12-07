@@ -42,18 +42,17 @@ class CommonMinimalDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
+    final buttonHeight = heightDropdownButton ?? 30.0;
 
     return DropdownButton2<String>(
       underline: const SizedBox.shrink(),
       customButton: Container(
-        height: heightDropdownButton,
+        height: buttonHeight,
         width: isExpanded ? double.infinity : null,
         padding: const EdgeInsets.symmetric(horizontal: 10),
         decoration: BoxDecoration(
           color: isDark ? Colors.white.withValues(alpha: 0.05) : context.tapBg,
-          borderRadius: BorderRadius.circular(
-            heightDropdownButton! >= 50 ? 14 : 8,
-          ),
+          borderRadius: BorderRadius.circular(buttonHeight >= 50 ? 14 : 8),
           border: Border.all(
             color: isDark
                 ? Colors.white.withValues(alpha: 0.08)
@@ -71,7 +70,7 @@ class CommonMinimalDropdown extends StatelessWidget {
             Text(
               currentValue,
               style: TextStyle(
-                fontSize: heightDropdownButton! >= 50 ? 13 : 12,
+                fontSize: buttonHeight >= 50 ? 13 : 12,
                 fontWeight: FontWeight.w600,
                 color: context.textColor,
               ),
@@ -79,7 +78,7 @@ class CommonMinimalDropdown extends StatelessWidget {
             if (!isExpanded) const SizedBox(width: 4),
             Icon(
               Icons.keyboard_arrow_down_rounded,
-              size: heightDropdownButton! >= 50 ? 20 : 16,
+              size: buttonHeight >= 50 ? 20 : 16,
               color: Colors.grey[600],
             ),
           ],
@@ -87,7 +86,7 @@ class CommonMinimalDropdown extends StatelessWidget {
       ),
       items: items.map((item) {
         final isSelected = currentValue == item;
-        final isLast = item == items.last;
+        final isLast = items.isNotEmpty && item == items.last;
         return DropdownItem<String>(
           value: item,
           child: Container(

@@ -48,7 +48,7 @@ class ResetPasswordPage extends HookConsumerWidget {
     final confirmPasswordController = useTextEditingController();
     final formKey = useMemoized(() => GlobalKey<FormState>());
 
-    var inputHintStyle = Get.context!.textTheme.bodyMedium?.copyWith(
+    var inputHintStyle = Theme.of(context).textTheme.bodyMedium?.copyWith(
       color: Colors.grey.shade400,
       fontWeight: FontWeight.w400,
       fontSize: 14,
@@ -59,7 +59,10 @@ class ResetPasswordPage extends HookConsumerWidget {
         title: const Text('Reset Password'),
         leading: IconButton(
           icon: const Icon(Icons.arrow_back),
-          onPressed: () => Get.back(),
+          onPressed: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            Get.back();
+          },
         ),
       ),
       body: SafeArea(
@@ -99,8 +102,8 @@ class ResetPasswordPage extends HookConsumerWidget {
                     keyboardType: TextInputType.visiblePassword,
                     prefixIcon: AssetsConstants.passwordIconSvg,
                     suffixIcon: showPassword
-                        ? AssetsConstants.passwordVisibleSvg
-                        : AssetsConstants.passwordInvisibelSvg,
+                        ? AssetsConstants.passwordInvisibelSvg
+                        : AssetsConstants.passwordVisibleSvg,
                     validator: (value) {
                       if (value == null || value.isEmpty) {
                         return 'Password is required';
@@ -125,8 +128,8 @@ class ResetPasswordPage extends HookConsumerWidget {
                     keyboardType: TextInputType.visiblePassword,
                     prefixIcon: AssetsConstants.passwordIconSvg,
                     suffixIcon: showConfirm
-                        ? AssetsConstants.passwordVisibleSvg
-                        : AssetsConstants.passwordInvisibelSvg,
+                        ? AssetsConstants.passwordInvisibelSvg
+                        : AssetsConstants.passwordVisibleSvg,
                     validator: (value) {
                       if (value == null || value.isEmpty) {
                         return 'Please confirm your password';
@@ -151,11 +154,12 @@ class ResetPasswordPage extends HookConsumerWidget {
                       return CustomButton(
                         isLoading: authCon.verifyOtpLoading,
                         onPressed: () {
+                          if (authCon.verifyOtpLoading) return;
                           if (formKey.currentState?.validate() ?? false) {
                             FocusScope.of(context).unfocus();
                             authCon.resetPassword(
                               email: email,
-                              password: newPasswordController.text.trim(),
+                              password: newPasswordController.text,
                             );
                           }
                         },

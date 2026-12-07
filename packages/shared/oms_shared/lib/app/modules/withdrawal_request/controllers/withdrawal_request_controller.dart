@@ -36,8 +36,10 @@ class WithdrawalRequestController extends GetxController {
 
   @override
   void onClose() {
-    amountController.dispose();
-    narrationController.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      amountController.dispose();
+      narrationController.dispose();
+    });
     super.onClose();
   }
 
@@ -86,6 +88,7 @@ class WithdrawalRequestController extends GetxController {
   // 🟢 2. Create Withdraw Request
   // ==========================================
   Future<void> submitWithdrawRequest(BuildContext context) async {
+    if (isSubmitting) return;
     // 1. Validation Check
     double enteredAmount = double.tryParse(amountController.text.trim()) ?? 0.0;
     double availableAmount = userBalance?.amount ?? 0.0;
@@ -125,14 +128,13 @@ class WithdrawalRequestController extends GetxController {
       return;
     }
 
-    // 3. Internet & Duplicate Submission Check
-    if (!await checkInternet()) return;
-    if (isSubmitting) return;
-
+    // 3. Lock synchronously before any await so rapid double-taps cannot
+    // submit duplicate withdrawal requests.
     isSubmitting = true;
     update();
 
     try {
+      if (!await checkInternet()) return;
       // Fingerprint before money leaves the account (not asked again within
       // 5 minutes; phones without usable biometrics are not asked).
       if (!await _confirmWithFingerprint()) return;
@@ -152,6 +154,7 @@ class WithdrawalRequestController extends GetxController {
       );
 
       if (response.data != null) {
+        FocusManager.instance.primaryFocus?.unfocus();
         if (context.mounted) {
           Navigator.of(context).pop();
         }

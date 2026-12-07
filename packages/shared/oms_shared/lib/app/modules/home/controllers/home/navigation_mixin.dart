@@ -62,6 +62,8 @@ mixin HomeNavigationMixin on HomeState {
       return;
     }
 
+    FocusManager.instance.primaryFocus?.unfocus();
+
     if (index >= 3) {
       if (await StorageService.read(StorageConstants.token) == null) {
         Helpers.showLoginRequiredDialog();
@@ -81,6 +83,9 @@ mixin HomeNavigationMixin on HomeState {
       printLog('change tab index $index');
       currentIndex = index;
       await restoreSelectedInstrumentIfAvailable();
+      if (marketData.orderBook != null && shownMarket.timeAndSales.isEmpty) {
+        _subscribeQuoteFeeds(marketData.orderBook!);
+      }
       update();
       await _openQuoteSearchIfEmpty(targetIndex: 1);
     } else if (index == 2) {
@@ -105,9 +110,7 @@ mixin HomeNavigationMixin on HomeState {
       } else {
         currentIndex = index;
         await restoreSelectedInstrumentIfAvailable();
-        tradPriceTextEditField.text = (marketData.activePrice.toStringAsFixed(
-          2,
-        ));
+        setInitialPrice(marketData.activePrice);
         update();
         await _openQuoteSearchIfEmpty(targetIndex: 5);
       }
@@ -124,6 +127,7 @@ mixin HomeNavigationMixin on HomeState {
 
   bool goBack() {
     if (tabHistory.length > 1) {
+      FocusManager.instance.primaryFocus?.unfocus();
       // যদি হিস্ট্রিতে ১টির বেশি ট্যাব থাকে, তাহলে বর্তমান ট্যাব রিমুভ করে আগেরটিতে ফিরে যাবে
       tabHistory.removeLast();
       currentIndex = tabHistory.last;
@@ -135,6 +139,7 @@ mixin HomeNavigationMixin on HomeState {
   }
 
   void changeCurrentIndex2(int index) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     previousIndex = currentIndex;
 
     if (index == 0) {
@@ -180,9 +185,7 @@ mixin HomeNavigationMixin on HomeState {
       } else {
         currentIndex = index;
         await restoreSelectedInstrumentIfAvailable();
-        tradPriceTextEditField.text = (marketData.activePrice.toStringAsFixed(
-          2,
-        ));
+        setInitialPrice(marketData.activePrice);
       }
     }
     printLog("previseIndex index: $previousIndex");
@@ -199,28 +202,62 @@ mixin HomeNavigationMixin on HomeState {
     ExchangeScope sourceScope = ExchangeScope.quoteTrade,
     MarketModel? selectedMarket,
   }) async {
+    FocusManager.instance.primaryFocus?.unfocus();
     printLog('index nab bar :: $index');
-    if ((index == 1 || index == 5) &&
-        sourceScope != ExchangeScope.quoteTrade &&
-        Get.isRegistered<ExchangeService>()) {
-      final exchange = Get.find<ExchangeService>();
-      exchange.select(
-        exchange.exchangeFor(sourceScope),
-        scope: ExchangeScope.quoteTrade,
-      );
-    }
-    // An explicit pick: any background re-selection of the previous stock
-    // (started by an exchange switch just now) must not override it.
-    if (index == 1 || index == 5) _markExplicitQuoteSelection();
     previousIndex = currentIndex;
 
     try {
+      if (index == 1 || index == 5) {
+        final hasExchangeService = Get.isRegistered<ExchangeService>();
+        final targetExchange =
+            sourceScope != ExchangeScope.quoteTrade && hasExchangeService
+            ? Get.find<ExchangeService>().exchangeFor(sourceScope)
+            : ExchangeService.current;
+        // Mark the explicit pick BEFORE select() so a synchronous exchange
+        // worker never clears the tapped stock or queues the previous stock.
+        _markExplicitQuoteSelection(targetExchange: targetExchange);
+        if (sourceScope != ExchangeScope.quoteTrade && hasExchangeService) {
+          Get.find<ExchangeService>().select(
+            targetExchange,
+            scope: ExchangeScope.quoteTrade,
+          );
+        }
+      }
+
       if (index == 0) {
         printLog('change tab index $index');
         currentIndex = index;
       } else if (index == 1) {
         currentIndex = index;
         currentTabIndexQuote = 0;
+        tabHistory.remove(index);
+        tabHistory.add(index);
+        if (selectedMarket != null && selectedMarket.orderBook == orderBookId) {
+          final instrumentChanged =
+              marketData.orderBook != selectedMarket.orderBook;
+          if (instrumentChanged) {
+            company = null;
+            isCompanyLoading = (selectedMarket.shortName ?? '').trim().isNotEmpty;
+            timeAndSales.clear();
+            timeAndSalesHistory.clear();
+            newsSingleItem.clear();
+          }
+          marketData = selectedMarket;
+          if (instrumentChanged) {
+            _syncHistoricalVolume(selectedMarket);
+          }
+          update([
+            'selectedInstrument',
+            'marketList',
+            'trade_ticker_data',
+            'trade_root',
+            if (instrumentChanged) ...[
+              'timeAndSales',
+              'timeAndSalesHistory',
+              'newsSingleItem',
+            ],
+          ]);
+        }
         update();
         printLog('orderBookId:: $orderBookId');
         await manageMarketDepth(orderBookId, selectedMarket: selectedMarket);
@@ -250,6 +287,39 @@ mixin HomeNavigationMixin on HomeState {
           Helpers.showLoginRequiredDialog();
         } else {
           currentIndex = index;
+          tabHistory.remove(index);
+          tabHistory.add(index);
+          if (selectedMarket != null &&
+              selectedMarket.orderBook == orderBookId) {
+            final instrumentChanged =
+                marketData.orderBook != selectedMarket.orderBook;
+            if (instrumentChanged) {
+              company = null;
+              isCompanyLoading = (selectedMarket.shortName ?? '')
+                  .trim()
+                  .isNotEmpty;
+              timeAndSales.clear();
+              timeAndSalesHistory.clear();
+              newsSingleItem.clear();
+            }
+            marketData = selectedMarket;
+            if (instrumentChanged) {
+              _syncHistoricalVolume(selectedMarket);
+            }
+            setInitialPrice(selectedMarket.activePrice);
+            update([
+              'selectedInstrument',
+              'marketList',
+              'trade_ticker_data',
+              'trade_root',
+              'buy_sell_tab',
+              if (instrumentChanged) ...[
+                'timeAndSales',
+                'timeAndSalesHistory',
+                'newsSingleItem',
+              ],
+            ]);
+          }
           // The picked stock itself: the feed list can be empty for a moment
           // (market socket refresh), which left Trade on the old stock.
           await manageMarketDepth(orderBookId, selectedMarket: selectedMarket);

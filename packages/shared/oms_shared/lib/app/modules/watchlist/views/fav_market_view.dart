@@ -11,6 +11,7 @@ import '../../../global_widgets/custom_drawer.dart';
 import '../../../global_widgets/shared_market_components.dart';
 import '../../home/controllers/home_controller.dart';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
 import 'package:flutter_speed_dial/flutter_speed_dial.dart';
@@ -185,6 +186,7 @@ class _FavMarketViewState extends State<FavMarketView> {
                   child: TextFormField(
                     controller: homeController.watchlistTextEditField,
                     maxLines: 10,
+                    inputFormatters: [LengthLimitingTextInputFormatter(60)],
                     onChanged: (String value) {},
                     decoration: const InputDecoration(
                       border: InputBorder.none,
@@ -213,6 +215,7 @@ class _FavMarketViewState extends State<FavMarketView> {
                     Expanded(
                       child: CustomButton(
                         onPressed: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
                           homeController.watchlistTextEditField.clear();
                           Get.back();
                         },
@@ -240,11 +243,14 @@ class _FavMarketViewState extends State<FavMarketView> {
                                     if (homeController
                                         .watchlistTextEditField
                                         .text
+                                        .trim()
                                         .isEmpty) {
                                       Helpers.snackbarForErorr2(
                                         bodyText: 'Please enter a name',
                                       );
                                     } else {
+                                      FocusManager.instance.primaryFocus
+                                          ?.unfocus();
                                       homeController.createFavCategory();
                                     }
                                   },
@@ -264,7 +270,8 @@ class _FavMarketViewState extends State<FavMarketView> {
           final selectedItem = homeController.favCatList.firstWhereOrNull(
             (item) => item.id == homeController.selectedTableId,
           );
-          homeController.watchlistTextEditField.text = '${selectedItem?.name}';
+          if (selectedItem == null) return;
+          homeController.watchlistTextEditField.text = selectedItem.name ?? '';
           Helpers.customShowDialog(
             context,
             title: 'Rename List',
@@ -286,6 +293,7 @@ class _FavMarketViewState extends State<FavMarketView> {
                   child: TextFormField(
                     controller: homeController.watchlistTextEditField,
                     maxLines: 10,
+                    inputFormatters: [LengthLimitingTextInputFormatter(60)],
                     onChanged: (String value) {},
                     decoration: const InputDecoration(
                       border: InputBorder.none,
@@ -314,6 +322,7 @@ class _FavMarketViewState extends State<FavMarketView> {
                     Expanded(
                       child: CustomButton(
                         onPressed: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
                           homeController.watchlistTextEditField.clear();
                           Get.back();
                         },
@@ -341,11 +350,14 @@ class _FavMarketViewState extends State<FavMarketView> {
                                     if (homeController
                                         .watchlistTextEditField
                                         .text
+                                        .trim()
                                         .isEmpty) {
                                       Helpers.snackbarForErorr2(
                                         bodyText: 'Please enter a name',
                                       );
                                     } else {
+                                      FocusManager.instance.primaryFocus
+                                          ?.unfocus();
                                       homeController.updateFavTableName();
                                     }
                                   },

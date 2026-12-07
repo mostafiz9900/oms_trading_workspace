@@ -3,6 +3,7 @@ import '../../../global_widgets/custom_button.dart';
 import '../../../global_widgets/secure_screen.dart';
 import '../controllers/auth_controller.dart';
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_svg/svg.dart';
@@ -147,6 +148,9 @@ class OtpVerifyScreen extends HookConsumerWidget {
                               controller: otpController,
                               focusNode: focusNode,
                               keyboardType: TextInputType.number,
+                              inputFormatters: [
+                                FilteringTextInputFormatter.digitsOnly,
+                              ],
                               maxLength: 6,
                               autofocus: true,
                               cursorColor:
@@ -203,10 +207,14 @@ class OtpVerifyScreen extends HookConsumerWidget {
                       if (minutes == 0) {
                         return const Text("Failed to fetch OTP duration");
                       }
-                      final notifier = ref.read(countDownProvider(2).notifier);
-                      if (!notifier.seconds.isFinite ||
+                      final notifier = ref.read(
+                        countDownProvider(minutes).notifier,
+                      );
+                      if (!notifier.isRunning &&
                           notifier.seconds == minutes * 60) {
-                        notifier.start();
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          notifier.start();
+                        });
                       }
                       return CircularCountdownWidget(
                         apiMinutes: minutes,

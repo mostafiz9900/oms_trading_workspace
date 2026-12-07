@@ -60,6 +60,7 @@ class PasswordResetController extends GetxController {
           titleText: "Success",
           bodyText: "${response.data}",
         );
+        FocusManager.instance.primaryFocus?.unfocus();
         Get.offAllNamed(Routes.LOGIN);
       } else {
         isLoading = false; // 🚀 FIX: এখানেও false করা হলো
@@ -97,9 +98,11 @@ class PasswordResetController extends GetxController {
 
   @override
   void onClose() {
-    oldPasswordController.dispose();
-    passwordController.dispose();
-    confirmPasswordController.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      oldPasswordController.dispose();
+      passwordController.dispose();
+      confirmPasswordController.dispose();
+    });
     super.onClose();
   }
 }

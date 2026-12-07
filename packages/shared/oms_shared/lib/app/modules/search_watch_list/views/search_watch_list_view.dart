@@ -24,7 +24,10 @@ class SearchWatchListView extends GetView<SearchWatchListController> {
       appBar: CustomAppBar(
         titleText: 'Watch List Search',
         isBackButtonIcon: true,
-        backButtonOnClick: Get.back,
+        backButtonOnClick: () {
+          FocusManager.instance.primaryFocus?.unfocus();
+          Get.back();
+        },
         right: SizedBox(),
       ),
       body: GetBuilder<SearchWatchListController>(
@@ -85,6 +88,7 @@ class SearchWatchListView extends GetView<SearchWatchListController> {
                         height: 45,
                         child: CustomEditTextFormField(
                           controller: controller.textController,
+                          minHeight: 45,
                           autoFocus: true,
                           cursorHeight: 15,
                           cursorWidth: 1.5,

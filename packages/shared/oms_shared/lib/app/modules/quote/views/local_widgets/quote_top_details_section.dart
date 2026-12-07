@@ -345,6 +345,7 @@ class _DetailedStatsWrap extends StatelessWidget {
   Widget build(BuildContext context) {
     final mData = homeCon.marketData;
     final cData = homeCon.company;
+    final bool isLoadingCompany = homeCon.isCompanyLoading && cData == null;
     final double epsQ1 = cData?.fundamentals?.eps?.q1 ?? 0.0;
     final double epsQ2 = cData?.fundamentals?.eps?.q2 ?? 0.0;
     final double epsQ3 = cData?.fundamentals?.eps?.q3 ?? 0.0;
@@ -357,6 +358,7 @@ class _DetailedStatsWrap extends StatelessWidget {
     final double epsTTM = epsQ1 + epsQ2 + epsQ3 + epsAnn;
     final double peTtm = cData?.fundamentals?.peTtm ?? 0.0;
     final funcamental = cData?.fundamentals;
+    String fundamentalVal(String value) => isLoadingCompany ? '...' : value;
 
     return BetterResponsiveWrap(
       minItemWidth: 60,
@@ -416,28 +418,33 @@ class _DetailedStatsWrap extends StatelessWidget {
         QuoteUIHelper.buildPerformanceItemWithTooltip(
           context,
           'P/E(TTM):',
-          peTtm.toStringAsFixed(2),
+          fundamentalVal(peTtm.toStringAsFixed(2)),
           showInfo: true,
-          infoText: 'Unaudited P/E : ${NumberFormatter.bdFormat(peTtm)}',
+          infoText: isLoadingCompany
+              ? 'Loading fundamentals...'
+              : 'Unaudited P/E : ${NumberFormatter.bdFormat(peTtm)}',
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
           'EPS (TTM)',
-          epsTTM.toStringAsFixed(2), // দশমিকের পর ২ ঘর পর্যন্ত দেখানোর জন্য
+          fundamentalVal(
+            epsTTM.toStringAsFixed(2),
+          ), // দশমিকের পর ২ ঘর পর্যন্ত দেখানোর জন্য
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
           'NAV:',
-          '${cData?.fundamentals?.nav ?? 0.0}',
+          fundamentalVal('${cData?.fundamentals?.nav ?? 0.0}'),
         ),
         QuoteUIHelper.buildPerformanceItemWithTooltip(
           context,
           'Ttl Share:',
           // '${cData?.shareholding?.totalSharesMillions ?? 0.0}',
-          '${cData?.fundamentals?.ttlShare ?? 0}',
+          fundamentalVal('${cData?.fundamentals?.ttlShare ?? 0}'),
           showInfo: true,
-          infoText:
-              'Total no of Share : ${NumberFormatter.croreFormat("${cData?.fundamentals?.ttlShare}")}',
+          infoText: isLoadingCompany
+              ? 'Loading fundamentals...'
+              : 'Total no of Share : ${NumberFormatter.croreFormat("${cData?.fundamentals?.ttlShare}")}',
         ),
         // QuoteUIHelper.buildPerformanceItem(
         //   context,
@@ -447,56 +454,60 @@ class _DetailedStatsWrap extends StatelessWidget {
         QuoteUIHelper.buildPerformanceItem(
           context,
           'Yr end:',
-          cData?.fundamentals?.yrEnd ?? "",
+          fundamentalVal(cData?.fundamentals?.yrEnd ?? ""),
         ),
 
         QuoteUIHelper.buildPerformanceItem(
           context,
           'EPS Ann-${funcamental?.eps?.annYear ?? ""}',
-          epsAnn.toStringAsFixed(2),
+          fundamentalVal(epsAnn.toStringAsFixed(2)),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
           'EPS Q1-${funcamental?.eps?.q1Year ?? ""}',
-          epsQ1.toStringAsFixed(2),
+          fundamentalVal(epsQ1.toStringAsFixed(2)),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
           'EPS Q2-${funcamental?.eps?.q2Year ?? ""}',
-          epsQ2.toStringAsFixed(2),
+          fundamentalVal(epsQ2.toStringAsFixed(2)),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
           'EPS Q3-${funcamental?.eps?.q3Year ?? ""}',
-          epsQ3.toStringAsFixed(2),
+          fundamentalVal(epsQ3.toStringAsFixed(2)),
         ),
 
         QuoteUIHelper.buildPerformanceItem(
           context,
           'Div-${funcamental?.divYear ?? ""}',
-          '$divident% csh',
+          fundamentalVal('$divident% csh'),
         ),
 
         QuoteUIHelper.buildPerformanceItem(
           context,
           'NOCFPS Ann-${funcamental?.nocfps?.annYear ?? ""}',
-          '$annNocfps% csh',
+          fundamentalVal('$annNocfps% csh'),
         ),
-        QuoteUIHelper.buildPerformanceItem(context, 'NOCFPS Q1-2024', '0% csh'),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          'NOCFPS Q1-2024',
+          fundamentalVal('0% csh'),
+        ),
         QuoteUIHelper.buildPerformanceItem(
           context,
           'NOCFPS Q2-6mnth',
-          '$q2Nocfps% csh',
+          fundamentalVal('$q2Nocfps% csh'),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
           'NOCFPS Q3-9mnth',
-          '${q3Nocfps.toStringAsFixed(2)}% csh',
+          fundamentalVal('${q3Nocfps.toStringAsFixed(2)}% csh'),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
           'Div Yield ${funcamental?.nocfps?.annYear ?? ""}',
-          '${divYield.toStringAsFixed(2)}% csh',
+          fundamentalVal('${divYield.toStringAsFixed(2)}% csh'),
         ),
       ],
     );
@@ -510,28 +521,37 @@ class _DividendInfo extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final bool isLoadingCompany =
+        homeCon.isCompanyLoading && homeCon.company == null;
+    final fundamentals = homeCon.company?.fundamentals;
     return Row(
       mainAxisAlignment: MainAxisAlignment.spaceBetween,
       children: [
-        _buildDateText(
-          context,
-          "Last AGM:",
-          homeCon.company?.fundamentals?.lastAgm ?? 'N/A',
+        Flexible(
+          child: _buildDateText(
+            context,
+            "Last AGM:",
+            isLoadingCompany ? '...' : (fundamentals?.lastAgm ?? 'N/A'),
+          ),
         ),
-        _buildDateText(
-          context,
-          "Record date:",
-          homeCon.company?.fundamentals!.recordDate ?? "N/A",
+        const SizedBox(width: 8),
+        Flexible(
+          child: _buildDateText(
+            context,
+            "Record date:",
+            isLoadingCompany ? '...' : (fundamentals?.recordDate ?? 'N/A'),
+          ),
         ),
       ],
     );
   }
 
   Widget _buildDateText(BuildContext context, String label, String value) {
+    final textTheme = Theme.of(context).textTheme;
     return RichText(
       text: TextSpan(
         text: label,
-        style: Get.context!.textTheme.bodySmall?.copyWith(
+        style: textTheme.bodySmall?.copyWith(
           fontSize: AppDimens.space14,
           fontWeight: FontWeight.w600,
           color: HexColor('#9C9FA4'),
@@ -539,7 +559,7 @@ class _DividendInfo extends StatelessWidget {
         children: [
           TextSpan(
             text: ' $value',
-            style: Get.context!.textTheme.bodySmall?.copyWith(
+            style: textTheme.bodySmall?.copyWith(
               fontWeight: FontWeight.w600,
               fontSize: AppDimens.space14,
               color: context.textColor,
@@ -559,14 +579,35 @@ class _ShareholdingInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final sData = homeCon.company?.shareHolding;
+    final bool isLoadingCompany =
+        homeCon.isCompanyLoading && homeCon.company == null;
+    String pct(double? value) =>
+        isLoadingCompany ? '...' : '${NumberFormatter.bdFormat(value ?? 0.0)}%';
+    String shares(double? value) =>
+        isLoadingCompany || value == null ? '' : '${value}cr';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(
-          'Share Holding as on (${sData?.asOnDate ?? 'N/A'})',
-          style: Get.context!.textTheme.bodyMedium?.copyWith(
-            color: HexColor('#A8A8AA'),
-          ),
+        Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Text(
+              'Share Holding as on (${isLoadingCompany ? '...' : (sData?.asOnDate ?? 'N/A')})',
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                color: HexColor('#A8A8AA'),
+              ),
+            ),
+            if (isLoadingCompany) ...[
+              const SizedBox(width: 8),
+              const SizedBox(
+                key: Key('company_fundamentals_loader'),
+                width: 12,
+                height: 12,
+                child: CircularProgressIndicator(strokeWidth: 1.8),
+              ),
+            ],
+          ],
         ),
         AppSpace.spaceH10,
         Wrap(
@@ -576,40 +617,32 @@ class _ShareholdingInfo extends StatelessWidget {
             QuoteUIHelper.build4Item(
               context,
               'Director:',
-              '${NumberFormatter.bdFormat(sData?.director ?? 0.0)}%',
-              sData?.sharesCr?.director != null
-                  ? '${sData?.sharesCr?.director}cr'
-                  : "",
+              pct(sData?.director),
+              shares(sData?.sharesCr?.director),
             ),
             QuoteUIHelper.build4Item(
               context,
               'Govt:',
-              '${NumberFormatter.bdFormat(sData?.govt ?? 0.0)}%',
-              sData?.sharesCr?.govt != null ? '${sData?.sharesCr?.govt}cr' : "",
+              pct(sData?.govt),
+              shares(sData?.sharesCr?.govt),
             ),
             QuoteUIHelper.build4Item(
               context,
               'Institute:',
-              '${NumberFormatter.bdFormat(sData?.institute ?? 0.0)}%',
-              sData?.sharesCr?.institute != null
-                  ? '${sData?.sharesCr?.institute}cr'
-                  : "",
+              pct(sData?.institute),
+              shares(sData?.sharesCr?.institute),
             ),
             QuoteUIHelper.build4Item(
               context,
               'Foreign:',
-              '${NumberFormatter.bdFormat(sData?.foreign ?? 0.0)}%',
-              sData?.sharesCr?.foreign != null
-                  ? '${sData?.sharesCr?.foreign}cr'
-                  : "",
+              pct(sData?.foreign),
+              shares(sData?.sharesCr?.foreign),
             ),
             QuoteUIHelper.build4Item(
               context,
               'Public:',
-              '${NumberFormatter.bdFormat(sData?.public ?? 0.0)}%',
-              sData?.sharesCr?.public != null
-                  ? '${sData?.sharesCr?.public}cr'
-                  : "",
+              pct(sData?.public),
+              shares(sData?.sharesCr?.public),
             ),
           ],
         ),

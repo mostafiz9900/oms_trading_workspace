@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -23,13 +24,14 @@ String tokenExpiringIn(Duration d) =>
 
 /// Records refresh calls and answers with a scripted response.
 class FakeHomeRepository implements HomeRepository {
-  ApiResponse<dynamic>? Function(String refreshToken) answer = (_) => null;
+  FutureOr<ApiResponse<dynamic>?> Function(String refreshToken) answer = (_) =>
+      null;
   final List<String> refreshCalls = [];
 
   @override
   Future<ApiResponse<dynamic>?> refreshTokenIfNeeded(String accessToken) async {
     refreshCalls.add(accessToken);
-    return answer(accessToken);
+    return await answer(accessToken);
   }
 
   @override
@@ -215,4 +217,44 @@ void main() {
     expect(Get.currentRoute, '/home');
     expect(repo.refreshCalls, isEmpty);
   });
+
+  testWidgets(
+    'in-flight refresh finishing after logout never writes a new token back',
+    (tester) async {
+      await pumpApp(tester);
+      final access = tokenExpiringIn(const Duration(seconds: 30));
+      final refreshedAccess = tokenExpiringIn(const Duration(hours: 1));
+      await storeSession(access: access, refresh: 'refresh-1');
+
+      final completer = Completer<ApiResponse<dynamic>?>();
+      repo.answer = (_) => completer.future;
+
+      controller.startTokenCountdown(access);
+      await tester.pump();
+      expect(repo.refreshCalls, ['refresh-1']);
+
+      // Simulate logout while refresh request is still in flight.
+      controller.cancelRefresh();
+      StorageService.remove(StorageConstants.token);
+      StorageService.remove(StorageConstants.refreshToken);
+      await StorageService.flushSecureQueue();
+      Get.delete<TokenController>();
+
+      // Late refresh response arrives after logout.
+      completer.complete(
+        ApiResponse.success({
+          'access': refreshedAccess,
+          'refresh': 'refresh-2',
+        }),
+      );
+      await tester.pump();
+      await StorageService.flushSecureQueue();
+
+      final secure = StorageService.secureStore as FakeSecureValueStore;
+      expect(await StorageService.read(StorageConstants.token), isNull);
+      expect(await StorageService.read(StorageConstants.refreshToken), isNull);
+      expect(secure.values.containsKey(StorageConstants.token), isFalse);
+      expect(secure.values.containsKey(StorageConstants.refreshToken), isFalse);
+    },
+  );
 }

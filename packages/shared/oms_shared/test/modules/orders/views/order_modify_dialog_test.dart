@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
+import 'package:oms_shared/app/data/enums/app_enum.dart';
 import 'package:oms_shared/app/data/models/response/user_order.dart';
 import 'package:oms_shared/app/data/repositories/home_repository.dart';
 import 'package:oms_shared/app/data/services/exchange_service.dart';
@@ -25,6 +26,42 @@ class _FakeHomeRepository implements HomeRepository {
 class _QuietHomeController extends HomeController {
   _QuietHomeController(HomeRepository repo) : super(homeRepository: repo);
 
+  final replaceCalls = <Map<String, dynamic>>[];
+
+  @override
+  void orderConfirmSubmittedReplaceOrder(
+    SideType2 sideType,
+    ActionsType action, {
+    UserOrder? order,
+    ExchangeScope scope = ExchangeScope.quoteTrade,
+    String? priceText,
+    String? qtyText,
+    String? disclosedQtyText,
+    String? minQtyText,
+    String? orderType,
+  }) {
+    replaceCalls.add({
+      'sideType': sideType,
+      'action': action,
+      'priceText': priceText,
+      'qtyText': qtyText,
+      'disclosedQtyText': disclosedQtyText,
+      'minQtyText': minQtyText,
+      'orderType': orderType,
+    });
+    super.orderConfirmSubmittedReplaceOrder(
+      sideType,
+      action,
+      order: order,
+      scope: scope,
+      priceText: priceText,
+      qtyText: qtyText,
+      disclosedQtyText: disclosedQtyText,
+      minQtyText: minQtyText,
+      orderType: orderType,
+    );
+  }
+
   @override
   // ignore: must_call_super
   void onInit() {}
@@ -35,7 +72,7 @@ class _QuietHomeController extends HomeController {
 }
 
 void main() {
-  late HomeController home;
+  late _QuietHomeController home;
 
   setUpAll(initTestStorage);
 
@@ -55,7 +92,8 @@ void main() {
     );
     Get.put(ExchangeService()).select(StockExchange.cse);
 
-    home = Get.put<HomeController>(_QuietHomeController(repo));
+    home = _QuietHomeController(repo);
+    Get.put<HomeController>(home);
     home
       ..disclosedQtyTextEditField = TextEditingController()
       ..qtyTextEditField = TextEditingController()
@@ -204,27 +242,36 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Submit hands the dialog values to HomeController', (
-    tester,
-  ) async {
-    setTestNetwork('none'); // stops the request right after the copy
-    await openDialog(tester);
+  testWidgets(
+    'Submit sends dialog values directly without mutating Trade page fields',
+    (tester) async {
+      setTestNetwork('none'); // stops the request right after dispatch
+      await openDialog(tester);
 
-    await tester.enterText(dialogField('Qty.'), '25');
-    await tester.enterText(dialogField('Min Qty.'), '5');
-    await tester.enterText(dialogField('Disclosed Qty.'), '4');
-    await tester.tap(find.text('Submit'));
-    // Copied before the network check (which awaits).
-    expect(home.qtyTextEditField.text, '25');
-    expect(home.minQtyTextEditField.text, '5');
-    expect(home.disclosedQtyTextEditField.text, '4');
-    expect(home.tradPriceTextEditField.text, '250.5');
-    for (var i = 0; i < 40; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    Get.closeAllSnackbars();
-    await tester.pumpAndSettle();
-  });
+      await tester.enterText(dialogField('Qty.'), '25');
+      await tester.enterText(dialogField('Min Qty.'), '5');
+      await tester.enterText(dialogField('Disclosed Qty.'), '4');
+      await tester.tap(find.text('Submit'));
+      await tester.pump();
+      // Trade page fields are untouched.
+      expect(home.qtyTextEditField.text, '7');
+      expect(home.minQtyTextEditField.text, '');
+      expect(home.disclosedQtyTextEditField.text, '');
+      expect(home.tradPriceTextEditField.text, '');
+      // Dialog values were passed directly to replace order.
+      expect(home.replaceCalls, hasLength(1));
+      expect(home.replaceCalls.single['qtyText'], '25');
+      expect(home.replaceCalls.single['minQtyText'], '5');
+      expect(home.replaceCalls.single['disclosedQtyText'], '4');
+      expect(home.replaceCalls.single['priceText'], '250.5');
+      expect(home.replaceCalls.single['orderType'], 'Limit');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      Get.closeAllSnackbars();
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets('CSE modify rejects Qty below Disclosed Qty', (tester) async {
     setTestNetwork('none');
@@ -235,6 +282,7 @@ void main() {
     await tester.pump();
     await tester.tap(find.text('Submit'));
     await tester.pump();
+    expect(home.replaceCalls, isEmpty);
     expect(home.qtyTextEditField.text, '7');
     expect(find.byType(AlertDialog), findsOneWidget);
     expect(
@@ -250,7 +298,10 @@ void main() {
     Get.closeAllSnackbars();
     await tester.pump();
     await tester.tap(find.text('Submit'));
-    expect(home.qtyTextEditField.text, '3');
+    await tester.pump();
+    expect(home.replaceCalls, hasLength(1));
+    expect(home.replaceCalls.single['qtyText'], '3');
+    expect(home.qtyTextEditField.text, '7');
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -271,7 +322,10 @@ void main() {
     );
 
     await tester.tap(find.text('Submit'));
-    expect(home.qtyTextEditField.text, '2');
+    await tester.pump();
+    expect(home.replaceCalls, hasLength(1));
+    expect(home.replaceCalls.single['qtyText'], '2');
+    expect(home.qtyTextEditField.text, '7');
     for (var i = 0; i < 40; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -279,12 +333,88 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('Cancel still clears the Trade page fields', (tester) async {
+  testWidgets('Cancel leaves the Trade page fields intact', (tester) async {
     await openDialog(tester);
     await tester.tap(find.text('Cancel'));
     await tester.pumpAndSettle();
-    expect(home.qtyTextEditField.text, '');
+    expect(home.qtyTextEditField.text, '7');
     expect(home.minQtyTextEditField.text, '');
     expect(home.disclosedQtyTextEditField.text, '');
+  });
+
+  testWidgets(
+    'Modify dialog handles IOC/FOK/unknown validity and order type without dropdown assert',
+    (tester) async {
+      home.selectOrderType = 'Limit';
+      home.selectValidity = 'Day';
+      await tester.pumpWidget(
+        ProviderScope(
+          child: GetMaterialApp(
+            builder: testLegacyMaterialBuilder,
+            home: const Scaffold(body: SizedBox.shrink()),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 1));
+      });
+
+      showOrderFormDialog(
+        UserOrder(
+          side: 'BUY',
+          ordType: 'MARKET_AT_BEST',
+          timeInForce: 'IOC',
+          sentQty: 10,
+          leavesQty: 10,
+          limit: 250.5,
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      // Dialog renders IOC safely and does not overwrite HomeController's
+      // Trade-tab selections.
+      expect(find.text('IOC'), findsOneWidget);
+      expect(home.selectValidity, 'Day');
+      expect(home.selectOrderType, 'Limit');
+      expect(tester.takeException(), isNull);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets('Submit unfocuses active field and ignores rapid double-tap', (
+    tester,
+  ) async {
+    setTestNetwork('none');
+    await openDialog(tester);
+
+    final qty = dialogField('Qty.');
+    await tester.tap(qty);
+    await tester.pump();
+    final fieldFocus = FocusManager.instance.primaryFocus!;
+    expect(fieldFocus.hasPrimaryFocus, isTrue);
+
+    await tester.enterText(qty, '15');
+    await tester.pump();
+
+    await tester.tap(find.text('Submit'));
+    // Focus detached before dialog pop finishes.
+    expect(fieldFocus.hasPrimaryFocus, isFalse);
+    await tester.pump(const Duration(milliseconds: 16));
+    // Rapid second tap during fade-out is ignored.
+    await tester.tap(find.text('Submit'), warnIfMissed: false);
+
+    for (var i = 0; i < 40; i++) {
+      await tester.pump(const Duration(milliseconds: 100));
+    }
+    Get.closeAllSnackbars();
+    await tester.pumpAndSettle();
+    expect(home.replaceCalls, hasLength(1));
+    expect(find.byType(AlertDialog), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 }

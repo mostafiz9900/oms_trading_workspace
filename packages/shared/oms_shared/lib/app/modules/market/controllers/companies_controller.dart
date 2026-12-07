@@ -34,51 +34,66 @@ class CompaniesController extends GetxController {
   CompaniesModel? companies;
   bool isLoading = false;
   String error = '';
+  int _companyRequestSeq = 0;
 
   Future<CompaniesModel?> getCompanies(String symbol) async {
+    final cleanSymbol = symbol.trim();
+    if (cleanSymbol.isEmpty || cleanSymbol.toLowerCase() == 'null') {
+      return null;
+    }
+
+    final requestSeq = ++_companyRequestSeq;
     try {
       isLoading = true;
       error = '';
       update(); // notify GetBuilder: show loader
 
-      var url = '${AppConfig.baseURLItch}api/company/fundamentals?code=$symbol';
+      final url =
+          '${AppConfig.baseURLItch}api/company/fundamentals?code=${Uri.encodeQueryComponent(cleanSymbol)}';
       printLog('url:::get companies:$url');
 
       final response = await _connect.get(url);
-      // printLog('response:: companies:: ${response.statusCode}');
-      // printLog('response:: companies:: ${response.body}');
 
       if (response.statusCode == 200 && response.data != null) {
-        // ১. response.body যদি String হিসেবে আসে (যেমন প্লেন টেক্সট বা এনকোডেড JSON)
+        CompaniesModel? parsed;
         if (response.data is String) {
-          companies = companiesModelFromJson(response.data as String);
-          return companies;
-        }
-        // Dio decodes JSON responses to maps when the server sends JSON content.
-        else if (response.data is Map<String, dynamic>) {
-          companies = CompaniesModel.fromJson(
-            Map<String, dynamic>.from(response.data),
+          final body = (response.data as String).trim();
+          if (body.isNotEmpty) {
+            parsed = companiesModelFromJson(body);
+          }
+        } else if (response.data is Map) {
+          parsed = CompaniesModel.fromJson(
+            Map<String, dynamic>.from(response.data as Map),
           );
-          return companies;
         }
-        // ৩. ফ্যালব্যাক কেস: যদি কোনো কারণে অন্য ফরম্যাটে আসে, ডাইনামিক হ্যান্ডলিং
-        else {
-          // Preserve the underlying parser error so its JSON field is visible.
-          companies = CompaniesModel.fromJson(
-            Map<String, dynamic>.from(response.data),
-          );
-          return companies;
+        if (parsed != null) {
+          if (requestSeq == _companyRequestSeq) {
+            companies = parsed;
+          }
+          return parsed;
+        }
+        if (requestSeq == _companyRequestSeq) {
+          error = 'Empty or unexpected company payload';
         }
       } else {
-        error = 'Error: ${response.statusCode} ${response.statusMessage ?? ''}';
+        if (requestSeq == _companyRequestSeq) {
+          error =
+              'Error: ${response.statusCode} ${response.statusMessage ?? ''}';
+        }
       }
     } catch (e, stackTrace) {
-      error = 'getCompanies parsing/request error: $e';
-      printLog('$error\n$stackTrace');
+      if (requestSeq == _companyRequestSeq) {
+        error = 'getCompanies parsing/request error: $e';
+      }
+      printLog('getCompanies parsing/request error: $e\n$stackTrace');
     } finally {
-      isLoading = false;
-      printLog('error::: $error');
-      update(); // notify GetBuilder to refresh UI with new state (Data or Error)
+      if (requestSeq == _companyRequestSeq) {
+        isLoading = false;
+        if (error.isNotEmpty) {
+          printLog('getCompanies error::: $error');
+        }
+        if (!isClosed) update();
+      }
     }
     return null;
   }
@@ -114,8 +129,10 @@ class CompaniesController extends GetxController {
       error = 'Exception: $e';
     } finally {
       isLoading = false;
-      printLog('error::: $error');
-      update(); // notify GetBuilder to refresh UI with new state
+      if (error.isNotEmpty) {
+        printLog('getDividend error::: $error');
+      }
+      if (!isClosed) update(); // notify GetBuilder to refresh UI with new state
     }
     return null;
   }

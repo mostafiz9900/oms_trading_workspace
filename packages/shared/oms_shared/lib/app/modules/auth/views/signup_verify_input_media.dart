@@ -234,6 +234,13 @@ class SignupVerifyInputMedia extends GetView<AuthController> {
                                         ),
                                         AppSpace.spaceH10,
                                         CustomEditTextFormField(
+                                          controller:
+                                              authCon.inputMediaEmailOrPhone,
+                                          keyboardType:
+                                              authCon.selectedMedia ==
+                                                  authCon.media["mobile"]
+                                              ? TextInputType.phone
+                                              : TextInputType.emailAddress,
                                           hintText:
                                               'Enter ${authCon.selectedMedia}',
                                           onChanged: (value) {

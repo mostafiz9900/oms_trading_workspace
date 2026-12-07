@@ -4,6 +4,7 @@ part of '../home_controller.dart';
 mixin PortfolioMixin on HomeState {
   void changeTabPortfolio(int index) {
     currentTabIndexPortfolio = index;
+    update(['portfolio_tab']);
     update();
   }
 

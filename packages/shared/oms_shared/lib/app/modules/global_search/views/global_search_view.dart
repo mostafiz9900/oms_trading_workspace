@@ -491,6 +491,7 @@ class GlobalSearchScreen extends HookWidget {
     return InkWell(
       onTap: () {
         // 🚀 아이টেম 탭 시 ID 저장
+        FocusManager.instance.primaryFocus?.unfocus();
         searchCon.addToRecent(model);
         Get.back(result: model);
       },
@@ -540,7 +541,10 @@ class GlobalSearchScreen extends HookWidget {
         titleSpacing: 0,
         leadingWidth: 50,
         leading: InkWell(
-          onTap: () => Get.back(),
+          onTap: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            Get.back();
+          },
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -788,6 +792,7 @@ class GlobalSearchScreen extends HookWidget {
                           searchQuery: controller.currentSearchQuery,
 
                           onTap: () {
+                            FocusManager.instance.primaryFocus?.unfocus();
                             controller.addToRecent(model);
                             Get.back(result: model);
                           },

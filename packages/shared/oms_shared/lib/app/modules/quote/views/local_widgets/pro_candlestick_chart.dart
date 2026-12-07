@@ -69,6 +69,26 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
   void initState() {
     super.initState();
     _controller.addListener(_onViewport);
+    if (_isDaily) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _ensureDailyHistoryLoaded();
+      });
+    }
+  }
+
+  void _ensureDailyHistoryLoaded() {
+    if (!Get.isRegistered<HomeController>() ||
+        !Get.isRegistered<HistoricalVolumeController>()) {
+      return;
+    }
+    final market = Get.find<HomeController>().marketData;
+    final orderBook = market.orderBook;
+    final fln = market.filterName?.trim();
+    final ticker = (fln != null && fln.isNotEmpty)
+        ? fln
+        : (market.shortName?.trim() ?? '');
+    if (orderBook == null || ticker.isEmpty) return;
+    Get.find<HistoricalVolumeController>().ensureLoadedFor(ticker, orderBook);
   }
 
   void _onViewport() {
@@ -101,6 +121,9 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
     HapticFeedback.selectionClick();
     setState(() => _timeframe = timeframe);
     StorageService.save(_timeframeKey, timeframe);
+    if (_isDaily) {
+      _ensureDailyHistoryLoaded();
+    }
     // New series: start at the newest candle.
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _controller.jumpToCandle(0);
@@ -136,13 +159,17 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
         ),
         Expanded(
           child: GetBuilder<HomeController>(
-            // Never delete the shared controllers when this tab is disposed
-            // (switching Depth / News / Chart disposes it).
             autoRemove: false,
-            id: 'timeAndSales',
-            builder: (home) => GetBuilder<HistoricalVolumeController>(
+            id: 'selectedInstrument',
+            builder: (_) => GetBuilder<HomeController>(
+              // Never delete the shared controllers when this tab is disposed
+              // (switching Depth / News / Chart disposes it).
               autoRemove: false,
-              builder: (history) => _chart(context, home, history),
+              id: 'timeAndSales',
+              builder: (home) => GetBuilder<HistoricalVolumeController>(
+                autoRemove: false,
+                builder: (history) => _chart(context, home, history),
+              ),
             ),
           ),
         ),
@@ -180,7 +207,11 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
         children: [
           _PriceHeader(candles: candles, timeframe: _timeframe, live: true),
           Expanded(
-            child: _PriceLineChart(candles: candles, zoom: _lineZoom),
+            child: _PriceLineChart(
+              key: ValueKey('price_line_${home.marketData.orderBook}'),
+              candles: candles,
+              zoom: _lineZoom,
+            ),
           ),
         ],
       );
@@ -205,7 +236,7 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
             children: [
               Positioned.fill(
                 child: Candlesticks(
-                  key: ValueKey(_timeframe),
+                  key: ValueKey('$_timeframe:${home.marketData.orderBook}'),
                   candles: candles,
                   controller: _controller,
                   style: _style(context),
@@ -504,7 +535,11 @@ class _LiveBadge extends StatelessWidget {
 /// up, red when down), price axis on the right with 2 decimals, long-press
 /// trackball, pinch / pan.
 class _PriceLineChart extends StatelessWidget {
-  const _PriceLineChart({required this.candles, required this.zoom});
+  const _PriceLineChart({
+    super.key,
+    required this.candles,
+    required this.zoom,
+  });
 
   /// Newest first.
   final List<Candle> candles;

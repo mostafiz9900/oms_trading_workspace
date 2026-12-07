@@ -248,6 +248,8 @@ abstract class HomeState extends SuperController {
 
   CompaniesModel? company;
 
+  bool isCompanyLoading = false;
+
   DividendModel? dividendObj;
 
   Map<String, EpsModel> epsData = {};
@@ -443,6 +445,7 @@ abstract class HomeState extends SuperController {
   void userBalance();
   void _handleUserBalanceMessage(dynamic message);
   void loadComanyDividentEPS(String shortName);
+  void _syncHistoricalVolume(MarketModel market);
   void goBottomNabBarPage(
     int index,
     MarketIdentifier orderBookId, {
@@ -451,7 +454,7 @@ abstract class HomeState extends SuperController {
   });
   Future<void> markerInfo({MarketModel? selectedMarket});
   Future<void> restoreSelectedInstrumentIfAvailable();
-  void _markExplicitQuoteSelection();
+  void _markExplicitQuoteSelection({StockExchange? targetExchange});
   bool _switchIsPartOfPick();
   void _resetQuoteForExchange();
   bool get _quoteReselectPending;
@@ -463,6 +466,7 @@ abstract class HomeState extends SuperController {
   void _handleOrderConfirmMessage(String message);
   Future<void> getUserOrder();
   int? _parseNullableInt(String value);
+  void setInitialPrice(double? reference);
   void clearAllFields();
 
   /// A house on both exchanges with the CSE feed in its own service: this

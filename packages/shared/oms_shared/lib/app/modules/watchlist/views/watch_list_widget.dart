@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:getxify/getxify.dart';
@@ -304,6 +305,11 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                                   final model = controller.filteredItems[index];
 
                                   return SharedMarketListItem(
+                                    key: ValueKey(
+                                      model.orderBook ??
+                                          model.shortName ??
+                                          index,
+                                    ),
                                     model: model,
                                     index: index,
                                     viewMode: controller.currentViewMode,
@@ -313,19 +319,15 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                                         printLog(
                                           'item list::: ${model.toJson()}',
                                         );
+                                        FocusManager.instance.primaryFocus
+                                            ?.unfocus();
+                                        controller.searchController.clear();
                                         controller.homeCon.goBottomNabBarPage(
                                           1,
                                           model.orderBook!,
                                           sourceScope: ExchangeScope.watchlist,
                                           selectedMarket: model,
                                         );
-                                        FocusManager.instance.primaryFocus
-                                            ?.unfocus();
-                                        controller.searchController.clear();
-                                        controller.homeCon
-                                            .loadComanyDividentEPS(
-                                              model.shortName ?? "",
-                                            );
                                       }
                                     },
                                     onLongPress: () {
@@ -364,18 +366,21 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                                 itemBuilder: (context, idx) {
                                   final model = controller.filteredItems[idx];
                                   return SharedMarketGridItem(
+                                    key: ValueKey(
+                                      model.orderBook ?? model.shortName ?? idx,
+                                    ),
                                     model: model,
                                     onTap: () {
                                       if (model.orderBook != null) {
+                                        FocusManager.instance.primaryFocus
+                                            ?.unfocus();
+                                        controller.searchController.clear();
                                         controller.homeCon.goBottomNabBarPage(
                                           1,
                                           model.orderBook!,
                                           sourceScope: ExchangeScope.watchlist,
                                           selectedMarket: model,
                                         );
-                                        FocusManager.instance.primaryFocus
-                                            ?.unfocus();
-                                        controller.searchController.clear();
                                       }
                                     },
                                     onLongPress: () {
@@ -429,6 +434,7 @@ class _WatchListWidgetState extends State<WatchListWidget> {
               child: TextFormField(
                 controller: watchCon.watchlistTextEditField,
                 maxLines: 10,
+                inputFormatters: [LengthLimitingTextInputFormatter(60)],
                 decoration: const InputDecoration(
                   border: InputBorder.none,
                   contentPadding: EdgeInsets.only(
@@ -452,6 +458,7 @@ class _WatchListWidgetState extends State<WatchListWidget> {
               Expanded(
                 child: CustomButton(
                   onPressed: () {
+                    FocusManager.instance.primaryFocus?.unfocus();
                     Get.back();
                     if (watchCon.watchlistTextEditField.text.isNotEmpty) {
                       watchCon.watchlistTextEditField.clear();
@@ -480,13 +487,16 @@ class _WatchListWidgetState extends State<WatchListWidget> {
                     return CustomButton(
                       isLoading: homeLogic.isCreateFavCat,
                       onPressed: () {
-                        if (watchCon.watchlistTextEditField.text.isEmpty) {
+                        final name = watchCon.watchlistTextEditField.text
+                            .trim();
+                        if (name.isEmpty) {
                           Helpers.snackbarForErorr2(
                             bodyText: 'Please enter a name',
                           );
                         } else {
-                          homeLogic.watchlistTextEditField.text =
-                              watchCon.watchlistTextEditField.text;
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          homeLogic.watchlistTextEditField.text = name;
+                          watchCon.watchlistTextEditField.clear();
                           homeLogic.createFavCategory();
                         }
                       },
@@ -524,6 +534,7 @@ class _WatchListSearchBar extends StatelessWidget {
                   height: 42,
                   child: CustomEditTextFormField(
                     controller: controller.searchController,
+                    minHeight: 42,
                     cursorHeight: 16,
                     cursorWidth: 1.5,
                     prefixIcon: AssetsConstants.searchIconSvg,
@@ -604,7 +615,7 @@ void favouriteBottomSheet(BuildContext ctx, MarketModel model) {
                     ),
                     child: Text(
                       '${favCat.name}',
-                      style: Get.context!.textTheme.bodyLarge?.copyWith(
+                      style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                         fontSize: 16,
                         color: isSelected
                             ? ColorConstants.secondaryColorLight

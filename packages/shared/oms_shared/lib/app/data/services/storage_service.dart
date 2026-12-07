@@ -214,15 +214,33 @@ class StorageService extends GetxService {
   }
 
   static Future<void> _enqueue(Future<void> Function() operation) {
-    final next = (_queue ?? Future<void>.value()).then((_) async {
+    final previous = _queue;
+    Future<void> run() async {
       try {
         await operation();
       } catch (error) {
         printLog('Secure storage error: $error');
       }
-    });
+    }
+
+    // Start directly in the current zone when idle so a completed Future from
+    // an earlier zone (e.g. test setUp vs FakeAsync) cannot stall later work.
+    late final Future<void> next;
+    next = (previous == null ? run() : previous.then((_) => run())).whenComplete(
+      () {
+        if (identical(_queue, next)) _queue = null;
+      },
+    );
     _queue = next;
     return next;
+  }
+
+  /// Waits for every queued secure-store write/delete to finish on disk.
+  /// Call after removing session tokens on logout so Keychain/Keystore deletes
+  /// complete before the route transitions or the OS suspends the app.
+  static Future<void> flushSecureQueue() async {
+    final pending = _queue;
+    if (pending != null) await pending;
   }
 
   /// Empties the in-memory tokens and the write queue; tests call it between

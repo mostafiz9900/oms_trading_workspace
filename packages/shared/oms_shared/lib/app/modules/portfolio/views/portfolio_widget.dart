@@ -74,6 +74,7 @@ class _CustomTabWidget extends StatefulWidget {
 class _CustomTabWidgetState extends State<_CustomTabWidget>
     with SingleTickerProviderStateMixin {
   late TabController _tabController;
+  VoidCallback? _tabListenerDisposer;
 
   @override
   void initState() {
@@ -82,12 +83,28 @@ class _CustomTabWidgetState extends State<_CustomTabWidget>
     _tabController = TabController(
       length: 4,
       vsync: this,
-      initialIndex: homeCon.currentTabIndexPortfolio,
+      initialIndex: homeCon.currentTabIndexPortfolio.clamp(0, 3),
     );
+    _tabListenerDisposer = homeCon.addListenerId(
+      'portfolio_tab',
+      _syncPortfolioTab,
+    );
+  }
+
+  void _syncPortfolioTab() {
+    if (!mounted || !Get.isRegistered<HomeController>()) return;
+    final target = Get.find<HomeController>().currentTabIndexPortfolio.clamp(
+      0,
+      _tabController.length - 1,
+    );
+    if (_tabController.index != target) {
+      _tabController.index = target;
+    }
   }
 
   @override
   void dispose() {
+    _tabListenerDisposer?.call();
     _tabController.dispose();
     super.dispose();
   }

@@ -1,8 +1,14 @@
+import 'dart:async';
+
 import 'package:candlesticks/candlesticks.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oms_shared/app/data/models/market_identifier.dart';
+import 'package:oms_shared/app/data/models/response/historical_volume.dart';
+import 'package:oms_shared/app/data/models/response/market_model.dart';
 import 'package:oms_shared/app/data/models/response/time_sales_model.dart';
+import 'package:trading_core/trading_core.dart';
 import 'package:oms_shared/app/data/repositories/home_repository.dart';
 import 'package:oms_shared/app/data/repositories/market_chart_repository.dart';
 import 'package:oms_shared/app/data/services/market_socket_service.dart';
@@ -18,6 +24,22 @@ import '../../../../helpers/fake_storage.dart';
 import '../../../../helpers/test_env.dart';
 
 class _Repo implements HomeRepository, MarketChartRepository {
+  Future<ApiResponse<PriceTableResponse>?> Function(
+    String tickerName,
+    MarketIdentifier orderBook,
+  )?
+  onHistoricalVolume;
+
+  @override
+  Future<ApiResponse<PriceTableResponse>?> getHistoricalVolume(
+    String tickerName,
+    MarketIdentifier orderBook,
+  ) {
+    final handler = onHistoricalVolume;
+    if (handler != null) return handler(tickerName, orderBook);
+    return Future.value(null);
+  }
+
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
@@ -316,4 +338,167 @@ void main() {
     expect(find.textContaining('No price history'), findsOne);
     await finish(tester);
   });
+
+  testWidgets(
+    '1D chart loads automatically and updates on stock switch without visiting Price Table',
+    (tester) async {
+      final repo = Get.find<HomeRepository>() as _Repo;
+      final requested = <String>[];
+      final responses = <MarketIdentifier, List<HistoricalVolume>>{
+        101: [
+          HistoricalVolume(
+            date: '2026-12-06',
+            open: 205,
+            high: 215,
+            low: 200,
+            close: 210,
+            volume: 1000,
+          ),
+          HistoricalVolume(
+            date: '2026-12-05',
+            open: 195,
+            high: 205,
+            low: 190,
+            close: 200,
+            volume: 900,
+          ),
+        ],
+        202: [
+          HistoricalVolume(
+            date: '2026-12-06',
+            open: 31,
+            high: 36,
+            low: 30,
+            close: 35,
+            volume: 5000,
+          ),
+          HistoricalVolume(
+            date: '2026-12-05',
+            open: 28,
+            high: 32,
+            low: 27,
+            close: 30,
+            volume: 4200,
+          ),
+        ],
+      };
+      repo.onHistoricalVolume = (ticker, ob) async {
+        requested.add('$ticker#$ob');
+        return ApiResponse.success(
+          PriceTableResponse(
+            data: responses[ob] ?? const [],
+            orderbook: ob,
+            success: true,
+            tickerName: ticker,
+          ),
+        );
+      };
+
+      const stockA = MarketModel(
+        orderBook: 101,
+        shortName: 'GP',
+        filterName: 'GP',
+      );
+      const stockB = MarketModel(
+        orderBook: 202,
+        shortName: 'ROBI',
+        filterName: 'ROBI',
+      );
+      home.marketData = stockA;
+
+      await pump(tester);
+      await tapTimeframe(tester, '1D');
+      await tester.pumpAndSettle();
+
+      expect(requested, ['GP#101']);
+      expect(find.text('210.00'), findsWidgets);
+
+      // Switch directly to Stock B (without ever opening Price Table tab).
+      await home.markerInfo(selectedMarket: stockB);
+      await tester.pumpAndSettle();
+
+      expect(requested, ['GP#101', 'ROBI#202']);
+      expect(find.text('35.00'), findsWidgets);
+      expect(find.text('210.00'), findsNothing);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'HistoricalVolumeController ignores stale response from previous stock and clears on empty',
+    (tester) async {
+      final repo = Get.find<HomeRepository>() as _Repo;
+      final stockACompleter = Completer<ApiResponse<PriceTableResponse>?>();
+      final stockBCompleter = Completer<ApiResponse<PriceTableResponse>?>();
+      repo.onHistoricalVolume = (ticker, ob) {
+        if (ob == 101) return stockACompleter.future;
+        if (ob == 202) return stockBCompleter.future;
+        return Future.value(
+          ApiResponse.success(
+            PriceTableResponse(
+              data: const [],
+              orderbook: ob,
+              success: true,
+              tickerName: ticker,
+            ),
+          ),
+        );
+      };
+
+      final history = Get.find<HistoricalVolumeController>();
+      final firstLoad = history.ensureLoadedFor('GP', 101);
+      final secondLoad = history.ensureLoadedFor('ROBI', 202);
+
+      // Newer stock B resolves first; older stock A resolves late.
+      stockBCompleter.complete(
+        ApiResponse.success(
+          PriceTableResponse(
+            data: [
+              HistoricalVolume(
+                date: '2026-12-06',
+                open: 31,
+                high: 36,
+                low: 30,
+                close: 35,
+                volume: 5000,
+              ),
+            ],
+            orderbook: 202,
+            success: true,
+            tickerName: 'ROBI',
+          ),
+        ),
+      );
+      await secondLoad;
+      stockACompleter.complete(
+        ApiResponse.success(
+          PriceTableResponse(
+            data: [
+              HistoricalVolume(
+                date: '2026-12-06',
+                open: 205,
+                high: 215,
+                low: 200,
+                close: 210,
+                volume: 1000,
+              ),
+            ],
+            orderbook: 101,
+            success: true,
+            tickerName: 'GP',
+          ),
+        ),
+      );
+      await firstLoad;
+
+      expect(history.tickerName, 'ROBI');
+      expect(history.allData.single.close, 35);
+
+      // Switching to a stock with empty history must clear stale rows.
+      await history.ensureLoadedFor('NEWCO', 303);
+      expect(history.allData, isEmpty);
+      expect(history.filteredData, isEmpty);
+      await finish(tester);
+    },
+  );
 }

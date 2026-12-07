@@ -42,6 +42,7 @@ class TradeConfirmOrders extends StatelessWidget {
   Widget build(BuildContext context) => SecureScreen(child: _page(context));
 
   Widget _page(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     // 🚀 গ্লোবাল GetBuilder রিমুভ করে দেওয়া হয়েছে! পেজটি এখন 100% স্ট্যাটিক ও ফাস্ট রেন্ডার হবে।
     return Scaffold(
       appBar: CustomAppBar(
@@ -69,7 +70,7 @@ class TradeConfirmOrders extends StatelessWidget {
                   children: [
                     Text(
                       "Confirm Order",
-                      style: Get.context!.textTheme.titleMedium?.copyWith(
+                      style: textTheme.titleMedium?.copyWith(
                         color: ColorConstants.white,
                         fontSize: AppDimens.space16,
                       ),
@@ -94,7 +95,7 @@ class TradeConfirmOrders extends StatelessWidget {
                           RichText(
                             text: TextSpan(
                               text: orderConfirm.marketData?.shortName ?? '',
-                              style: Get.context!.textTheme.bodySmall?.copyWith(
+                              style: textTheme.bodySmall?.copyWith(
                                 fontSize: AppDimens.space17,
                                 fontWeight: FontWeight.w700,
                                 color: ColorConstants.success,
@@ -103,19 +104,18 @@ class TradeConfirmOrders extends StatelessWidget {
                                 TextSpan(
                                   text:
                                       ' ${orderConfirm.marketData?.marketType ?? ""}',
-                                  style: Get.context!.textTheme.bodySmall
-                                      ?.copyWith(
-                                        fontWeight: FontWeight.w400,
-                                        fontSize: AppDimens.space12,
-                                        color: context.textColor,
-                                      ),
+                                  style: textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w400,
+                                    fontSize: AppDimens.space12,
+                                    color: context.textColor,
+                                  ),
                                 ),
                               ],
                             ),
                           ),
                           Text(
                             orderConfirm.marketData?.fullName ?? "",
-                            style: Get.context!.textTheme.bodySmall?.copyWith(
+                            style: textTheme.bodySmall?.copyWith(
                               color: context.textColor,
                               fontSize: AppDimens.space11,
                               fontWeight: FontWeight.w400,
@@ -145,9 +145,9 @@ class TradeConfirmOrders extends StatelessWidget {
                         horizontal: AppDimens.space5,
                       ),
                       child: Text(
-                        '${orderConfirm.sideType?.name}',
+                        orderConfirm.sideType?.name ?? '',
                         textAlign: TextAlign.center,
-                        style: Get.context!.textTheme.bodySmall?.copyWith(
+                        style: textTheme.bodySmall?.copyWith(
                           fontSize: AppDimens.space17,
                           fontWeight: FontWeight.w700,
                           color: ColorConstants.white,
@@ -178,7 +178,9 @@ class TradeConfirmOrders extends StatelessWidget {
                     if (AppConfig.hasBothExchanges) ...[
                       _TitleAndValueRowWidget(
                         title: "Exchange",
-                        value: Get.find<HomeController>().orderExchange,
+                        value:
+                            orderConfirm.exchange ??
+                            Get.find<HomeController>().orderExchange,
                       ),
                       AppSpace.spaceH10,
                     ],
@@ -242,9 +244,12 @@ class TradeConfirmOrders extends StatelessWidget {
                                 return CustomButton(
                                   isLoading: homeCon.isOrderConfirmLoading,
                                   onPressed: () {
+                                    final side = orderConfirm.sideType;
+                                    if (side == null) return;
                                     homeCon.orderConfirmSubmitted(
-                                      orderConfirm.sideType!,
+                                      side,
                                       ActionsType.ORDER,
+                                      confirmData: orderConfirm,
                                     );
                                   },
                                   title: "Confirm Order",
@@ -275,6 +280,7 @@ class _TitleAndValueRowWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return Container(
       padding: const EdgeInsets.only(bottom: AppDimens.space5),
       decoration: BoxDecoration(
@@ -293,14 +299,14 @@ class _TitleAndValueRowWidget extends StatelessWidget {
           children: [
             Text(
               title,
-              style: Get.context!.textTheme.titleSmall?.copyWith(
+              style: textTheme.titleSmall?.copyWith(
                 color: context.textColor,
                 fontSize: AppDimens.space14,
               ),
             ),
             Text(
               value,
-              style: Get.context!.textTheme.titleMedium?.copyWith(
+              style: textTheme.titleMedium?.copyWith(
                 color: context.textColor,
                 fontWeight: FontWeight.w700,
                 fontSize: AppDimens.space18,

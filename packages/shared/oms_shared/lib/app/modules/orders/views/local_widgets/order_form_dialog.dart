@@ -1,10 +1,10 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:getxify/getxify.dart';
 import 'package:broker_config/broker_config.dart' show StockExchange;
 
 import '../../../../core/utils/extensions/app_context.dart';
-import '../../../../core/utils/extensions/string_extensions.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
 import '../../../../core/utils/helpers/zero_price_input_formatter.dart';
 import '../../../../core/values/dimens.dart';
@@ -12,10 +12,9 @@ import '../../../../core/values/space.dart';
 import '../../../../data/enums/app_enum.dart';
 import '../../../../data/models/response/user_order.dart';
 import '../../../../data/services/exchange_service.dart';
+import '../../../../global_provider.dart';
 import '../../../../global_widgets/custom_dropdown.dart';
 import '../../../home/controllers/home_controller.dart';
-
-const _orderModifyDialogId = 'order_modify_dialog';
 
 // ----------------------------------------------------------------------
 //  Restored Function: showOrderFormDialog
@@ -45,12 +44,16 @@ class _OrderModifyDialog extends StatefulWidget {
 
 class _OrderModifyDialogState extends State<_OrderModifyDialog> {
   bool _hasQuantityError = false;
+  bool _isSubmitting = false;
+  bool _initializedDropdowns = false;
+  String? _selectedOrderType;
+  String? _selectedType;
+  String? _selectedValidity;
   late final TextEditingController _priceController;
+  late final ValueNotifier<String?> _orderTypeNotifier;
 
-  // The dialog's own fields: the Trade page (kept mounted under the dialog)
-  // uses HomeController's fields, and two live inputs on one controller made
-  // typing here also change the Trade page. Copied to HomeController on
-  // Submit, which reads them.
+  // Completely isolated from HomeController's Trade-tab controllers so typing,
+  // submitting, or cancelling here never mutates the kept-alive Trade page.
   late final TextEditingController _disclosedQtyController;
   late final TextEditingController _qtyController;
   late final TextEditingController _minQtyController;
@@ -70,6 +73,23 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
     _minQtyController = TextEditingController(
       text: "${widget.order.minQty ?? ''}",
     );
+    _orderTypeNotifier = ValueNotifier<String?>(null);
+  }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_initializedDropdowns) return;
+    _initializedDropdowns = true;
+    final container = ProviderScope.containerOf(context, listen: false);
+    final orderTypes = container.read(orderTypeProvider);
+    final validities = container.read(validityProvider);
+    final types = container.read(typeProvider);
+    final homeCon = Get.find<HomeController>();
+    _selectedOrderType = _matchOption(widget.order.ordType, orderTypes);
+    _selectedValidity = _matchOption(widget.order.timeInForce, validities);
+    _selectedType = _matchOption(homeCon.selectType, types);
+    _orderTypeNotifier.value = _selectedOrderType;
   }
 
   @override
@@ -78,7 +98,18 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
     _disclosedQtyController.dispose();
     _qtyController.dispose();
     _minQtyController.dispose();
+    _orderTypeNotifier.dispose();
     super.dispose();
+  }
+
+  String? _matchOption(String? raw, List<String> options) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final lower = trimmed.toLowerCase();
+    for (final option in options) {
+      if (option.toLowerCase() == lower) return option;
+    }
+    return null;
   }
 
   String? get _quantityErrorMessage {
@@ -116,30 +147,15 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
     final headerBgColor = isBuy ? HexColor("#22C665") : HexColor("#F70042");
     const headerTextColor = Colors.white;
 
-    return GetBuilder<HomeController>(
-      // Keep dialog form updates scoped to the overlay. Rebuilding the order
-      // list underneath an open dialog can detach its sliver/render children.
-      id: _orderModifyDialogId,
-      initState: (_) {
-        WidgetsBinding.instance.addPostFrameCallback((_) {
-          final homeCon = Get.find<HomeController>();
-          homeCon.selectOrderType = order.ordType?.toCapitalize();
-          homeCon.selectValidity = order.timeInForce?.toCapitalize();
-          homeCon.update([_orderModifyDialogId]);
-        });
-      },
-      builder: (homeCon) {
-        return AlertDialog(
-          shape: RoundedRectangleBorder(
-            borderRadius: BorderRadius.circular(12),
-          ),
-          contentPadding: EdgeInsets.zero,
-          content: SingleChildScrollView(
-            child: Builder(
-              builder: (context) {
-                return Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
+    // Pure local StatefulWidget state: zero coupling to HomeController rebuilds
+    // so the dialog overlay never races with order list or Trade tab updates.
+    return AlertDialog(
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+      contentPadding: EdgeInsets.zero,
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
                     // Header
                     Container(
                       alignment: Alignment.center,
@@ -153,11 +169,12 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                       ),
                       child: Text(
                         "${order.side ?? 'ORDER'} MODIFY",
-                        style: Get.context!.textTheme.titleMedium?.copyWith(
-                          color: headerTextColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: AppDimens.space17,
-                        ),
+                        style: Theme.of(context).textTheme.titleMedium
+                            ?.copyWith(
+                              color: headerTextColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: AppDimens.space17,
+                            ),
                       ),
                     ),
                     AppSpace.spaceH10,
@@ -173,13 +190,11 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                             child: OrderTypeDropdownListWidget(
                               valueChanged: (String? value) {
                                 if (value != null) {
-                                  homeCon.selectOrderType = value;
-                                  homeCon.update([_orderModifyDialogId]);
+                                  setState(() => _selectedOrderType = value);
+                                  _orderTypeNotifier.value = value;
                                 }
                               },
-                              selectedValueNotifier: ValueNotifier<String?>(
-                                homeCon.selectOrderType,
-                              ),
+                              selectedValueNotifier: _orderTypeNotifier,
                             ),
                           ),
                           AppSpace.spaceW10,
@@ -193,11 +208,10 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                               child: TypeDropdownListWidget(
                                 valueChanged: (String? value) {
                                   if (value != null) {
-                                    homeCon.selectType = value;
-                                    homeCon.update([_orderModifyDialogId]);
+                                    setState(() => _selectedType = value);
                                   }
                                 },
-                                value: homeCon.selectType,
+                                value: _selectedType,
                               ),
                             ),
                           ),
@@ -256,11 +270,10 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                               child: ValidityDropdownListWidget(
                                 valueChanged: (String? value) {
                                   if (value != null) {
-                                    homeCon.selectValidity = value;
-                                    homeCon.update([_orderModifyDialogId]);
+                                    setState(() => _selectedValidity = value);
                                   }
                                 },
-                                value: homeCon.selectValidity,
+                                value: _selectedValidity,
                               ),
                             ),
                           ),
@@ -437,7 +450,9 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                                         ),
                                         hintText: "0.00",
                                       ),
-                                      style: Get.context!.textTheme.titleLarge
+                                      style: Theme.of(context)
+                                          .textTheme
+                                          .titleLarge
                                           ?.copyWith(
                                             fontSize: AppDimens.space19,
                                             fontWeight: FontWeight.w600,
@@ -494,13 +509,10 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                         children: [
                           OutlinedButton(
                             onPressed: () {
+                              if (_isSubmitting) return;
+                              _isSubmitting = true;
+                              FocusManager.instance.primaryFocus?.unfocus();
                               Get.back();
-                              homeCon.selectOrderType = null;
-                              homeCon.disclosedQtyTextEditField.clear();
-                              homeCon.selectValidity = null;
-                              homeCon.qtyTextEditField.clear();
-                              homeCon.minQtyTextEditField.clear();
-                              homeCon.tradPriceTextEditField.clear();
                             },
                             style: OutlinedButton.styleFrom(
                               side: BorderSide(
@@ -518,31 +530,45 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                           AppSpace.spaceW10,
                           ElevatedButton(
                             onPressed: () {
+                              if (_isSubmitting) return;
                               final quantityError = _quantityErrorMessage;
                               if (quantityError != null) {
                                 _showQuantityError(quantityError);
                                 return;
                               }
                               _clearQuantityError();
+                              _isSubmitting = true;
 
-                              var orderConfirm = isBuy
+                              // Capture dialog values before disposing/popping
+                              // so the Trade page's live controllers are never
+                              // mutated mid-transition.
+                              final orderConfirm = isBuy
                                   ? SideType2.BUY
                                   : SideType2.SELL;
-                              homeCon.disclosedQtyTextEditField.text =
+                              final disclosedQtyText =
                                   _disclosedQtyController.text;
-                              homeCon.qtyTextEditField.text =
-                                  _qtyController.text;
-                              homeCon.minQtyTextEditField.text =
-                                  _minQtyController.text;
-                              homeCon.tradPriceTextEditField.text =
-                                  _priceController.text;
+                              final qtyText = _qtyController.text;
+                              final minQtyText = _minQtyController.text;
+                              final priceText = _priceController.text;
+                              final orderType = _selectedOrderType;
+
+                              FocusManager.instance.primaryFocus?.unfocus();
                               Get.back();
-                              homeCon.orderConfirmSubmittedReplaceOrder(
-                                orderConfirm,
-                                ActionsType.REPLACE_ORDER,
-                                order: order,
-                                scope: widget.scope,
-                              );
+                              WidgetsBinding.instance.addPostFrameCallback((_) {
+                                if (!Get.isRegistered<HomeController>()) return;
+                                Get.find<HomeController>()
+                                    .orderConfirmSubmittedReplaceOrder(
+                                      orderConfirm,
+                                      ActionsType.REPLACE_ORDER,
+                                      order: order,
+                                      scope: widget.scope,
+                                      priceText: priceText,
+                                      qtyText: qtyText,
+                                      disclosedQtyText: disclosedQtyText,
+                                      minQtyText: minQtyText,
+                                      orderType: orderType,
+                                    );
+                              });
                             },
                             style: ElevatedButton.styleFrom(
                               backgroundColor: headerBgColor,
@@ -559,13 +585,9 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                         ],
                       ),
                     ),
-                  ],
-                );
-              },
-            ),
-          ),
-        );
-      },
+          ],
+        ),
+      ),
     );
   }
 }

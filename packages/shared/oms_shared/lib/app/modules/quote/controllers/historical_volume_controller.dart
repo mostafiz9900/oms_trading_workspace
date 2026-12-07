@@ -25,6 +25,10 @@ class HistoricalVolumeController extends GetxController {
   String errorMessage = '';
   String tickerName = '';
   MarketIdentifier orderbook = 0;
+  int _loadSeq = 0;
+  String _activeTicket = '';
+  MarketIdentifier _activeOrderbook = 0;
+  bool _hasLoadedActive = false;
 
   // Data
   List<HistoricalVolume> allData = [];
@@ -59,16 +63,19 @@ class HistoricalVolumeController extends GetxController {
 
   final homeController = Get.find<HomeController>();
 
+  String get _currentHomeTicket {
+    final fln = homeController.marketData.filterName?.trim();
+    if (fln != null && fln.isNotEmpty) return fln;
+    return homeController.marketData.shortName?.trim() ?? '';
+  }
+
   @override
   void onInit() {
     super.onInit();
     printLog(
       'init history volume controller:::::${homeController.marketData.shortName}',
     );
-    loadData(
-      homeController.marketData.filterName ?? '',
-      homeController.marketData.orderBook ?? 0,
-    );
+    ensureLoadedFor(_currentHomeTicket, homeController.marketData.orderBook ?? 0);
   }
 
   void updateUI() {
@@ -80,16 +87,69 @@ class HistoricalVolumeController extends GetxController {
     update();
   }
 
+  void clearData() {
+    _loadSeq++;
+    _activeTicket = '';
+    _activeOrderbook = 0;
+    _hasLoadedActive = false;
+    isLoading = false;
+    errorMessage = '';
+    tickerName = '';
+    orderbook = 0;
+    allData = [];
+    filteredData = [];
+    updateUI();
+  }
+
+  /// Ensures daily price history is loaded for [ticket] / [orderbookId].
+  /// No-ops if the exact same stock is already loaded or currently loading,
+  /// avoiding duplicate API calls across Details → Chart and Price Table.
+  Future<void> ensureLoadedFor(
+    String ticket,
+    MarketIdentifier orderbookId,
+  ) async {
+    final cleanTicket = ticket.trim();
+    if (orderbookId == 0 && cleanTicket.isEmpty) return;
+    if (_activeOrderbook == orderbookId &&
+        _activeTicket == cleanTicket &&
+        (isLoading || _hasLoadedActive)) {
+      return;
+    }
+    await loadData(cleanTicket, orderbookId);
+  }
+
   Future<void> loadData(String ticket, MarketIdentifier orderbookId) async {
+    final cleanTicket = ticket.trim();
+    if (orderbookId == 0 && cleanTicket.isEmpty) {
+      clearData();
+      return;
+    }
+
+    final instrumentChanged =
+        _activeOrderbook != orderbookId || _activeTicket != cleanTicket;
+    final seq = ++_loadSeq;
+    _activeTicket = cleanTicket;
+    _activeOrderbook = orderbookId;
+    _hasLoadedActive = false;
+
+    if (instrumentChanged) {
+      allData = [];
+      filteredData = [];
+      tickerName = '';
+      orderbook = 0;
+    }
+
     try {
       isLoading = true;
       errorMessage = '';
       updateUI();
 
       final response = await repository.getHistoricalVolume(
-        ticket,
+        cleanTicket,
         orderbookId,
       );
+
+      if (isClosed || seq != _loadSeq) return;
 
       if (response != null) {
         allData = response.data?.data ?? [];
@@ -98,10 +158,10 @@ class HistoricalVolumeController extends GetxController {
         _applyDaysFilter();
 
         tickerName = response.data?.tickerName ?? '';
-        orderbook = response.data?.orderbook ?? 0;
+        orderbook = response.data?.orderbook ?? orderbookId;
 
-        if (response.data!.data.isNotEmpty) {
-          final prices = response.data!.data.map((d) => d.close).toList();
+        if (allData.isNotEmpty) {
+          final prices = allData.map((d) => d.close).toList();
           if (prices.isNotEmpty) {
             minPrice = prices.reduce((a, b) => a < b ? a : b);
             maxPriceVar = prices.reduce((a, b) => a > b ? a : b);
@@ -109,14 +169,20 @@ class HistoricalVolumeController extends GetxController {
           }
         }
 
+        _hasLoadedActive = true;
         isLoading = false;
         updateUI();
       } else {
+        allData = [];
+        filteredData = [];
         errorMessage = 'Failed to load data';
         isLoading = false;
         updateUI();
       }
     } catch (e) {
+      if (isClosed || seq != _loadSeq) return;
+      allData = [];
+      filteredData = [];
       errorMessage = 'Error: $e';
       isLoading = false;
       updateUI();
@@ -124,7 +190,10 @@ class HistoricalVolumeController extends GetxController {
   }
 
   void _applyDaysFilter() {
-    if (allData.isEmpty) return;
+    if (allData.isEmpty) {
+      filteredData = [];
+      return;
+    }
 
     // Sort by date first (newest first)
     final sortedData = List<HistoricalVolume>.from(allData);
@@ -295,10 +364,7 @@ class HistoricalVolumeController extends GetxController {
   }
 
   void refreshData() {
-    loadData(
-      homeController.marketData.filterName ?? '',
-      homeController.marketData.orderBook ?? 0,
-    );
+    loadData(_currentHomeTicket, homeController.marketData.orderBook ?? 0);
   }
 
   // ==========================================

@@ -1,26 +1,143 @@
-import 'package:oms_shared/app/modules/orders/views/order_details_view.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:broker_config/broker_config.dart' show StockExchange;
 import 'package:getxify/getxify.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:oms_shared/app/modules/orders/views/order_details_view.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/helpers/app_helper.dart';
+import '../../../../core/values/app_config.dart';
 import '../../../../core/values/colors.dart';
 import '../../../../core/values/constants.dart';
-import '../../../../core/values/app_config.dart';
 import '../../../../core/values/space.dart';
 import '../../../../data/enums/app_enum.dart';
 import '../../../../data/models/response/user_order.dart';
 import '../../../../data/services/exchange_service.dart';
-import '../../../../global_widgets/custom_container.dart';
-import '../../../home/controllers/home_controller.dart';
 import '../../../../global_widgets/confirm_dialog.dart';
-import 'order_form_dialog.dart';
+import '../../../../global_widgets/custom_container.dart';
 import '../../../../global_widgets/loaders/order_list_loader.dart';
+import '../../../../global_widgets/visible_get_builder.dart';
+import '../../../home/controllers/home_controller.dart';
+import 'order_form_dialog.dart';
+
+/// Precomputed row data for the Order List so scroll frames never re-parse
+/// timestamps or collide on duplicate backend order IDs.
+class OrderRowViewModel {
+  const OrderRowViewModel({
+    required this.order,
+    required this.rowKey,
+    required this.formattedTime,
+  });
+
+  final UserOrder order;
+  final String rowKey;
+  final String formattedTime;
+}
+
+/// Memoizes the filtered, sorted order list and formatted local timestamps.
+///
+/// Recomputes only when the source list reference/length, exchange,
+/// instrument filter, sort direction, or multi-exchange config changes —
+/// skipping redundant clone/filter/sort work on view toggles and unrelated
+/// rebuilds.
+class OrderListViewCache {
+  static const int _maxCachedTimestamps = 500;
+
+  List<UserOrder>? _lastRawOrders;
+  int _lastRawLength = -1;
+  StockExchange? _lastExchange;
+  String? _lastInstrument;
+  bool? _lastIsAsc;
+  bool? _lastHasBothExchanges;
+  List<OrderRowViewModel> _cachedItems = const [];
+
+  final Map<String, String> _formattedTimeCache = <String, String>{};
+
+  String formatTimestamp(String? rawTimestamp) {
+    if (rawTimestamp == null || rawTimestamp.isEmpty) return '';
+    final cached = _formattedTimeCache[rawTimestamp];
+    if (cached != null) return cached;
+
+    if (_formattedTimeCache.length >= _maxCachedTimestamps) {
+      _formattedTimeCache.clear();
+    }
+    final formatted = Helpers.convertTimestampToLocalTime(rawTimestamp) ?? '';
+    _formattedTimeCache[rawTimestamp] = formatted;
+    return formatted;
+  }
+
+  List<OrderRowViewModel> resolve({
+    required List<UserOrder>? rawOrders,
+    required StockExchange selectedExchange,
+    required String selectedInstrument,
+    required bool isAsc,
+    required StockExchange Function(UserOrder) exchangeOfOrder,
+  }) {
+    final hasBothExchanges = AppConfig.hasBothExchanges;
+    final currentLength = rawOrders?.length ?? 0;
+
+    if (identical(_lastRawOrders, rawOrders) &&
+        _lastRawLength == currentLength &&
+        _lastExchange == selectedExchange &&
+        _lastInstrument == selectedInstrument &&
+        _lastIsAsc == isAsc &&
+        _lastHasBothExchanges == hasBothExchanges) {
+      return _cachedItems;
+    }
+
+    final filtered = <UserOrder>[];
+    if (rawOrders != null) {
+      final filterInstrument = selectedInstrument != 'All';
+      for (final order in rawOrders) {
+        if (hasBothExchanges && exchangeOfOrder(order) != selectedExchange) {
+          continue;
+        }
+        if (filterInstrument && order.name != selectedInstrument) {
+          continue;
+        }
+        filtered.add(order);
+      }
+    }
+
+    filtered.sort((a, b) {
+      final timeA = a.transactTime ?? '';
+      final timeB = b.transactTime ?? '';
+      return isAsc ? timeA.compareTo(timeB) : timeB.compareTo(timeA);
+    });
+
+    final seenKeys = <String, int>{};
+    final items = List<OrderRowViewModel>.generate(filtered.length, (index) {
+      final order = filtered[index];
+      final baseKey =
+          (order.clientOrderId != null && order.clientOrderId!.isNotEmpty)
+          ? order.clientOrderId!
+          : (order.orderId != null && order.orderId!.isNotEmpty)
+          ? order.orderId!
+          : 'order_$index';
+      final count = seenKeys.update(baseKey, (v) => v + 1, ifAbsent: () => 0);
+      final uniqueKey = count == 0 ? baseKey : '${baseKey}_$count';
+
+      return OrderRowViewModel(
+        order: order,
+        rowKey: uniqueKey,
+        formattedTime: formatTimestamp(order.transactTime),
+      );
+    }, growable: false);
+
+    _lastRawOrders = rawOrders;
+    _lastRawLength = currentLength;
+    _lastExchange = selectedExchange;
+    _lastInstrument = selectedInstrument;
+    _lastIsAsc = isAsc;
+    _lastHasBothExchanges = hasBothExchanges;
+    _cachedItems = items;
+    return items;
+  }
+}
 
 // ----------------------------------------------------------------------
-//  ৩. Main Order History Widget
+//  Standalone Order History Widget (kept for direct callers/tests)
 // ----------------------------------------------------------------------
-class OrderHistoryWidget extends StatelessWidget {
+class OrderHistoryWidget extends StatefulWidget {
   final bool isActionViewExpanded;
   final VoidCallback onToggleView;
 
@@ -31,46 +148,36 @@ class OrderHistoryWidget extends StatelessWidget {
   });
 
   @override
+  State<OrderHistoryWidget> createState() => _OrderHistoryWidgetState();
+}
+
+class _OrderHistoryWidgetState extends State<OrderHistoryWidget> {
+  final OrderListViewCache _cache = OrderListViewCache();
+
+  @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     // The portfolio's DSE/CSE switch changes an Rx value. Observe it here so
     // this kept-alive tab filters again even when its controller isn't updated.
     return Obx(() {
       final selectedExchange = ExchangeService.currentFor(
         ExchangeScope.portfolio,
       );
-      return GetBuilder<HomeController>(
+      return VisibleGetBuilder<HomeController>(
         id: AppConstants.orderList,
         builder: (homeCotByOrder) {
           if (homeCotByOrder.isLoadingUserOrder) {
             return const OrderListLoader();
           }
 
-          List<UserOrder?> orders = List.from(
-            homeCotByOrder.userOrder.data ?? [],
+          final isAsc = homeCotByOrder.isAscendingOrderList;
+          final items = _cache.resolve(
+            rawOrders: homeCotByOrder.userOrder.data,
+            selectedExchange: selectedExchange,
+            selectedInstrument: homeCotByOrder.selectedInstrument,
+            isAsc: isAsc,
+            exchangeOfOrder: homeCotByOrder.exchangeOfOrder,
           );
-
-          if (AppConfig.hasBothExchanges) {
-            orders = orders
-                .where(
-                  (order) =>
-                      order != null &&
-                      homeCotByOrder.exchangeOfOrder(order) == selectedExchange,
-                )
-                .toList();
-          }
-
-          if (homeCotByOrder.selectedInstrument != 'All') {
-            orders = orders
-                .where((o) => o?.name == homeCotByOrder.selectedInstrument)
-                .toList();
-          }
-
-          bool isAsc = homeCotByOrder.isAscendingOrderList;
-          orders.sort((a, b) {
-            String timeA = a?.transactTime ?? '';
-            String timeB = b?.transactTime ?? '';
-            return isAsc ? timeA.compareTo(timeB) : timeB.compareTo(timeA);
-          });
 
           return Column(
             children: [
@@ -81,8 +188,8 @@ class OrderHistoryWidget extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
                     Text(
-                      'Total Orders: ${orders.length}',
-                      style: Get.context!.textTheme.bodyMedium?.copyWith(
+                      'Total Orders: ${items.length}',
+                      style: textTheme.bodyMedium?.copyWith(
                         fontWeight: FontWeight.w500,
                       ),
                     ),
@@ -90,7 +197,7 @@ class OrderHistoryWidget extends StatelessWidget {
                       children: [
                         // 👈 View Toggle Button
                         InkWell(
-                          onTap: onToggleView,
+                          onTap: widget.onToggleView,
                           borderRadius: BorderRadius.circular(6),
                           child: Container(
                             padding: const .symmetric(
@@ -100,16 +207,16 @@ class OrderHistoryWidget extends StatelessWidget {
                             decoration: BoxDecoration(
                               border: Border.all(color: hexToColor("#DFDFDF")),
                               borderRadius: BorderRadius.circular(6),
-                              color: isActionViewExpanded
+                              color: widget.isActionViewExpanded
                                   ? context.buttonColor.withAlpha(26)
                                   : Colors.transparent,
                             ),
                             child: Icon(
-                              isActionViewExpanded
+                              widget.isActionViewExpanded
                                   ? Icons.splitscreen
                                   : Icons.menu_open,
                               size: 16,
-                              color: isActionViewExpanded
+                              color: widget.isActionViewExpanded
                                   ? context.buttonColor
                                   : context.textColor,
                             ),
@@ -143,8 +250,9 @@ class OrderHistoryWidget extends StatelessWidget {
                                 const SizedBox(width: 4),
                                 Text(
                                   isAsc ? 'Asc' : 'Des',
-                                  style: Get.context!.textTheme.bodySmall
-                                      ?.copyWith(fontWeight: FontWeight.w400),
+                                  style: textTheme.bodySmall?.copyWith(
+                                    fontWeight: FontWeight.w400,
+                                  ),
                                 ),
                               ],
                             ),
@@ -158,35 +266,22 @@ class OrderHistoryWidget extends StatelessWidget {
 
               //  Main ListView
               Expanded(
-                child: orders.isEmpty
+                child: items.isEmpty
                     ? const Center(child: Text('No orders found'))
                     : ListView.builder(
-                        itemCount: orders.length,
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+                        itemCount: items.length,
                         itemBuilder: (context, index) {
-                          UserOrder? order = orders[index];
-                          if (order == null) return const SizedBox();
-
-                          double total =
-                              (order.sentQty ?? 0) *
-                              (order.limit ?? 0).toDouble();
-                          String totalFormatted = total.toStringAsFixed(1);
-
-                          //  Render Original OR New Row based on state
-                          if (!isActionViewExpanded) {
-                            return _buildOriginalRow(
-                              context,
-                              order,
-                              homeCotByOrder,
-                              totalFormatted,
-                            );
-                          } else {
-                            return _buildNewRow(
-                              context,
-                              order,
-                              homeCotByOrder,
-                              totalFormatted,
-                            );
-                          }
+                          final item = items[index];
+                          return RepaintBoundary(
+                            key: ValueKey(item.rowKey),
+                            child: OrderHistoryRow(
+                              order: item.order,
+                              formattedTime: item.formattedTime,
+                              homeCotByOrder: homeCotByOrder,
+                              isActionViewExpanded: widget.isActionViewExpanded,
+                            ),
+                          );
                         },
                       ),
               ),
@@ -196,17 +291,39 @@ class OrderHistoryWidget extends StatelessWidget {
       );
     });
   }
+}
+
+// ----------------------------------------------------------------------
+//  Single Order Row (Original 3-Dot OR Expanded Action Wrap)
+// ----------------------------------------------------------------------
+class OrderHistoryRow extends StatelessWidget {
+  const OrderHistoryRow({
+    super.key,
+    required this.order,
+    required this.formattedTime,
+    required this.homeCotByOrder,
+    required this.isActionViewExpanded,
+  });
+
+  final UserOrder order;
+  final String formattedTime;
+  final HomeController homeCotByOrder;
+  final bool isActionViewExpanded;
+
+  @override
+  Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    if (!isActionViewExpanded) {
+      return _buildOriginalRow(context, textTheme);
+    }
+    return _buildNewRow(context, textTheme);
+  }
 
   // ----------------------------------------------------------------------
   //  Original Row Widget (Flex 4, 2, 4 with 3-Dots)
   // ----------------------------------------------------------------------
-  Widget _buildOriginalRow(
-    BuildContext context,
-    UserOrder order,
-    HomeController homeCotByOrder,
-    String totalFormatted,
-  ) {
-    bool isExpired = order.status?.trim().toLowerCase() == 'expired';
+  Widget _buildOriginalRow(BuildContext context, TextTheme textTheme) {
+    final bool isExpired = order.status?.trim().toLowerCase() == 'expired';
 
     return CustomContainerWidget(
       backgroundColor: context.tapBg,
@@ -225,16 +342,16 @@ class OrderHistoryWidget extends StatelessWidget {
                   Text(
                     order.name ?? "",
                     maxLines: 1,
-                    style: Get.context!.textTheme.titleLarge?.copyWith(
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w700,
                       fontSize: 14,
                       color: context.textColor,
                     ),
                   ),
                   Text(
-                    Helpers.convertTimestampToLocalTime(order.transactTime) ??
-                        '',
-                    style: Get.context!.textTheme.bodyLarge?.copyWith(
+                    formattedTime,
+                    style: textTheme.bodyLarge?.copyWith(
                       fontWeight: FontWeight.w400,
                       fontSize: 12,
                     ),
@@ -242,7 +359,7 @@ class OrderHistoryWidget extends StatelessWidget {
                   RichText(
                     text: TextSpan(
                       text: order.side ?? "",
-                      style: Get.context!.textTheme.bodyLarge?.copyWith(
+                      style: textTheme.bodyLarge?.copyWith(
                         fontWeight: FontWeight.w600,
                         fontSize: 12,
                         color: order.side == "BUY"
@@ -254,7 +371,7 @@ class OrderHistoryWidget extends StatelessWidget {
                           text: order.ordType == null
                               ? ""
                               : ' (${order.ordType ?? ""})',
-                          style: Get.context!.textTheme.bodyLarge?.copyWith(
+                          style: textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.w500,
                             fontSize: 12,
                             color: context.textColor,
@@ -277,7 +394,7 @@ class OrderHistoryWidget extends StatelessWidget {
               children: [
                 Text(
                   '${order.sentQty ?? ""}',
-                  style: Get.context!.textTheme.titleLarge?.copyWith(
+                  style: textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
                     fontSize: 12,
                     color: context.buttonColor,
@@ -285,14 +402,14 @@ class OrderHistoryWidget extends StatelessWidget {
                 ),
                 Text(
                   '${order.limit ?? ""}',
-                  style: Get.context!.textTheme.bodyLarge?.copyWith(
+                  style: textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w500,
                     fontSize: 12,
                   ),
                 ),
                 Text(
                   '${order.remainingQty ?? ""}',
-                  style: Get.context!.textTheme.bodyLarge?.copyWith(
+                  style: textTheme.bodyLarge?.copyWith(
                     fontWeight: FontWeight.w500,
                     fontSize: 12,
                   ),
@@ -315,7 +432,7 @@ class OrderHistoryWidget extends StatelessWidget {
                   ),
                   child: Text(
                     order.status ?? "",
-                    style: Get.context!.textTheme.titleLarge?.copyWith(
+                    style: textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w400,
                       fontSize: 10,
                       color: ColorConstants.white,
@@ -332,7 +449,7 @@ class OrderHistoryWidget extends StatelessWidget {
                   child: Text(
                     order.orderStatus ?? "",
                     maxLines: 2,
-                    style: Get.context!.textTheme.titleLarge?.copyWith(
+                    style: textTheme.titleLarge?.copyWith(
                       fontWeight: FontWeight.w400,
                       fontSize: 10,
                       color: ColorConstants.white,
@@ -359,15 +476,10 @@ class OrderHistoryWidget extends StatelessWidget {
   }
 
   // ----------------------------------------------------------------------
-  //  New Row Widget (Flex 4, 3, 3 with Status Check & Action Wrap)[cite: 9]
+  //  New Row Widget (Flex 4, 3, 3 with Status Check & Action Wrap)
   // ----------------------------------------------------------------------
-  Widget _buildNewRow(
-    BuildContext context,
-    UserOrder order,
-    HomeController homeCotByOrder,
-    String totalFormatted,
-  ) {
-    bool isExpired = order.status?.trim().toLowerCase() == 'expired';
+  Widget _buildNewRow(BuildContext context, TextTheme textTheme) {
+    final bool isExpired = order.status?.trim().toLowerCase() == 'expired';
 
     return Container(
       margin: const .symmetric(vertical: 4, horizontal: 4),
@@ -395,7 +507,8 @@ class OrderHistoryWidget extends StatelessWidget {
                       Text(
                         order.name ?? "",
                         maxLines: 1,
-                        style: Get.context!.textTheme.titleLarge?.copyWith(
+                        overflow: TextOverflow.ellipsis,
+                        style: textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                           fontSize: 14,
                           color: context.textColor,
@@ -403,11 +516,8 @@ class OrderHistoryWidget extends StatelessWidget {
                       ),
                       const SizedBox(height: 2),
                       Text(
-                        Helpers.convertTimestampToLocalTime(
-                              order.transactTime,
-                            ) ??
-                            '',
-                        style: Get.context!.textTheme.bodyLarge?.copyWith(
+                        formattedTime,
+                        style: textTheme.bodyLarge?.copyWith(
                           fontWeight: FontWeight.w400,
                           fontSize: 11,
                         ),
@@ -416,7 +526,7 @@ class OrderHistoryWidget extends StatelessWidget {
                       RichText(
                         text: TextSpan(
                           text: order.side ?? "",
-                          style: Get.context!.textTheme.bodyLarge?.copyWith(
+                          style: textTheme.bodyLarge?.copyWith(
                             fontWeight: FontWeight.w700,
                             fontSize: 12,
                             color: order.side == "BUY"
@@ -428,7 +538,7 @@ class OrderHistoryWidget extends StatelessWidget {
                               text: order.ordType == null
                                   ? ""
                                   : ' (${order.ordType ?? ""})',
-                              style: Get.context!.textTheme.bodyLarge?.copyWith(
+                              style: textTheme.bodyLarge?.copyWith(
                                 fontWeight: FontWeight.w500,
                                 fontSize: 11,
                                 color: context.textColor.withAlpha(179),
@@ -449,7 +559,7 @@ class OrderHistoryWidget extends StatelessWidget {
                     children: [
                       Text(
                         '${order.sentQty ?? ""}', //exequite qty = cumQty, price =limit,terget qty = sentQty,
-                        style: Get.context!.textTheme.titleLarge?.copyWith(
+                        style: textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                           fontSize: 13,
                           color: context.buttonColor,
@@ -458,7 +568,7 @@ class OrderHistoryWidget extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         '${order.limit ?? ""}',
-                        style: Get.context!.textTheme.bodyLarge?.copyWith(
+                        style: textTheme.bodyLarge?.copyWith(
                           fontWeight: FontWeight.w500,
                           fontSize: 12,
                         ),
@@ -466,7 +576,7 @@ class OrderHistoryWidget extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         "${order.remainingQty}",
-                        style: Get.context!.textTheme.bodyLarge?.copyWith(
+                        style: textTheme.bodyLarge?.copyWith(
                           fontWeight: FontWeight.w600,
                           fontSize: 11,
                           color: context.textColor.withAlpha(204),
@@ -484,7 +594,7 @@ class OrderHistoryWidget extends StatelessWidget {
                     children: [
                       Text(
                         order.status ?? "",
-                        style: Get.context!.textTheme.titleLarge?.copyWith(
+                        style: textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w800,
                           fontSize: 12,
                           color: ColorConstants
@@ -496,7 +606,7 @@ class OrderHistoryWidget extends StatelessWidget {
                         order.orderStatus ?? "",
                         maxLines: 2,
                         textAlign: TextAlign.right,
-                        style: Get.context!.textTheme.titleLarge?.copyWith(
+                        style: textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                           fontSize: 11,
                           color: ColorConstants
@@ -508,7 +618,7 @@ class OrderHistoryWidget extends StatelessWidget {
                         order.execution ?? "",
                         maxLines: 2,
                         textAlign: TextAlign.right,
-                        style: Get.context!.textTheme.titleLarge?.copyWith(
+                        style: textTheme.titleLarge?.copyWith(
                           fontWeight: FontWeight.w700,
                           fontSize: 11,
                           color: order.side == "BUY"
@@ -553,11 +663,12 @@ class _Original3DotMenu extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
     return GestureDetector(
       onTapDown: (TapDownDetails details) {
         final position = details.globalPosition;
-        var status = order.status ?? '';
-        var orderStatus = order.orderStatus ?? '';
+        final status = order.status ?? '';
+        final orderStatus = order.orderStatus ?? '';
         final bool isDuplicateDisabled =
             status == 'Expired' ||
             orderStatus == 'REJECTED' ||
@@ -577,7 +688,7 @@ class _Original3DotMenu extends StatelessWidget {
           color: ColorConstants.primaryColor,
           items: [
             if (!status.contains('Terminated') && !status.contains('Done')) ...[
-              _buildMenuItem(0, Icons.edit, 'Modify', () {
+              _buildMenuItem(0, Icons.edit, 'Modify', textTheme, () {
                 if (!homeCotByOrder.canActOnOrder(
                   order,
                   scope: ExchangeScope.portfolio,
@@ -589,13 +700,11 @@ class _Original3DotMenu extends StatelessWidget {
                     ),
                   );
                 } else if (order.side == 'BUY' || order.side == 'SELL') {
-                  Get.back();
                   showOrderFormDialog(order, scope: ExchangeScope.portfolio);
                 }
               }),
               if (!orderStatus.contains('CANCELED'))
-                _buildMenuItem(2, Icons.cancel, 'Cancel Order', () {
-                  Get.back();
+                _buildMenuItem(2, Icons.cancel, 'Cancel Order', textTheme, () {
                   Helpers.showCustomDialog(
                     context,
                     child: ConfirmDialog(
@@ -613,14 +722,13 @@ class _Original3DotMenu extends StatelessWidget {
                 }),
             ],
             if (!isDuplicateDisabled) ...[
-              _buildMenuItem(1, Icons.copy, 'Duplicate', () {
+              _buildMenuItem(1, Icons.copy, 'Duplicate', textTheme, () {
                 Helpers.showCustomDialog(
                   context,
                   child: ConfirmDialog(
                     title: 'Duplicate Confirmation',
                     message: 'Are you sure?',
                     onConfirm: () {
-                      Get.back();
                       homeCotByOrder.orderDuplicateSubmitted(
                         ActionsType.ORDER,
                         order: order,
@@ -631,8 +739,7 @@ class _Original3DotMenu extends StatelessWidget {
                 );
               }),
             ],
-            _buildMenuItem(5, Icons.list_alt, 'Order Status', () {
-              Get.back();
+            _buildMenuItem(5, Icons.list_alt, 'Order Status', textTheme, () {
               Helpers.showCustomDialog(
                 context,
                 child: ConfirmDialog(
@@ -644,7 +751,6 @@ class _Original3DotMenu extends StatelessWidget {
                       'Remaining Qty : ${order.leavesQty ?? 0}\n'
                       'Price : ৳${order.limit ?? 0.0}',
                   onConfirm: () {
-                    Get.back();
                     homeCotByOrder.orderStatusChangeConfirmSubmitted(
                       ActionsType.ORDER_STATUS,
                       order,
@@ -654,11 +760,16 @@ class _Original3DotMenu extends StatelessWidget {
                 ),
               );
             }),
-            _buildMenuItem(6, Icons.info_outline, 'Order Details', () {
-              Get.back();
-              Get.to(() => OrderDetailsView(userOrder: order));
-            }),
-            _buildMenuItem(7, Icons.close, 'Close', () {}),
+            _buildMenuItem(
+              6,
+              Icons.info_outline,
+              'Order Details',
+              textTheme,
+              () {
+                Get.to(() => OrderDetailsView(userOrder: order));
+              },
+            ),
+            _buildMenuItem(7, Icons.close, 'Close', textTheme, () {}),
           ],
         );
       },
@@ -670,6 +781,7 @@ class _Original3DotMenu extends StatelessWidget {
     int value,
     IconData icon,
     String text,
+    TextTheme textTheme,
     VoidCallback onTap,
   ) {
     return PopupMenuItem<int>(
@@ -681,9 +793,7 @@ class _Original3DotMenu extends StatelessWidget {
           const SizedBox(width: 12),
           Text(
             text,
-            style: Get.context!.textTheme.bodyMedium!.copyWith(
-              color: Colors.white,
-            ),
+            style: textTheme.bodyMedium?.copyWith(color: Colors.white),
           ),
         ],
       ),
@@ -705,8 +815,8 @@ class _OrderActionWrapWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var status = order.status ?? "";
-    var orderStatus = order.orderStatus ?? "";
+    final status = order.status ?? "";
+    final orderStatus = order.orderStatus ?? "";
 
     final bool isDuplicateDisabled =
         status == 'Expired' ||
@@ -715,8 +825,9 @@ class _OrderActionWrapWidget extends StatelessWidget {
         (orderStatus == 'Z' && status == 'Working') ||
         status == 'Terminated';
 
-    bool canModify = !status.contains('Terminated') && !status.contains('Done');
-    bool canCancel = canModify && !orderStatus.contains('CANCELED');
+    final bool canModify =
+        !status.contains('Terminated') && !status.contains('Done');
+    final bool canCancel = canModify && !orderStatus.contains('CANCELED');
 
     return Wrap(
       spacing: 6,
@@ -778,7 +889,6 @@ class _OrderActionWrapWidget extends StatelessWidget {
                   title: 'Duplicate Confirmation',
                   message: 'Are you sure you want to duplicate?',
                   onConfirm: () {
-                    Get.back();
                     homeCotByOrder.orderDuplicateSubmitted(
                       ActionsType.ORDER,
                       order: order,
@@ -806,10 +916,10 @@ class _OrderActionWrapWidget extends StatelessWidget {
                     'Remaining Qty : ${order.leavesQty ?? 0}\n'
                     'Price : ৳${order.limit ?? 0.0}',
                 onConfirm: () {
-                  Get.back();
                   homeCotByOrder.orderStatusChangeConfirmSubmitted(
                     ActionsType.ORDER_STATUS,
                     order,
+                    scope: ExchangeScope.portfolio,
                   );
                 },
               ),

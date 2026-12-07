@@ -182,6 +182,8 @@ class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     return Container(
+      height: maxExtent,
+      width: double.infinity,
       color: gapColor, // 👈 গ্যাপের জায়গাটি যেন পেজের কালার হয় (নাহলে স্ক্রল করার সময় পেছনের লেখা দেখা যাবে)
       child: Column(
         children: [

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
 
@@ -275,7 +276,10 @@ class WithdrawalRequestView extends GetView<WithdrawalRequestController> {
                             ],
                           ),
                           InkWell(
-                            onTap: () => Get.back(),
+                            onTap: () {
+                              FocusManager.instance.primaryFocus?.unfocus();
+                              Get.back();
+                            },
                             child: Icon(
                               Icons.close,
                               color: context.textColor,
@@ -362,27 +366,36 @@ class WithdrawalRequestView extends GetView<WithdrawalRequestController> {
                         keyboardType: const TextInputType.numberWithOptions(
                           decimal: true,
                         ),
+                        inputFormatters: [
+                          FilteringTextInputFormatter.allow(
+                            RegExp(r'^\d*\.?\d{0,2}'),
+                          ),
+                        ],
                         hintText: "Enter amount",
                         onChanged: (value) {
                           // 🚀 ইউজার টাইপ করার সাথে সাথে চেক করবে
                           double enteredAmount = double.tryParse(value) ?? 0.0;
 
                           if (enteredAmount > rawAvailableAmount) {
-                            // 🚀 বেশি দিলে অটোমেটিক ম্যাক্সিমাম অ্যামাউন্ট বসিয়ে দিবে এবং কার্সর শেষে নিয়ে যাবে
-                            controller.amountController.text =
-                                rawAvailableAmount.toInt().toString();
-                            controller
-                                .amountController
-                                .selection = TextSelection.fromPosition(
-                              TextPosition(
-                                offset: controller.amountController.text.length,
-                              ),
-                            );
+                            final clamped = rawAvailableAmount <= 0
+                                ? ''
+                                : (rawAvailableAmount ==
+                                          rawAvailableAmount.truncateToDouble()
+                                      ? rawAvailableAmount.toInt().toString()
+                                      : rawAvailableAmount.toStringAsFixed(2));
+                            controller.amountController.value =
+                                TextEditingValue(
+                                  text: clamped,
+                                  selection: TextSelection.collapsed(
+                                    offset: clamped.length,
+                                  ),
+                                );
 
                             // 🚀 ইউজারকে একটি ওয়ার্নিং দেখাবে
                             Helpers.snackbarForErorr2(
                               titleText: "Limit Exceeded",
-                              bodyText: "You cannot withdraw more than your available balance.",
+                              bodyText:
+                                  "You cannot withdraw more than your available balance.",
                             );
                           }
                         },
@@ -411,6 +424,9 @@ class WithdrawalRequestView extends GetView<WithdrawalRequestController> {
                       CustomEditTextFormField(
                         controller: controller.narrationController,
                         keyboardType: TextInputType.text,
+                        inputFormatters: [
+                          LengthLimitingTextInputFormatter(250),
+                        ],
                         hintText: "Write withdrawal narration...",
                         maxLine: 3,
                         minHeight: 80,

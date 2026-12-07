@@ -442,6 +442,7 @@ class _NumberField extends StatelessWidget {
         textInputAction: TextInputAction.done,
         inputFormatters: <TextInputFormatter>[
           FilteringTextInputFormatter.digitsOnly,
+          LengthLimitingTextInputFormatter(9),
         ],
         style: TextStyle(
           fontSize: 15,

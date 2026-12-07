@@ -2,9 +2,10 @@ part of '../home_controller.dart';
 
 /// Order entry for trade_widget: order type, price, quantity, submit.
 mixin TradeMixin on HomeState {
+  static const int maxOrderQty = 999999999;
+
   void setBuySellActive(SideType2 value) {
     buySellTabActive = value;
-    update();
     update(['buy_sell_tab']);
   }
 
@@ -26,6 +27,7 @@ mixin TradeMixin on HomeState {
   // optionally explicit setters
 
   /// Call ONCE when page opens (or when marketData arrives)
+  @override
   void setInitialPrice(double? reference) {
     _priceCents = ((reference ?? 0.0) * 100).round();
     _updateText();
@@ -33,7 +35,7 @@ mixin TradeMixin on HomeState {
 
   void incrementTradValue() {
     _syncFromText();
-    _priceCents += 10; // +0.10
+    _priceCents = (_priceCents + 10).clamp(0, 1 << 31); // +0.10
     _updateText();
   }
 
@@ -47,7 +49,11 @@ mixin TradeMixin on HomeState {
   void _syncFromText() {
     final raw = tradPriceTextEditField.text.trim();
     final parsed = double.tryParse(raw.replaceAll(',', '')) ?? 0.0;
-    _priceCents = (parsed * 100).round();
+    if (!parsed.isFinite || parsed <= 0) {
+      _priceCents = 0;
+      return;
+    }
+    _priceCents = (parsed * 100).round().clamp(0, 1 << 31);
   }
 
   /// Write back as 2 decimals and keep cursor at end
@@ -86,21 +92,15 @@ mixin TradeMixin on HomeState {
   }
 
   void updateQuantity(String value) {
-    double currentValue = double.tryParse(qtyTextEditField.text) ?? 0.0;
+    final currentValue = int.tryParse(qtyTextEditField.text.trim()) ?? 0;
+    final increment = (value == '1K') ? 1000 : (int.tryParse(value.trim()) ?? 0);
+    final total = (currentValue + increment).clamp(0, maxOrderQty);
+    final nextText = total.toString();
 
-    double newValue = (value == '1K')
-        ? 1000.0
-        : (double.tryParse(value) ?? 0.0);
-
-    // ৩. যোগফল বের করা
-    double total = currentValue + newValue;
-
-    // যদি আপনার কোয়ান্টিটি দশমিক হতে পারে তবে .toInt() বাদ দিবেন
-    qtyTextEditField.text = total.toInt().toString();
-
-    // ৫. কার্সার শেষে রাখা
-    qtyTextEditField.selection = TextSelection.collapsed(
-      offset: qtyTextEditField.text.length,
+    qtyTextEditField.value = qtyTextEditField.value.copyWith(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: nextText.length),
+      composing: TextRange.empty,
     );
 
     // আপনার লিসেনার অটোমেটিক calculateTotal() কল করবে এবং টোটাল আপডেট হবে।
@@ -124,7 +124,7 @@ mixin TradeMixin on HomeState {
             },
             child: Text(
               "Buy",
-              style: Get.context!.textTheme.bodyLarge!.copyWith(
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: ColorConstants.white,
               ),
             ),
@@ -141,7 +141,7 @@ mixin TradeMixin on HomeState {
             },
             child: Text(
               "Sell",
-              style: Get.context!.textTheme.bodyLarge!.copyWith(
+              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                 color: ColorConstants.white,
               ),
             ),
@@ -155,13 +155,51 @@ mixin TradeMixin on HomeState {
     SideType2 sideType,
     ActionsType action, {
     UserOrder? order,
+    OrderConfirmHolder? confirmData,
   }) async {
-    if (_blockCseOrderWithoutTraderCode()) return;
+    final effectiveExchange = confirmData?.exchange ?? orderExchange;
+    final effectiveIsCse = effectiveExchange.toUpperCase() == 'CSE';
+    if (effectiveIsCse) {
+      final code = userInfo.userDetail?.cseTraderCode;
+      if (code == null || code.isEmpty) {
+        _showOrderAlert('Order not sent', HomeState.cseTraderCodeMissingMessage);
+        return;
+      }
+    }
     // Set the in-flight flag before any await, so a second tap cannot send a
     // second order while the first one is still being prepared.
     if (isOrderConfirmLoading) return;
-    if (!_orderQtyValid(int.tryParse(qtyTextEditField.text) ?? 0)) return;
-    if (!_orderPriceValid(tradPriceTextEditField.text)) return;
+
+    final effectiveQtyText = (confirmData?.qty ?? qtyTextEditField.text).trim();
+    final effectivePriceText = confirmData?.price != null
+        ? confirmData!.price!.toString()
+        : tradPriceTextEditField.text.trim();
+    final effectiveDisclosedText =
+        (confirmData?.disclosedQty ?? disclosedQtyTextEditField.text).trim();
+    final effectiveMinQtyText =
+        (confirmData?.minQty ?? minQtyTextEditField.text).trim();
+
+    final effectiveQty = int.tryParse(effectiveQtyText) ?? 0;
+    if (!_orderQtyValid(effectiveQty)) return;
+    if (!_orderPriceValid(effectivePriceText)) return;
+
+    final effectiveDisclosedQty = int.tryParse(effectiveDisclosedText) ?? 0;
+    if (effectiveDisclosedQty > 0 && effectiveQty < effectiveDisclosedQty) {
+      _showOrderAlert(
+        'Order not sent',
+        'Qty. cannot be less than Disclosed Qty. ($effectiveDisclosedQty)',
+      );
+      return;
+    }
+    final effectiveMinQty = int.tryParse(effectiveMinQtyText) ?? 0;
+    if (effectiveMinQty > 0 && effectiveMinQty > effectiveQty) {
+      _showOrderAlert(
+        'Order not sent',
+        'Min Qty. cannot be greater than Qty. ($effectiveQty)',
+      );
+      return;
+    }
+
     isOrderConfirmLoading = true;
     update(['order_confirm_btn']);
 
@@ -187,17 +225,25 @@ mixin TradeMixin on HomeState {
         return;
       }
 
-      var marketPrice = marketData.reference;
-      var price = double.tryParse(tradPriceTextEditField.text) ?? 0.0;
-      var qty = int.tryParse(qtyTextEditField.text) ?? 0;
+      final effectiveMarket = confirmData?.marketData ?? marketData;
+      final effectiveOrderType = confirmData?.orderType ?? selectOrderType;
+      final marketPrice = effectiveMarket.reference;
+      final price =
+          confirmData?.price ?? (double.tryParse(effectivePriceText) ?? 0.0);
 
       final sendPrice =
-          (selectOrderType?.toUpperCase() != 'LIMIT' &&
+          (effectiveOrderType?.toUpperCase() != 'LIMIT' &&
               sideType == SideType2.BUY)
           ? marketPrice
           : price;
 
-      final reqBody = _buildReqBody(action, sideType, qty, sendPrice);
+      final reqBody = _buildReqBody(
+        action,
+        sideType,
+        effectiveQty,
+        sendPrice,
+        confirmData: confirmData,
+      );
       var actionData = action == ActionsType.ORDER
           ? reqBody.toJson()
           : reqBody.toJsonReplaceOrder();
@@ -243,12 +289,31 @@ mixin TradeMixin on HomeState {
     ActionsType type,
     SideType2? side,
     dynamic qty,
-    dynamic sendPrice,
-  ) {
+    dynamic sendPrice, {
+    OrderConfirmHolder? confirmData,
+  }) {
     var traderCode = userInfo.userDetail?.traderCode;
     var boId = "${userInfo.userDetail?.boId}";
     var clientCode = userInfo.userDetail?.investorCode;
     var traderId = userInfo.userDetail?.traderId;
+    final effectiveMarket = confirmData?.marketData ?? marketData;
+    final effectiveOrderType = confirmData?.orderType ?? selectOrderType;
+    final effectiveQty =
+        int.tryParse((confirmData?.qty ?? qtyTextEditField.text).trim()) ?? 0;
+    final effectivePrice =
+        confirmData?.price ??
+        (double.tryParse(tradPriceTextEditField.text.trim()) ?? 0.0);
+    final effectiveDisclosedText =
+        (confirmData?.disclosedQty ?? disclosedQtyTextEditField.text).trim();
+    final effectiveMinQtyText =
+        (confirmData?.minQty ?? minQtyTextEditField.text).trim();
+    final effectiveExchange = confirmData?.exchange ?? orderExchange;
+    final effectiveIsCse = effectiveExchange.toUpperCase() == 'CSE';
+    final effectiveSession = confirmData?.session ?? orderSession;
+    final effectiveCseTraderCode = effectiveIsCse
+        ? userInfo.userDetail?.cseTraderCode
+        : null;
+
     switch (type) {
       case ActionsType.ORDER:
         return OrderConfirmRequest(
@@ -259,32 +324,25 @@ mixin TradeMixin on HomeState {
           clientCode: '$clientCode',
           branchId: userInfo.userDetail?.branchId,
           userId: userInfo.id,
-          orderType: selectOrderType?.toUpperCase(),
-          qty: int.parse(qtyTextEditField.text),
-          price: double.parse(tradPriceTextEditField.text),
-          symbol: marketData.shortName,
+          orderType: effectiveOrderType?.toUpperCase(),
+          qty: effectiveQty,
+          price: effectivePrice,
+          symbol: effectiveMarket.shortName,
           side: sideTypeEnumMap[side], // 'BUY':'SELL',
-          isin: marketData.isinCode,
-          assetClass: marketData.instrumentType,
-          securityCode: marketData.ticker,
-          orderBookId: marketData.orderBook,
-          board: marketData.board,
-          session: orderSession,
-          exchange: orderExchange,
-          cseTraderCode: orderCseTraderCode,
-          category: marketData.shareType?.toUpperCase(),
-          marketType: marketData.marketType,
-          group: marketData.group?.toUpperCase(),
+          isin: effectiveMarket.isinCode,
+          assetClass: effectiveMarket.instrumentType,
+          securityCode: effectiveMarket.ticker,
+          orderBookId: effectiveMarket.orderBook,
+          board: effectiveMarket.board,
+          session: effectiveSession,
+          exchange: effectiveExchange,
+          cseTraderCode: effectiveCseTraderCode,
+          category: effectiveMarket.shareType?.toUpperCase(),
+          marketType: effectiveMarket.marketType,
+          group: effectiveMarket.group?.toUpperCase(),
           timeInForce: "0",
-          displayQty:
-              disclosedQtyTextEditField.text == "" ||
-                  disclosedQtyTextEditField.text == '0'
-              ? null
-              : int.parse(disclosedQtyTextEditField.text),
-          minQty:
-              minQtyTextEditField.text == '' || minQtyTextEditField.text == '0'
-              ? null
-              : int.parse(minQtyTextEditField.text),
+          displayQty: _parseNullableInt(effectiveDisclosedText),
+          minQty: _parseNullableInt(effectiveMinQtyText),
         );
       case ActionsType.REPLACE_ORDER:
         return OrderConfirmRequest(
@@ -295,32 +353,25 @@ mixin TradeMixin on HomeState {
           clientCode: '$clientCode',
           branchId: userInfo.userDetail?.branchId,
           userId: userInfo.id,
-          orderType: selectOrderType?.toUpperCase(),
-          qty: int.parse(qtyTextEditField.text),
-          price: double.parse(tradPriceTextEditField.text),
-          symbol: marketData.shortName,
+          orderType: effectiveOrderType?.toUpperCase(),
+          qty: effectiveQty,
+          price: effectivePrice,
+          symbol: effectiveMarket.shortName,
           side: sideTypeEnumMap[side], // 'BUY':'SELL',
-          isin: marketData.isinCode,
-          assetClass: marketData.instrumentType,
-          securityCode: marketData.ticker,
-          orderBookId: marketData.orderBook,
-          board: marketData.board,
-          session: orderSession,
-          exchange: orderExchange,
-          cseTraderCode: orderCseTraderCode,
-          category: marketData.shareType?.toUpperCase(),
-          marketType: marketData.marketType,
-          group: marketData.group?.toUpperCase(),
+          isin: effectiveMarket.isinCode,
+          assetClass: effectiveMarket.instrumentType,
+          securityCode: effectiveMarket.ticker,
+          orderBookId: effectiveMarket.orderBook,
+          board: effectiveMarket.board,
+          session: effectiveSession,
+          exchange: effectiveExchange,
+          cseTraderCode: effectiveCseTraderCode,
+          category: effectiveMarket.shareType?.toUpperCase(),
+          marketType: effectiveMarket.marketType,
+          group: effectiveMarket.group?.toUpperCase(),
           timeInForce: "0",
-          displayQty:
-              disclosedQtyTextEditField.text == "" ||
-                  disclosedQtyTextEditField.text == '0'
-              ? null
-              : int.parse(disclosedQtyTextEditField.text),
-          minQty:
-              minQtyTextEditField.text == '' || minQtyTextEditField.text == '0'
-              ? null
-              : int.parse(minQtyTextEditField.text),
+          displayQty: _parseNullableInt(effectiveDisclosedText),
+          minQty: _parseNullableInt(effectiveMinQtyText),
         );
       case ActionsType.CANCEL_ORDER:
         return OrderConfirmRequest();

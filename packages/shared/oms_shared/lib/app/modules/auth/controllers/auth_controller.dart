@@ -107,7 +107,6 @@ class AuthController extends GetxController {
 
         var res = await authRepository.login(loginInfo);
         printLog('response;: data ');
-        printLog('${res.data}');
 
         if (res.data != null) {
           printLog(res.data);

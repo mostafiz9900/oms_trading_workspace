@@ -155,7 +155,10 @@ mixin OrderListMixin on HomeState {
           clearAllFields();
           currentIndex = 4;
           currentTabIndexPortfolio = 1;
+          tabHistory.remove(4);
+          tabHistory.add(4);
           refreshUserOrderList();
+          update(['portfolio_tab']);
           update();
           if (Get.currentRoute != Routes.HOME) {
             printLog('🔄 Back to Home from: ${Get.currentRoute}');
@@ -197,6 +200,7 @@ mixin OrderListMixin on HomeState {
         case AppConstants.alert:
           if (dataPayload is Map<String, dynamic>) {
             orderAlertsList.insert(0, OrderAlertModel.fromJson(dataPayload));
+            // printLog('🔔 orderAlertsList ${orderAlertsList..first.toJson()}');
             printLog('🔔 New Single Alert Added: ${dataPayload['status']}');
           }
           update([AppConstants.orderAlertsUpdate]);
@@ -295,11 +299,12 @@ mixin OrderListMixin on HomeState {
     final clientId = singleData.clientOrderId?.trim();
     if (clientId == null || clientId.isEmpty) return;
 
-    // Remove from main model safely
+    // Replace the data list immutably so memoized Order List caches detect removal.
     if (userOrder.data != null) {
-      userOrder.data!.removeWhere(
-        (element) => element.clientOrderId?.trim() == clientId,
-      );
+      final updated = userOrder.data!
+          .where((element) => element.clientOrderId?.trim() != clientId)
+          .toList();
+      userOrder = userOrder.copyWith(data: updated);
     }
     // Remove from active list
     userOrderList.removeWhere((e) => e.clientOrderId?.trim() == clientId);
@@ -458,7 +463,7 @@ mixin OrderListMixin on HomeState {
       printLog('✅ Duplicate order request sent successfully.');
 
       currentTabIndexPortfolio = 1;
-      update([AppConstants.orderList]);
+      update([AppConstants.orderList, 'portfolio_tab']);
 
       // অপশনাল: ইউজারকে একটি সাকসেস স্নাইকবার দেখানো যেতে পারে
     } catch (e) {
@@ -479,6 +484,11 @@ mixin OrderListMixin on HomeState {
     ActionsType action, {
     UserOrder? order,
     ExchangeScope scope = ExchangeScope.quoteTrade,
+    String? priceText,
+    String? qtyText,
+    String? disclosedQtyText,
+    String? minQtyText,
+    String? orderType,
   }) async {
     if (order != null && !_orderOnSelectedExchange(order, scope: scope)) return;
     if (_blockCseOrderWithoutTraderCode(scope: scope)) return;
@@ -529,15 +539,23 @@ mixin OrderListMixin on HomeState {
     final clientCode = userDetail?.investorCode ?? '';
 
     //  5. SAFEGUARD: Ensure price and qty are parsed safely.
-    final price = double.tryParse(tradPriceTextEditField.text) ?? 0.0;
-    final qty = int.tryParse(qtyTextEditField.text) ?? 0;
+    final effectivePriceText = priceText ?? tradPriceTextEditField.text;
+    final effectiveQtyText = qtyText ?? qtyTextEditField.text;
+    final effectiveDisclosedQtyText =
+        disclosedQtyText ?? disclosedQtyTextEditField.text;
+    final effectiveMinQtyText = minQtyText ?? minQtyTextEditField.text;
+    final effectiveOrderType = orderType ?? selectOrderType;
+
+    final price = double.tryParse(effectivePriceText) ?? 0.0;
+    final qty = int.tryParse(effectiveQtyText) ?? 0;
     if (!_orderQtyValid(qty)) return;
 
     // Fetch the reference price safely
     final marketPrice = marketFindByOrderBookId.reference ?? 0.0;
 
     final sendPrice =
-        (selectOrderType?.toUpperCase() != 'LIMIT' && sideType == SideType2.BUY)
+        (effectiveOrderType?.toUpperCase() != 'LIMIT' &&
+            sideType == SideType2.BUY)
         ? marketPrice
         : price;
 
@@ -551,7 +569,7 @@ mixin OrderListMixin on HomeState {
       clientOrderId: order.clientOrderId ?? '',
       branchId: userDetail?.branchId,
       userId: userInfo.id,
-      orderType: selectOrderType?.toUpperCase(),
+      orderType: effectiveOrderType?.toUpperCase(),
       qty: qty,
       price: sendPrice,
       symbol: marketFindByOrderBookId.shortName,
@@ -568,8 +586,8 @@ mixin OrderListMixin on HomeState {
       marketType: marketFindByOrderBookId.marketType,
       group: marketFindByOrderBookId.group?.toUpperCase(),
       timeInForce: "0",
-      displayQty: _parseNullableInt(disclosedQtyTextEditField.text),
-      minQty: _parseNullableInt(minQtyTextEditField.text),
+      displayQty: _parseNullableInt(effectiveDisclosedQtyText),
+      minQty: _parseNullableInt(effectiveMinQtyText),
     );
 
     final jsonRequest = jsonEncode(requestBody.toJsonReplaceOrder());
@@ -599,7 +617,7 @@ mixin OrderListMixin on HomeState {
 
       // Only update UI if the send attempt didn't throw an error
       currentTabIndexPortfolio = 1;
-      update([AppConstants.orderList]);
+      update([AppConstants.orderList, 'portfolio_tab']);
     } catch (e) {
       printLog('❌ WebSocket send failed: $e');
       Get.snackbar(
@@ -688,7 +706,7 @@ mixin OrderListMixin on HomeState {
 
       // 🔄 UI Update
       currentTabIndexPortfolio = 1;
-      update([AppConstants.orderList]);
+      update([AppConstants.orderList, 'portfolio_tab']);
 
       // অপশনাল: ইউজারকে একটি ওয়ার্নিং/সাকসেস স্নাইকবার দেখানো যেতে পারে
     } catch (e) {
@@ -766,7 +784,7 @@ mixin OrderListMixin on HomeState {
 
       // 🔄 UI Update
       currentTabIndexPortfolio = 1;
-      update([AppConstants.orderList]);
+      update([AppConstants.orderList, 'portfolio_tab']);
     } catch (e) {
       printLog('❌ WebSocket connection failed: $e');
       Get.snackbar(

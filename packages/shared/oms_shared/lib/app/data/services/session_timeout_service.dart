@@ -9,6 +9,8 @@ import '../../core/values/session_timeout_config.dart';
 import '../../core/values/storage.dart';
 import '../repositories/home_repository.dart';
 import 'storage_service.dart';
+import '../../modules/auth/controllers/biometric_controller.dart';
+import '../../modules/auth/controllers/token_controller.dart';
 import '../../modules/home/controllers/home_controller.dart';
 import '../../routes/app_routes.dart';
 
@@ -166,6 +168,14 @@ class SessionTimeoutService extends GetxService with WidgetsBindingObserver {
       return;
     }
 
+    if (Get.isRegistered<TokenController>()) {
+      Get.find<TokenController>().cancelRefresh();
+      Get.delete<TokenController>();
+    }
+    if (Get.isRegistered<BiometricController>()) {
+      Get.find<BiometricController>().clearSensitiveConfirm();
+    }
+
     try {
       if (await StorageService.read(StorageConstants.refreshToken) != null &&
           Get.isRegistered<HomeRepository>()) {
@@ -183,6 +193,7 @@ class SessionTimeoutService extends GetxService with WidgetsBindingObserver {
     StorageService.remove(StorageConstants.selectedQuoteOrderBookDse);
     StorageService.remove(StorageConstants.selectedQuoteOrderBookCse);
     StorageService.remove(SessionTimeoutConfig.backgroundedAtStorageKey);
+    await StorageService.flushSecureQueue();
     FocusManager.instance.primaryFocus?.unfocus();
     Get.offAllNamed(Routes.LOGIN);
   }

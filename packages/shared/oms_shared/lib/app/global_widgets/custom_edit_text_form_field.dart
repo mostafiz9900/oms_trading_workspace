@@ -1,7 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:getxify/getxify.dart';
 
 import '../core/utils/extensions/app_context.dart';
 import '../core/values/colors.dart';
@@ -79,6 +78,8 @@ class CustomEditTextFormField extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isObscured = passwordVisible ?? false;
+    final theme = Theme.of(context);
     return TextFormField(
       onTapOutside: (PointerDownEvent event) {
         FocusScopeNode currentFocus = FocusScope.of(context);
@@ -118,7 +119,9 @@ class CustomEditTextFormField extends StatelessWidget {
       autofocus: autoFocus,
       validator: validator,
       inputFormatters: inputFormatters,
-      obscureText: passwordVisible ?? false,
+      obscureText: isObscured,
+      autocorrect: !isObscured,
+      enableSuggestions: !isObscured,
       decoration: InputDecoration(
         isDense: true,
         //  Touch Target বড় করার জন্য প্যাডিং ব্যালেন্স করা হয়েছে
@@ -132,13 +135,13 @@ class CustomEditTextFormField extends StatelessWidget {
         //  ডায়নামিক হাইট কন্ট্রোল
         constraints: BoxConstraints(
           minHeight: minHeight,
-          maxWidth: Get.context!.width,
+          maxWidth: MediaQuery.sizeOf(context).width,
         ),
         hintTextDirection: TextDirection.ltr,
         hintText: hintText,
         hintStyle:
             hintStyle ??
-            Get.context!.textTheme.bodyMedium?.copyWith(
+            theme.textTheme.bodyMedium?.copyWith(
               color:
                   hintTextColor ??
                   context.textColor.withValues(

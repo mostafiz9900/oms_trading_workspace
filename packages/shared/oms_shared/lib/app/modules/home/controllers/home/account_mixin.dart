@@ -189,27 +189,32 @@ mixin AccountMixin on HomeState {
   }
 
   Future<void> logout() async {
+    // Stop any scheduled or in-flight token refresh before awaiting network
+    // logout so a late refresh response can never save a fresh token back.
+    if (Get.isRegistered<TokenController>()) {
+      Get.find<TokenController>().cancelRefresh();
+    }
     final refreshToken = await StorageService.read(
       StorageConstants.refreshToken,
     );
     if (refreshToken == null) {
-      _clearLocal();
+      await _clearLocal();
       return;
     }
     try {
       var response = await homeRepository.logout();
       if (response.success) {
-        _clearLocal();
+        await _clearLocal();
       } else {
         throw Exception('Logout failed');
       }
     } catch (e) {
       printLog('Logout error: $e');
-      _clearLocal(); // still logout locally on error
+      await _clearLocal(); // still logout locally on error
     }
   }
 
-  void _clearLocal() {
+  Future<void> _clearLocal() async {
     bioCon.clearSensitiveConfirm();
     // Release a focused TextField before replacing the Home route. EditableText
     // can notify its controller while FocusManager is completing the change;
@@ -227,7 +232,13 @@ mixin AccountMixin on HomeState {
     StorageService.remove(SessionTimeoutConfig.backgroundedAtStorageKey);
 
     // ২. অন্যান্য কন্ট্রোলার ডিলিট করা
-    Get.delete<TokenController>();
+    if (Get.isRegistered<TokenController>()) {
+      Get.find<TokenController>().cancelRefresh();
+      Get.delete<TokenController>();
+    }
+
+    // Wait for Keychain/Keystore deletes to finish on disk before leaving.
+    await StorageService.flushSecureQueue();
 
     Helpers.snackBarForSuccess2(bodyText: "Logged out successfully");
 

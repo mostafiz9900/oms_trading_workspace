@@ -5,6 +5,7 @@ import 'package:oms_shared/app/core/values/session_timeout_config.dart';
 import 'package:oms_shared/app/core/values/storage.dart';
 import 'package:oms_shared/app/data/services/session_timeout_service.dart';
 import 'package:oms_shared/app/data/services/storage_service.dart';
+import 'package:oms_shared/app/modules/auth/controllers/token_controller.dart';
 import 'package:oms_shared/app/routes/app_routes.dart';
 
 import '../../helpers/fake_storage.dart';
@@ -81,6 +82,7 @@ void main() {
     testWidgets('logs out after 15:00 without a touch, not at 14:59', (
       tester,
     ) async {
+      Get.put<TokenController>(TokenController());
       await pumpApp(tester);
 
       await tester.pump(const Duration(minutes: 14, seconds: 59));
@@ -88,8 +90,16 @@ void main() {
 
       await tester.pump(const Duration(seconds: 1));
       await tester.pumpAndSettle();
+      final secure = StorageService.secureStore as FakeSecureValueStore;
       expect(Get.currentRoute, Routes.LOGIN);
       expect(StorageService.readSync<String>(StorageConstants.token), isNull);
+      expect(
+        StorageService.readSync<String>(StorageConstants.refreshToken),
+        isNull,
+      );
+      expect(secure.values.containsKey(StorageConstants.token), isFalse);
+      expect(secure.values.containsKey(StorageConstants.refreshToken), isFalse);
+      expect(Get.isRegistered<TokenController>(), isFalse);
     });
 
     testWidgets('a touch restarts the 15 minutes', (tester) async {

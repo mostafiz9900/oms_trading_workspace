@@ -19,10 +19,11 @@ mixin FavMarketMixin on HomeState {
       isCreateFavCat = true;
       update();
       final res = await marketFavoritesRepository.createFavCategory(
-        watchlistTextEditField.text,
+        watchlistTextEditField.text.trim(),
       );
       printLog(res?.success);
       if (res?.success == true) {
+        FocusManager.instance.primaryFocus?.unfocus();
         watchlistTextEditField.clear();
         isCreateFavCat = false;
         update();
@@ -46,10 +47,11 @@ mixin FavMarketMixin on HomeState {
       update();
       final res = await marketFavoritesRepository.updateFavTableName(
         selectedTableId,
-        watchlistTextEditField.text,
+        watchlistTextEditField.text.trim(),
       );
       printLog(res?.success);
       if (res?.success == true) {
+        FocusManager.instance.primaryFocus?.unfocus();
         watchlistTextEditField.clear();
         isCreateFavCat = false;
         update();

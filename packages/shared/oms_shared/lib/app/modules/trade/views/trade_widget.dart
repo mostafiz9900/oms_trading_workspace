@@ -45,7 +45,10 @@ class _TradeWidgetState extends State<TradeWidget> {
           drawer: const CustomDrawer(),
           appBar: CustomAppBar(
             isBackButtonIcon: true,
-            backButtonOnClick: () => homeCon.changeCurrentIndex(0),
+            backButtonOnClick: () {
+              FocusManager.instance.primaryFocus?.unfocus();
+              homeCon.changeCurrentIndex(0);
+            },
             titleText: homeCon.marketData.shortName ?? '',
             right: Row(
               mainAxisSize: MainAxisSize.min,
@@ -107,8 +110,9 @@ class _TradeWidgetState extends State<TradeWidget> {
                               pinned: true,
                               delegate: MarketDepthStickyDelegate(
                                 homeController: depthCon,
-                                backgroundColor:
-                                    Get.theme.scaffoldBackgroundColor,
+                                backgroundColor: Theme.of(
+                                  context,
+                                ).scaffoldBackgroundColor,
                               ),
                             );
                           },

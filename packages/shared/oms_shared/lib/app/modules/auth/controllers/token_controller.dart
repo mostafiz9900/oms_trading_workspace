@@ -15,10 +15,23 @@ class TokenController extends GetxController {
   static const Duration _refreshBuffer = Duration(minutes: 2);
   Timer? _refreshTimer;
   var remainingSeconds = 0.obs;
+  bool _cleared = false;
+  int _refreshGeneration = 0;
+
+  /// Stops any scheduled or in-flight token refresh so it cannot write a new
+  /// token back to storage after logout or idle timeout.
+  void cancelRefresh() {
+    _cleared = true;
+    _refreshGeneration++;
+    _refreshTimer?.cancel();
+    _refreshTimer = null;
+  }
 
   void startTokenCountdown(String token) {
     printLog('startTokenCountdown');
     if (token.isEmpty) return;
+    _cleared = false;
+    _refreshGeneration++;
 
     final decodedToken = JwtToken.decode(token);
     if (decodedToken == null) {
@@ -61,12 +74,15 @@ class TokenController extends GetxController {
   }
 
   Future<void> refreshToken() async {
+    if (_cleared || isClosed) return;
+    final generation = _refreshGeneration;
     final refreshToken = await StorageService.read(
       StorageConstants.refreshToken,
     );
     final oldAccessToken = await StorageService.read(StorageConstants.token);
     bool isValid = await JWTHelper.isValidToken(oldAccessToken);
     printLog('isValid  ::: $isValid');
+    if (_cleared || isClosed || generation != _refreshGeneration) return;
     final refreshTokenValue = refreshToken?.toString();
     if (refreshTokenValue == null || refreshTokenValue.isEmpty) {
       _clearSession();
@@ -76,6 +92,14 @@ class TokenController extends GetxController {
       final response = await Get.find<HomeRepository>().refreshTokenIfNeeded(
         refreshTokenValue,
       );
+      // If logout or idle timeout ran while the refresh request was in flight,
+      // abort so we never write a fresh token back into secure storage.
+      if (_cleared ||
+          isClosed ||
+          generation != _refreshGeneration ||
+          StorageService.readSync<String>(StorageConstants.token) == null) {
+        return;
+      }
       printLog('response success:: ${response?.success}');
       if (response?.success == true && response?.data != null) {
         StorageService.remove(StorageConstants.token);
@@ -91,6 +115,12 @@ class TokenController extends GetxController {
           StorageConstants.refreshToken,
           newRefreshToken,
         );
+        if (_cleared || isClosed || generation != _refreshGeneration) {
+          StorageService.remove(StorageConstants.token);
+          StorageService.remove(StorageConstants.refreshToken);
+          await StorageService.flushSecureQueue();
+          return;
+        }
         var accessToken = await StorageService.read(StorageConstants.token);
         final isExpired = JWTHelper.isTokenExpired(accessToken);
         printLog('isExpired:::::::::::::: $isExpired');
@@ -103,16 +133,18 @@ class TokenController extends GetxController {
         _clearSession();
       }
     } catch (e) {
+      if (_cleared || isClosed || generation != _refreshGeneration) return;
       printLog('Refresh token failed: $e');
       _clearSession();
     }
   }
 
   void _clearSession() {
-    _refreshTimer?.cancel();
+    cancelRefresh();
     StorageService.remove(StorageConstants.token);
     StorageService.remove(StorageConstants.refreshToken);
     StorageService.remove(StorageConstants.userInfo);
+    unawaited(StorageService.flushSecureQueue());
     if (Get.isRegistered<TokenController>()) {
       Get.delete<TokenController>();
     }
@@ -121,7 +153,7 @@ class TokenController extends GetxController {
 
   @override
   void onClose() {
-    _refreshTimer?.cancel();
+    cancelRefresh();
     super.onClose();
   }
 }

@@ -46,16 +46,18 @@ class SplashController extends GetxController {
       StorageService.remove('${StorageConstants.orderBookId}_cse');
       StorageService.remove(StorageConstants.selectedQuoteOrderBookDse);
       StorageService.remove(StorageConstants.selectedQuoteOrderBookCse);
+      await StorageService.flushSecureQueue();
     }
     StorageService.remove(SessionTimeoutConfig.backgroundedAtStorageKey);
 
-    Future.delayed(const Duration(seconds: 2), () {
+    Future.delayed(const Duration(seconds: 2), () async {
       if (backgroundTimeoutExpired) {
         Get.offAllNamed(Routes.LOGIN);
       } else if (!hasValidToken) {
         StorageService.remove(StorageConstants.token);
         StorageService.remove(StorageConstants.refreshToken);
         StorageService.remove(StorageConstants.userInfo);
+        await StorageService.flushSecureQueue();
         Get.offAllNamed(Routes.HOME);
       } else {
         Get.offAllNamed(Routes.HOME);

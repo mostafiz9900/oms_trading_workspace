@@ -1,18 +1,18 @@
 import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
-import 'package:getxify/getxify.dart';
 import 'package:syncfusion_flutter_charts/sparkcharts.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../data/models/response/market_model.dart';
+import '../../../home/controllers/home_controller.dart';
 
 // =========================================================================
 // 🚀 1. Main Watchlist Container
 // =========================================================================
 class RelatedItemWatchlist extends StatelessWidget {
   final List<MarketModel> relatedMarketList;
-  final dynamic controller; // এটি মূলত HomeController এর ইনস্ট্যান্স
+  final HomeController controller;
 
   const RelatedItemWatchlist({
     super.key,
@@ -31,7 +31,7 @@ class RelatedItemWatchlist extends StatelessWidget {
           padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
           child: Text(
             "Related assets",
-            style: Get.context!.textTheme.titleMedium?.copyWith(
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.w500,
               fontSize: 16,
               color: context.isDark ? Colors.white : Colors.black87,
@@ -52,18 +52,12 @@ class RelatedItemWatchlist extends StatelessWidget {
                 item: item,
                 onTap: () {
                   if (item.orderBook != null) {
-                    // 🚀 FIX: .homeCon বাদ দেওয়া হয়েছে, সরাসরি controller থেকে কল করা হচ্ছে
+                    FocusManager.instance.primaryFocus?.unfocus();
                     controller.goBottomNabBarPage(
                       1,
                       item.orderBook!,
                       selectedMarket: item,
                     );
-                    FocusManager.instance.primaryFocus?.unfocus();
-
-                    // যদি searchController HomeController-এর অংশ হয়, তবে এটি কাজ করবে
-                    controller.searchController.clear();
-
-                    controller.loadComanyDividentEPS(item.shortName ?? "");
                   }
                 },
               );

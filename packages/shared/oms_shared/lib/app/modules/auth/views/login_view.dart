@@ -97,18 +97,20 @@ class LoginView extends GetView<AuthController> {
                     CustomButton(
                       isLoading: authCon.isLoading,
                       onPressed: () {
-                        if (authCon.loginUserNameController.text.isEmpty) {
+                        if (authCon.loginUserNameController.text
+                            .trim()
+                            .isEmpty) {
                           Helpers.snackbarForErorr2(
                             bodyText: 'Please enter investor ID Or Gmail',
                           );
-                        } else if (authCon
-                            .loginPasswordController
-                            .text
+                        } else if (authCon.loginPasswordController.text
+                            .trim()
                             .isEmpty) {
                           Helpers.snackbarForErorr2(
                             bodyText: 'Please enter password',
                           );
                         } else {
+                          FocusManager.instance.primaryFocus?.unfocus();
                           authCon.login();
                         }
                       },

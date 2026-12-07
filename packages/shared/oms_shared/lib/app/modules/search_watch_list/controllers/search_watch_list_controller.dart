@@ -20,15 +20,20 @@ class SearchWatchListController extends GetxController {
     allItems.addAll(homeController.marketList);
     filteredItems = List.from(allItems);
     selectSector = homeController.filtersSectorList.firstOrNull;
-    textController.addListener(() {
-      search(textController.text);
-    });
+    textController.addListener(_onTextChanged);
     update();
+  }
+
+  void _onTextChanged() {
+    search(textController.text);
   }
 
   @override
   void onClose() {
-    textController.dispose();
+    textController.removeListener(_onTextChanged);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      textController.dispose();
+    });
     super.onClose();
   }
 
@@ -56,6 +61,7 @@ class SearchWatchListController extends GetxController {
       printLog('search watch list: ${item.shortName} has no order book id');
       return;
     }
+    FocusManager.instance.primaryFocus?.unfocus();
     Get.back();
     homeController.goBottomNabBarPage(1, orderBook, selectedMarket: item);
   }
