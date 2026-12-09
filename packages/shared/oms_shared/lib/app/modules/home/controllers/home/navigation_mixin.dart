@@ -77,6 +77,7 @@ mixin HomeNavigationMixin on HomeState {
     tabHistory.add(index);
     if (index == 0) {
       currentIndex = index;
+      _flushPendingTabWork();
       update();
       if (marketList.isEmpty) {}
     } else if (index == 1) {
@@ -109,12 +110,14 @@ mixin HomeNavigationMixin on HomeState {
         Helpers.showLoginRequiredDialog();
       } else {
         currentIndex = index;
+        _ensurePositionsInitialized();
         await restoreSelectedInstrumentIfAvailable();
         setInitialPrice(marketData.activePrice);
         update();
         await _openQuoteSearchIfEmpty(targetIndex: 5);
       }
     }
+    _flushPendingTabWork();
     update();
   }
 
@@ -131,6 +134,7 @@ mixin HomeNavigationMixin on HomeState {
       // যদি হিস্ট্রিতে ১টির বেশি ট্যাব থাকে, তাহলে বর্তমান ট্যাব রিমুভ করে আগেরটিতে ফিরে যাবে
       tabHistory.removeLast();
       currentIndex = tabHistory.last;
+      _flushPendingTabWork();
       update();
       return false; // false মানে অ্যাপ থেকে বের হবে না
     } else {
@@ -144,12 +148,14 @@ mixin HomeNavigationMixin on HomeState {
 
     if (index == 0) {
       currentIndex = index;
+      _flushPendingTabWork();
       update();
       if (marketList.isEmpty) {}
     } else if (index == 1) {
       printLog('change tab index $index');
       currentIndex = index;
       currentTabIndexQuote = 0;
+      update(['quote_tab']);
       await restoreSelectedInstrumentIfAvailable();
       loadTabData(1);
     } else if (index == 2) {
@@ -184,6 +190,7 @@ mixin HomeNavigationMixin on HomeState {
         Helpers.showLoginRequiredDialog();
       } else {
         currentIndex = index;
+        _ensurePositionsInitialized();
         await restoreSelectedInstrumentIfAvailable();
         setInitialPrice(marketData.activePrice);
       }
@@ -192,6 +199,7 @@ mixin HomeNavigationMixin on HomeState {
     printLog("CurrentIndex before: $currentIndex");
     printLog("Tapped index: $index");
 
+    _flushPendingTabWork();
     update();
   }
 
@@ -232,6 +240,7 @@ mixin HomeNavigationMixin on HomeState {
         currentTabIndexQuote = 0;
         tabHistory.remove(index);
         tabHistory.add(index);
+        update(['quote_tab']);
         if (selectedMarket != null && selectedMarket.orderBook == orderBookId) {
           final instrumentChanged =
               marketData.orderBook != selectedMarket.orderBook;
@@ -287,6 +296,7 @@ mixin HomeNavigationMixin on HomeState {
           Helpers.showLoginRequiredDialog();
         } else {
           currentIndex = index;
+          _ensurePositionsInitialized();
           tabHistory.remove(index);
           tabHistory.add(index);
           if (selectedMarket != null &&
@@ -334,7 +344,20 @@ mixin HomeNavigationMixin on HomeState {
       printLog('og bottom nab $error');
     }
     printLog('currentIndex :: $currentIndex');
+    _flushPendingTabWork();
     update();
+  }
+
+  /// Ensures live holdings are loaded when entering Trade directly (before
+  /// the user has visited the Portfolio tab).
+  void _ensurePositionsInitialized() {
+    if (!Get.isRegistered<WebSocketService>()) return;
+    final controller = Get.isRegistered<PositionController>()
+        ? Get.find<PositionController>()
+        : Get.put(PositionController());
+    if (!controller.isInitialized) {
+      controller.initializePosition();
+    }
   }
 
   /// Time & sales, trade history and news of the stock Details/Trade show.

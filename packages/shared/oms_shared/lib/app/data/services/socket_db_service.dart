@@ -19,14 +19,19 @@ typedef WebSocketConnector = WebSocketChannel Function(Uri uri);
 /// (2 s, 4 s ... capped at 30 s) and never gives up, and it reconnects at once
 /// when the network comes back or the app returns to the foreground.
 class WebSocketService extends GetxService with WidgetsBindingObserver {
-  WebSocketService({WebSocketConnector? connector, Stream<bool>? onlineChanges})
-    : _connector = connector ?? TlsPinning.connect,
-      _onlineChanges = onlineChanges ?? _connectivityOnline();
+  WebSocketService({
+    WebSocketConnector? connector,
+    Stream<bool>? onlineChanges,
+    DateTime Function()? now,
+  }) : _connector = connector ?? TlsPinning.connect,
+       _onlineChanges = onlineChanges ?? _connectivityOnline(),
+       _now = now ?? DateTime.now;
 
   static WebSocketService get instance => Get.find<WebSocketService>();
 
   final WebSocketConnector _connector;
   final Stream<bool> _onlineChanges;
+  final DateTime Function() _now;
 
   // ─── Private State ────────────────────────────────────────────────────────
 
@@ -35,6 +40,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
       {}; // 🚀 Memory Leak রোধ করার জন্য
   final Map<String, bool> _connectionStatus = {};
   final Map<String, String> _socketUrls = {};
+  final Map<String, FutureOr<String?> Function()> _urlBuilders = {};
   final Set<String> _connecting = {};
 
   // Callbacks — kept alive across reconnects
@@ -50,6 +56,12 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
 
   StreamSubscription<bool>? _onlineSubscription;
   bool _online = true;
+  DateTime? _backgroundedAt;
+
+  /// After a background pause of at least this long (common on iOS when
+  /// switching to a phone call or OTP SMS), active TCP sockets can remain
+  /// half-open without firing `onDone`. Force-reconnect them on resume.
+  static const Duration resumeForceReconnectAfter = Duration(seconds: 15);
 
   // ─── Lifecycle ────────────────────────────────────────────────────────────
 
@@ -85,7 +97,27 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) _reconnectDropped();
+    switch (state) {
+      case AppLifecycleState.paused:
+      case AppLifecycleState.hidden:
+        _backgroundedAt ??= _now();
+        break;
+      case AppLifecycleState.resumed:
+        final pausedAt = _backgroundedAt;
+        _backgroundedAt = null;
+        final longPause =
+            pausedAt != null &&
+            _now().difference(pausedAt) >= resumeForceReconnectAfter;
+        if (longPause) {
+          _forceReconnectAllActive();
+        } else {
+          _reconnectDropped();
+        }
+        break;
+      case AppLifecycleState.inactive:
+      case AppLifecycleState.detached:
+        break;
+    }
   }
 
   /// Reconnects, without waiting for the back-off timer, every socket that is
@@ -97,13 +129,35 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     }
   }
 
+  void _forceReconnectAllActive() {
+    for (final socketId in _socketUrls.keys.toList()) {
+      if (_connecting.contains(socketId)) continue;
+      forceReconnect(socketId);
+    }
+  }
+
+  /// Reconnects every socket registered with a dynamic [urlBuilder] (e.g.
+  /// authenticated order/cash/position sockets) so rotated JWT tokens take
+  /// effect immediately.
+  void reconnectAuthenticatedSockets() {
+    for (final socketId in _urlBuilders.keys.toList()) {
+      if (_socketUrls.containsKey(socketId)) {
+        forceReconnect(socketId);
+      }
+    }
+  }
+
   // ─── Public API ───────────────────────────────────────────────────────────
 
   /// Connect (or reconnect) a named socket.
+  ///
+  /// Authenticated sockets should pass [urlBuilder] so every reconnect picks
+  /// up the latest JWT token instead of retrying an expired URL.
   Future<void> connect({
     required String socketId,
     required String url,
     required Function(String) onMessage,
+    FutureOr<String?> Function()? urlBuilder,
     Function()? onConnected,
     Function()? onDisconnected,
     Function(dynamic)? onError,
@@ -114,6 +168,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
 
     // 2. Store metadata for auto-reconnect
     _socketUrls[socketId] = url;
+    if (urlBuilder != null) _urlBuilders[socketId] = urlBuilder;
     _messageHandlers[socketId] = onMessage;
     if (onConnected != null) _connectedCallbacks[socketId] = onConnected;
     if (onDisconnected != null) {
@@ -207,15 +262,40 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     printLog('⚡ Forcing immediate reconnect for: $socketId');
     _retryCount[socketId] = 0;
     _cancelReconnectTimer(socketId);
+    unawaited(_reconnectWithFreshUrl(socketId));
+  }
 
-    if (_socketUrls.containsKey(socketId) &&
-        _messageHandlers.containsKey(socketId)) {
-      connect(
-        socketId: socketId,
-        url: _socketUrls[socketId]!,
-        onMessage: _messageHandlers[socketId]!,
-      );
+  Future<void> _reconnectWithFreshUrl(String socketId) async {
+    final handler = _messageHandlers[socketId];
+    final fallbackUrl = _socketUrls[socketId];
+    if (handler == null || fallbackUrl == null) return;
+
+    final builder = _urlBuilders[socketId];
+    String targetUrl = fallbackUrl;
+    if (builder != null) {
+      try {
+        final resolved = await builder();
+        if (resolved == null || resolved.isEmpty) {
+          printLog('⚠️ Skipping reconnect for $socketId: missing fresh URL/token');
+          return;
+        }
+        targetUrl = resolved;
+      } catch (e) {
+        printLog('⚠️ Failed resolving fresh URL for $socketId: $e');
+        return;
+      }
+      // Socket may have been manually disconnected while resolving the URL.
+      if (!_socketUrls.containsKey(socketId) ||
+          !_messageHandlers.containsKey(socketId)) {
+        return;
+      }
     }
+
+    await connect(
+      socketId: socketId,
+      url: targetUrl,
+      onMessage: handler,
+    );
   }
 
   // ─── Internal Helpers ─────────────────────────────────────────────────────
@@ -260,11 +340,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     _reconnectTimers[socketId] = Timer(delay, () {
       final stillDisconnected = (_connectionStatus[socketId] ?? false) == false;
       if (stillDisconnected && _socketUrls.containsKey(socketId)) {
-        connect(
-          socketId: socketId,
-          url: _socketUrls[socketId]!,
-          onMessage: _messageHandlers[socketId]!,
-        );
+        unawaited(_reconnectWithFreshUrl(socketId));
       }
     });
   }
@@ -295,6 +371,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     _disconnectedCallbacks.remove(socketId);
     _errorCallbacks.remove(socketId);
     _socketUrls.remove(socketId);
+    _urlBuilders.remove(socketId);
     _retryCount.remove(socketId);
   }
 
@@ -306,6 +383,7 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
     }
     _messageHandlers.clear();
     _socketUrls.clear();
+    _urlBuilders.clear();
     _connecting.clear();
   }
 

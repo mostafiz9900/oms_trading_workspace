@@ -10,7 +10,7 @@ mixin MarketFeedMixin on HomeState {
     try {
       event = MarketTickMessage.decode(message.toString());
     } on Exception catch (e) {
-      printLog('Error processing market message: $e');
+      debugLog(() => 'Error processing market message: $e');
       return;
     }
     try {
@@ -29,14 +29,14 @@ mixin MarketFeedMixin on HomeState {
       // Update sector filters
       _updateSectorFilters(jsonResponse);
     } on Exception catch (e) {
-      printLog('Error processing market message: $e');
+      debugLog(() => 'Error processing market message: $e');
     }
     // Top Stocks uses the same feed; it used to open a second socket for it.
     // Kept separate so a failure there can never affect the home screen.
     try {
       marketService.onMarketPayload(event.payload);
     } catch (e) {
-      printLog('Error in Top Stocks feed: $e');
+      debugLog(() => 'Error in Top Stocks feed: $e');
     }
   }
 
@@ -72,7 +72,12 @@ mixin MarketFeedMixin on HomeState {
       }
 
       if (Get.isRegistered<WatchListController>()) {
-        Get.find<WatchListController>().applyFilters();
+        if (currentIndex == 2 || isFirstTime) {
+          _watchlistDirty = false;
+          Get.find<WatchListController>().applyFilters();
+        } else {
+          _watchlistDirty = true;
+        }
       }
       if (ExchangeService.currentFor(ExchangeScope.search) ==
               StockExchange.dse &&
@@ -80,37 +85,24 @@ mixin MarketFeedMixin on HomeState {
         Get.find<GlobalSearchController>().syncLiveData();
       }
 
-      update(['marketList', 'indexList', 'marquee']);
-    }
-
-    // --- Helper 2: Heavy Chart Calculation Function ---
-    void runHeavyCalculations() {
-      if (isClosed || marketListAll.isEmpty) return;
-
-      //  Microtask: মেইন UI থ্রেডকে ব্লক না করে ব্যাকগ্রাউন্ডে ক্যালকুলেট করবে
-      Future.microtask(() {
-        chartData = _marketSnapshotAnalytics.calculateSectorGainers(
-          marketListAll,
-        );
-        chartDataShareType = _marketSnapshotAnalytics
-            .calculateSectorShareTypeValues(marketListAll);
-
-        //  নতুন Distribution Calculation কল করা হলো
-        _calculateDistributionCounts(marketListAll);
-        sectorSummaryList = generateSectorSummary(marketListAll);
-
-        //  distributionChartUpdate ট্যাগ যুক্ত করা হলো
-        update([
-          'marketListByGainer',
-          'marketListByShareType',
-          'sectorListUpdate',
-          'distributionChartUpdate',
-        ]);
-        if (_refreshSectorSummaryAfterSwitch && sectorSummaryList.isNotEmpty) {
-          _refreshSectorSummaryAfterSwitch = false;
-          update(['sectorSummary']);
+      // Keep the selected Details/Trade stock live on DSE ticks so LTP, Vol,
+      // High/Low, and circuit limits do not freeze at the initial snapshot.
+      var selectedUpdated = false;
+      final selectedOrderBook = marketData.orderBook;
+      if (selectedOrderBook != null && !CseMarketService.isShown) {
+        final latestSelected = _marketTickStore.quoteFor(selectedOrderBook);
+        if (latestSelected != null && !identical(latestSelected, marketData)) {
+          marketData = latestSelected;
+          selectedUpdated = true;
         }
-      });
+      }
+
+      update([
+        'marketList',
+        'indexList',
+        'marquee',
+        if (selectedUpdated) 'trade_ticker_data',
+      ]);
     }
 
     // ২. Medium Track (Throttling 500ms): লিস্ট আপডেট
@@ -124,15 +116,72 @@ mixin MarketFeedMixin on HomeState {
       // fires, so re-creating the timer on every tick added nothing.
       _marketUpdateTimer = Timer(const Duration(milliseconds: 500), () {
         flushListDataToUI();
-        runHeavyCalculations(); // মার্কেট শেষে চার্টও একবার ফাইনাল সিঙ্ক হবে
+        if (currentIndex == 0 || _refreshSectorSummaryAfterSwitch) {
+          _runHeavyMarketCalculations();
+        } else {
+          _heavyAnalyticsDirty = true;
+        }
       });
     }
 
-    // ৩. Slow Track (Throttling 2000ms): হেভি ক্যালকুলেশন
+    // ৩. Slow Track (Throttling 2000ms): হেভি ক্যালকুলেশন (only while Market
+    // tab is active or on initial/exchange-switch refresh; otherwise deferred
+    // until the user returns to Market).
     if (isFirstTime ||
-        now.difference(_lastHeavyTaskTime).inMilliseconds > 2000) {
-      runHeavyCalculations();
+        _refreshSectorSummaryAfterSwitch ||
+        (currentIndex == 0 &&
+            now.difference(_lastHeavyTaskTime).inMilliseconds > 2000)) {
+      _runHeavyMarketCalculations();
       _lastHeavyTaskTime = now;
+    } else if (currentIndex != 0) {
+      _heavyAnalyticsDirty = true;
+    }
+  }
+
+  void _runHeavyMarketCalculations() {
+    if (isClosed || marketListAll.isEmpty) return;
+    _heavyAnalyticsDirty = false;
+
+    Future.microtask(() {
+      if (isClosed || marketListAll.isEmpty) return;
+      chartData = _marketSnapshotAnalytics.calculateSectorGainers(
+        marketListAll,
+      );
+      chartDataShareType = _marketSnapshotAnalytics
+          .calculateSectorShareTypeValues(marketListAll);
+
+      _calculateDistributionCounts(marketListAll);
+      sectorSummaryList = generateSectorSummary(marketListAll);
+
+      update([
+        'marketListByGainer',
+        'marketListByShareType',
+        'sectorListUpdate',
+        'distributionChartUpdate',
+      ]);
+      if (_refreshSectorSummaryAfterSwitch && sectorSummaryList.isNotEmpty) {
+        _refreshSectorSummaryAfterSwitch = false;
+        update(['sectorSummary']);
+      }
+    });
+  }
+
+  @override
+  void _flushPendingTabWork() {
+    if (isClosed) return;
+    if (currentIndex == 0) {
+      if (_heavyAnalyticsDirty) {
+        _runHeavyMarketCalculations();
+        _lastHeavyTaskTime = DateTime.now();
+      }
+      if (CseMarketService.isShownFor(ExchangeScope.market)) {
+        Get.find<CseMarketService>().refreshMarketAnalyticsIfNeeded();
+      }
+    } else if (currentIndex == 2 && _watchlistDirty) {
+      _watchlistDirty = false;
+      if (Get.isRegistered<WatchListController>()) {
+        Get.find<WatchListController>().applyFilters();
+      }
     }
   }
 

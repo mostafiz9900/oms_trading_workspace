@@ -22,10 +22,11 @@ SB_FLUTTER = $(shell sed -n 's/.*"flutter": *"\([^"]*\)".*/\1/p' .fvmrc)
 # (git-ignored). Keep them for every shipped version: Crashlytics and
 # `flutter symbolize` need them to read stack traces.
 OBFUSCATE = --obfuscate --split-debug-info=build/symbols
+OBF_ENV_FILE = build/env.$(RELEASE_ENV).obf.json
 
 .DEFAULT_GOAL := help
 .PHONY: help setup apps devices doctor run apk appbundle ipa deploy-android deploy-ios pods check analyze test validate check-pins new-app clean \
-	sb-doctor sb-release-android sb-release-ios sb-patch-android sb-patch-ios _sb
+	sb-doctor sb-release-android sb-release-ios sb-patch-android sb-patch-ios _sb _obf_env
 
 help: ## Show available commands
 	@echo "Usage: make <command> [APP=benemoy] [ENV=uat|prod]\n"
@@ -49,17 +50,17 @@ doctor: ## Check the Flutter/Xcode/Android setup
 run: _env ## Run on a connected device (default: Benemoy, UAT)
 	cd apps/$(APP) && $(FLUTTER) run -t lib/main_$(ENV).dart --dart-define-from-file=env/$(ENV).json
 
-apk: ## Build a release APK (default: production)
-	@$(MAKE) --no-print-directory _env ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && $(FLUTTER) build apk --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
+apk: ## Build a release APK (default: production, arm64+arm32 only, obfuscated endpoints)
+	@$(MAKE) --no-print-directory _obf_env ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && $(FLUTTER) build apk --release --target-platform android-arm64,android-arm -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=$(OBF_ENV_FILE) $(OBFUSCATE)
 
-appbundle: ## Build the Play Store bundle (default: production)
-	@$(MAKE) --no-print-directory _env ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && $(FLUTTER) build appbundle --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
+appbundle: ## Build the Play Store bundle (default: production, obfuscated endpoints)
+	@$(MAKE) --no-print-directory _obf_env ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && $(FLUTTER) build appbundle --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=$(OBF_ENV_FILE) $(OBFUSCATE)
 
-ipa: ## Build the App Store archive (default: production)
-	@$(MAKE) --no-print-directory _env ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && $(FLUTTER) build ipa --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
+ipa: ## Build the App Store archive (default: production, obfuscated endpoints)
+	@$(MAKE) --no-print-directory _obf_env ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && $(FLUTTER) build ipa --release -t lib/main_$(RELEASE_ENV).dart --dart-define-from-file=$(OBF_ENV_FILE) $(OBFUSCATE)
 
 deploy-android: ## Release to Google Play from this Mac (CI does this on push to prod)
 	@$(MAKE) --no-print-directory _env ENV=prod
@@ -74,20 +75,20 @@ sb-doctor: ## Shorebird: check the code-push setup of the app
 	cd apps/$(APP) && shorebird doctor
 
 sb-release-android: ## Shorebird: build + register an Android release (default: production)
-	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && shorebird release android --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
+	@$(MAKE) --no-print-directory _obf_env _sb ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && shorebird release android --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=$(OBF_ENV_FILE) $(OBFUSCATE)
 
 sb-release-ios: ## Shorebird: build + register an iOS release (default: production)
-	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && shorebird release ios --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
+	@$(MAKE) --no-print-directory _obf_env _sb ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && shorebird release ios --flutter-version=$(SB_FLUTTER) --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=$(OBF_ENV_FILE) $(OBFUSCATE)
 
 sb-patch-android: ## Shorebird: push a Dart-only patch to Android users (default: production)
-	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && shorebird patch android --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
+	@$(MAKE) --no-print-directory _obf_env _sb ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && shorebird patch android --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=$(OBF_ENV_FILE) $(OBFUSCATE)
 
 sb-patch-ios: ## Shorebird: push a Dart-only patch to iOS users (default: production)
-	@$(MAKE) --no-print-directory _env _sb ENV=$(RELEASE_ENV)
-	cd apps/$(APP) && shorebird patch ios --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=env/$(RELEASE_ENV).json $(OBFUSCATE)
+	@$(MAKE) --no-print-directory _obf_env _sb ENV=$(RELEASE_ENV)
+	cd apps/$(APP) && shorebird patch ios --target=lib/main_$(RELEASE_ENV).dart -- --dart-define-from-file=$(OBF_ENV_FILE) $(OBFUSCATE)
 
 check: analyze test validate ## Analyze, test and validate everything
 
@@ -120,6 +121,9 @@ _env:
 	@test -d apps/$(APP) || (echo "No app 'apps/$(APP)'. Apps: $$(ls apps | tr '\n' ' ')" && exit 1)
 	@test "$(ENV)" = uat -o "$(ENV)" = prod || (echo "ENV must be uat or prod" && exit 1)
 	@test -f apps/$(APP)/env/$(ENV).json || (echo "Missing apps/$(APP)/env/$(ENV).json — copy apps/$(APP)/env/example.json and fill it in." && exit 1)
+
+_obf_env: _env
+	@$(DART) run packages/core/broker_config/tool/obfuscate_env.dart apps/$(APP)/env/$(ENV).json apps/$(APP)/build/env.$(ENV).obf.json
 
 # Every app needs its own Shorebird app_id: a shared id would send one house's patch to another house's users.
 _sb:

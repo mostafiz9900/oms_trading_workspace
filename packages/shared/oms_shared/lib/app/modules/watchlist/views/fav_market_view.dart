@@ -20,6 +20,7 @@ import '../../../global_widgets/empty_widget.dart';
 import '../../../global_widgets/appbar_right_search_tap.dart';
 import '../../../global_widgets/loaders/watchlist_loader.dart';
 import '../../../global_widgets/exchange/exchange_switcher.dart';
+import '../../../global_widgets/visible_get_builder.dart';
 import '../../../data/services/exchange_service.dart';
 
 // আপনার MarketModelExtensions ইম্পোর্ট করে নিবেন
@@ -69,7 +70,7 @@ class _FavMarketViewState extends State<FavMarketView> {
           ],
         ),
       ),
-      body: GetBuilder<HomeController>(
+      body: VisibleGetBuilder<HomeController>(
         builder: (homeCon) {
           if (homeCon.isGetFavCat && homeCon.favCatList.isEmpty) {
             return const WatchlistLoader();
@@ -177,7 +178,7 @@ class _FavMarketViewState extends State<FavMarketView> {
                 ),
                 child: Container(
                   height: 105,
-                  width: Get.context!.width,
+                  width: MediaQuery.sizeOf(context).width,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(6),
@@ -284,7 +285,7 @@ class _FavMarketViewState extends State<FavMarketView> {
                 ),
                 child: Container(
                   height: 105,
-                  width: Get.context!.width,
+                  width: MediaQuery.sizeOf(context).width,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(6),

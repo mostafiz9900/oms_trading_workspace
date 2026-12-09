@@ -1,3 +1,4 @@
+import 'config_string_codec.dart';
 import 'stock_exchange.dart';
 import 'tls_pinning.dart';
 
@@ -254,11 +255,12 @@ class BrokerHouseConfig {
     String fallback = '',
   ]) {
     final defined = _compileTimeValue(define);
-    final value = defined.isNotEmpty
+    final rawValue = defined.isNotEmpty
         ? defined
         : (dotenvKey.isEmpty
               ? fallback
               : fallbackValues[dotenvKey]?.trim() ?? fallback);
+    final value = ConfigStringCodec.decode(rawValue, salt: define).trim();
     if (value.isEmpty || value == 'null') {
       throw StateError('Missing configuration "$define".');
     }
@@ -272,8 +274,10 @@ class BrokerHouseConfig {
     Map<String, String> fallbackValues,
   ) {
     final compileTimeValue = _compileTimeValue(define);
-    if (compileTimeValue.isNotEmpty) return compileTimeValue;
-    return (fallbackValues[define] ?? '').trim();
+    final rawValue = compileTimeValue.isNotEmpty
+        ? compileTimeValue
+        : (fallbackValues[define] ?? '').trim();
+    return ConfigStringCodec.decode(rawValue, salt: define).trim();
   }
 
   static String _compileTimeValue(String name) {

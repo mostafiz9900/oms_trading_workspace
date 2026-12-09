@@ -77,6 +77,7 @@ class _CustomTabWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return GetBuilder<HomeController>(
+      id: 'quote_tab',
       builder: (homeConTap) {
         return DefaultTabController(
           key: Key('tab_quote_${homeConTap.currentTabIndexQuote}'),
@@ -88,7 +89,7 @@ class _CustomTabWidget extends StatelessWidget {
               Container(
                 color: context.tapBg,
                 height: 40,
-                width: Get.context!.width,
+                width: double.infinity,
                 child: TabBar(
                   dividerHeight: 0,
                   indicatorSize: TabBarIndicatorSize.tab,

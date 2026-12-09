@@ -123,6 +123,28 @@ void main() {
     expect(text, contains('Executions by client'));
     expect(text, contains('2 clients'));
     expect(text, contains('00040'));
+    expect(text, contains('Client:'));
+    expect(text, contains('Qty:'));
+    expect(text, contains('Avg:'));
+    expect(text, contains('Total Qty:'));
+    expect(text, contains('BUY EXECUTED'));
+    expect(text, contains('SELL EXECUTED'));
+    expect(text, contains('NET POSITION'));
+    expect(text, contains('Cash Out'));
     expect(_hasImage(bytes), isFalse);
+  });
+
+  test('many executions paginate cleanly with repeated table header', () async {
+    final many = [
+      for (var i = 1; i <= 28; i++)
+        _order('00007', 'STOCK$i', buy: i * 100, sell: i.isEven ? i * 50 : 0),
+    ];
+    final bytes = await build(orders: many, clientCode: '00007');
+    final text = _text(bytes);
+
+    expect(text, contains('Page 1 of 2'));
+    expect(text, contains('Page 2 of 2'));
+    expect(text, contains('STOCK28'));
+    expect(text, contains('Items: 28'));
   });
 }

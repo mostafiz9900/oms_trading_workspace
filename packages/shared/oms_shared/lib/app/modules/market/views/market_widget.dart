@@ -70,50 +70,46 @@ class _MarketWidgetState extends State<MarketWidget> {
                     state.openDrawer();
                   }
                 },
-                right: GetBuilder<HomeController>(
-                  builder: (homeNotifyCont) {
-                    return Row(
-                      children: [
-                        // DSE | CSE; shows only for houses on both exchanges.
-                        const ExchangeSwitcher(scope: ExchangeScope.market),
-                        NotificationIcon(
-                          notificationCount: 0, //homeNotifyCont.news.length,
-                          onTap: () {
-                            Get.toNamed(Routes.ORDER_ALERT);
-                          },
-                        ),
-                        IconButton(
-                          onPressed: () async {
-                            final result = await SearchHelper.open();
+                right: Row(
+                  children: [
+                    // DSE | CSE; shows only for houses on both exchanges.
+                    const ExchangeSwitcher(scope: ExchangeScope.market),
+                    NotificationIcon(
+                      notificationCount: 0,
+                      onTap: () {
+                        Get.toNamed(Routes.ORDER_ALERT);
+                      },
+                    ),
+                    IconButton(
+                      onPressed: () async {
+                        final result = await SearchHelper.open();
 
-                            if (result != null) {
-                              printLog("Selected Market: ${result.shortName}");
-                              printLog(
-                                "Selected Market to map: ${result.toJson()}",
-                              );
-                              if (result.orderBook != null &&
-                                  result.shortName != null) {
-                                homeNotifyCont.goBottomNabBarPage(
-                                  1,
-                                  result.orderBook!,
-                                  selectedMarket: result,
-                                );
-                              }
-                            }
-                          },
-                          icon: SvgPicture.asset(
-                            AssetsConstants.searchIconSvg,
-                            width: 20,
-                            height: 20,
-                            colorFilter: ColorFilter.mode(
-                              context.iconDefColor,
-                              BlendMode.srcIn,
-                            ),
-                          ),
+                        if (result != null) {
+                          printLog("Selected Market: ${result.shortName}");
+                          printLog(
+                            "Selected Market to map: ${result.toJson()}",
+                          );
+                          if (result.orderBook != null &&
+                              result.shortName != null) {
+                            Get.find<HomeController>().goBottomNabBarPage(
+                              1,
+                              result.orderBook!,
+                              selectedMarket: result,
+                            );
+                          }
+                        }
+                      },
+                      icon: SvgPicture.asset(
+                        AssetsConstants.searchIconSvg,
+                        width: 20,
+                        height: 20,
+                        colorFilter: ColorFilter.mode(
+                          context.iconDefColor,
+                          BlendMode.srcIn,
                         ),
-                      ],
-                    );
-                  },
+                      ),
+                    ),
+                  ],
                 ),
               ),
               body: SizedBox(child: _BodyWidget()),

@@ -117,6 +117,9 @@ class BetterResponsiveWrap extends StatelessWidget {
   /// লাস্ট লাইনে আইটেমগুলো কীভাবে অ্যালাইন হবে (Left, Center, Right)
   final WrapAlignment alignment;
 
+  /// Optional upper cap on items per row (useful on tablets so rows stay scannable).
+  final int? maxColumns;
+
   const BetterResponsiveWrap({
     super.key,
     required this.children,
@@ -125,6 +128,7 @@ class BetterResponsiveWrap extends StatelessWidget {
     this.minItemWidth = 150, // স্ট্যান্ডার্ড একটি সাইজ
     this.maxItemWidth = 400,
     this.alignment = WrapAlignment.start,
+    this.maxColumns,
   });
 
   @override
@@ -145,6 +149,9 @@ class BetterResponsiveWrap extends StatelessWidget {
         int itemsPerRow = (totalWidth + spacing) ~/ (minItemWidth + spacing);
         if (itemsPerRow == 0) {
           itemsPerRow = 1; // স্ক্রিন খুব ছোট হলেও অন্তত ১টি দেখাবে
+        }
+        if (maxColumns != null && itemsPerRow > maxColumns!) {
+          itemsPerRow = maxColumns!;
         }
 
         // ২. স্ক্রিনের জায়গা অনুযায়ী প্রতিটি আইটেমের পারফেক্ট Width বের করা

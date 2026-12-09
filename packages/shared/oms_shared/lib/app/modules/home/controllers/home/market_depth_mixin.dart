@@ -10,7 +10,7 @@ mixin MarketDepthMixin on HomeState {
 
       if (jsonResponse is Map<String, dynamic>) {
         if (jsonResponse.containsKey('message')) {
-          printLog('✅ Connected Market Depth: ${jsonResponse['message']}');
+          debugLog(() => '✅ Connected Market Depth: ${jsonResponse['message']}');
           return;
         }
         if (jsonResponse['type'] == 'heartbeat') return;
@@ -22,14 +22,14 @@ mixin MarketDepthMixin on HomeState {
               buys = depth.buy; // Removed ?? [] as the model already handles it
               sells = depth.sell;
             } catch (e) {
-              printLog('❌ Error parsing depth key $key: $e');
+              debugLog(() => '❌ Error parsing depth key $key: $e');
             }
           }
         });
         update(["market_depth"]);
       }
     } catch (e) {
-      printLog('❌ Error parsing market depth data: $e');
+      debugLog(() => '❌ Error parsing market depth data: $e');
     }
   }
 
@@ -53,7 +53,7 @@ mixin MarketDepthMixin on HomeState {
   void _sendDseDepthPayload(String type, MarketIdentifier orderbookId) {
     final payload = {"type": type, "ob": orderbookId}; //ob orderbook
     //change for new
-    printLog('SendPayload :: $payload');
+    debugLog(() => 'SendPayload :: $payload');
     _webSocketService.sendMessage(
       AppConfig.marketDepthSocketId,
       jsonEncode(payload),

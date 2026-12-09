@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:oms_shared/app/core/utils/helpers/log_helper.dart';
@@ -15,6 +16,10 @@ import 'package:oms_shared/app/data/models/response/position_response.dart';
 import 'package:getxify/getxify.dart';
 
 class PositionController extends GetxController {
+  /// Scoped GetBuilder ID notified only when holdings / saleable quantities
+  /// or snapshot loading state change (never on 500ms market price ticks).
+  static const String saleableUpdateId = 'position_saleable';
+
   final homeCont = Get.find<HomeController>();
   final webSocketService = Get.find<WebSocketService>();
   final RxInt selectedViewMode = 1.obs;
@@ -26,11 +31,75 @@ class PositionController extends GetxController {
   String searchQuery = '';
   bool sortByProfit = false;
 
+  List<PositionModel>? _indexedPositionsRef;
+  Map<String, int> _saleableByIsin = const {};
+  Map<String, int> _saleableByCode = const {};
+
+  /// True while waiting for the first position snapshot from the socket.
+  bool get isPositionSnapshotPending => isLoading && positions.data == null;
+
+  void _ensurePositionIndexes() {
+    final data = positions.data;
+    if (identical(_indexedPositionsRef, data)) return;
+    _indexedPositionsRef = data;
+    if (data == null || data.isEmpty) {
+      _saleableByIsin = const {};
+      _saleableByCode = const {};
+      return;
+    }
+    final byIsin = <String, int>{};
+    final byCode = <String, int>{};
+    for (final item in data) {
+      final qty = item.sellablePosition ?? 0;
+      final isin = item.isin?.trim().toUpperCase();
+      if (isin != null && isin.isNotEmpty) {
+        byIsin[isin] = (byIsin[isin] ?? 0) + qty;
+      }
+      final code = item.securityCode?.trim().toUpperCase();
+      if (code != null && code.isNotEmpty) {
+        byCode[code] = (byCode[code] ?? 0) + qty;
+      }
+    }
+    _saleableByIsin = byIsin;
+    _saleableByCode = byCode;
+  }
+
+  /// O(1) saleable quantity (`sellable_position`) for [market].
+  ///
+  /// Matches by ISIN first (shared across DSE & CSE for the same instrument),
+  /// then falls back to `shortName` / `ticker` when ISIN is absent.
+  int saleableQtyFor(MarketModel market) {
+    _ensurePositionIndexes();
+    final isin = market.isinCode?.trim().toUpperCase();
+    if (isin != null && isin.isNotEmpty) {
+      final matched = _saleableByIsin[isin];
+      if (matched != null) return matched;
+    }
+    final shortName = market.shortName?.trim().toUpperCase();
+    if (shortName != null && shortName.isNotEmpty) {
+      final matched = _saleableByCode[shortName];
+      if (matched != null) return matched;
+    }
+    final ticker = market.ticker?.trim().toUpperCase();
+    if (ticker != null && ticker.isNotEmpty) {
+      final matched = _saleableByCode[ticker];
+      if (matched != null) return matched;
+    }
+    return 0;
+  }
+
+  void _notifyPositionsChanged() {
+    update();
+    update([saleableUpdateId]);
+  }
+
+  Timer? _initTimer;
+
   @override
   void onInit() {
     super.onInit();
-    Future.delayed(Duration.zero, () {
-      if (!isInitialized) {
+    _initTimer = Timer(Duration.zero, () {
+      if (!isClosed && !isInitialized) {
         initializePosition();
       }
     });
@@ -160,34 +229,41 @@ class PositionController extends GetxController {
 
   void initializePosition() async {
     try {
-      if (!homeCont.isUserInfoLoaded) {
-        homeCont.getUserInfo();
-        await Future.delayed(const Duration(milliseconds: 500));
-      }
       var investorCode =
           homeCont.userInfo.userDetail?.investorCode ??
           await _getInvestorCodeFromStorage();
+      if ((investorCode == null || investorCode.isEmpty) &&
+          !homeCont.isUserInfoLoaded) {
+        homeCont.getUserInfo();
+        await Future.delayed(const Duration(milliseconds: 500));
+        if (isClosed) return;
+        investorCode =
+            homeCont.userInfo.userDetail?.investorCode ??
+            await _getInvestorCodeFromStorage();
+      }
       var token = await StorageService.read(StorageConstants.token);
+      if (isClosed) return;
 
-      if (investorCode == null || token == null) {
+      if (investorCode == null || investorCode.isEmpty || token == null) {
         isLoading = false;
         isInitialized = false;
-        update();
+        _notifyPositionsChanged();
         return;
       }
       if (!webSocketService.isConnected(socketId)) {
         isLoading = true;
         isInitialized = true;
-        update();
+        _notifyPositionsChanged();
         connectWebSocket(investorCode, token);
       } else {
         isLoading = false;
-        update();
+        _notifyPositionsChanged();
       }
     } catch (_) {
+      if (isClosed) return;
       isLoading = false;
       isInitialized = false;
-      update();
+      _notifyPositionsChanged();
     }
   }
 
@@ -205,13 +281,18 @@ class PositionController extends GetxController {
   void connectWebSocket(String investorCode, String token) async {
     try {
       isLoading = true;
-      update();
+      _notifyPositionsChanged();
       final url =
           '${AppConfig.socketBaseUrl}report_position/$investorCode/?token=$token';
-      printLog('position socket url: $url');
+      debugLog(() => 'position socket url: $url');
       webSocketService.connect(
         socketId: socketId,
         url: url,
+        urlBuilder: () async {
+          final freshToken = await StorageService.read(StorageConstants.token);
+          if (freshToken == null) return null;
+          return '${AppConfig.socketBaseUrl}report_position/$investorCode/?token=$freshToken';
+        },
         onMessage: handleSocketResponse,
         onConnected: _onSocketConnected,
         onDisconnected: _onSocketDisconnected,
@@ -219,43 +300,43 @@ class PositionController extends GetxController {
       );
     } catch (_) {
       isLoading = false;
-      update();
+      _notifyPositionsChanged();
     }
   }
 
   void _onSocketConnected() {
     isLoading = false;
-    update();
+    _notifyPositionsChanged();
   }
 
   void _onSocketDisconnected() {
     isLoading = false;
-    update();
+    _notifyPositionsChanged();
   }
 
   void _onSocketError(dynamic error) {
     isLoading = false;
-    update();
+    _notifyPositionsChanged();
   }
 
   void handleSocketResponse(String event) {
     try {
       final jsonMap = json.decode(event);
       final messageType = jsonMap["message_type"];
-      printWrapped("Socket Response position::: $jsonMap");
+      debugLog(() => "Socket Response position::: $jsonMap");
 
       if (messageType == 'position') {
         positions = PositionResponse.fromJson(jsonMap);
-        update();
-        printWrapped(
-          "Socket Response position: model datt:: ${positions.toJson()}",
+        _notifyPositionsChanged();
+        debugLog(
+          () => "Socket Response position: model datt:: ${positions.toJson()}",
         );
       } else if (messageType == 'position_update') {
         final updateResponse = PositionResponse.fromJson(jsonMap);
         _updatePositions(updateResponse);
       }
     } catch (e, stackTrace) {
-      printLog("Error parsing socket response: $e\n$stackTrace");
+      debugLog(() => "Error parsing socket response: $e\n$stackTrace");
     }
   }
 
@@ -297,22 +378,38 @@ class PositionController extends GetxController {
     }
 
     positions = positions.copyWith(data: updatedList);
-    update();
+    _notifyPositionsChanged();
+  }
+
+  /// Per-event-loop O(1) ISIN index over `portfolioFeed.quotes`.
+  /// Built once on first lookup in a frame/calculation turn and cleared at the
+  /// end of the microtask so direct list mutations never see stale entries.
+  Map<String, MarketModel>? _isinMarketIndex;
+
+  Map<String, MarketModel> _ensureIsinMarketIndex() {
+    final existing = _isinMarketIndex;
+    if (existing != null) return existing;
+
+    final map = <String, MarketModel>{};
+    for (final market in homeCont.portfolioFeed.quotes) {
+      if (market.group != 'PUBLIC') continue;
+      final code = market.isinCode?.trim();
+      if (code != null && code.isNotEmpty) {
+        map.putIfAbsent(code, () => market);
+      }
+    }
+    _isinMarketIndex = map;
+    scheduleMicrotask(() => _isinMarketIndex = null);
+    return map;
   }
 
   /// Price of a holding from the shown exchange's feed (DSE: marketList, as
   /// before; CSE selected: the CSE feed — user decision 2026-10-24).
   MarketModel getMarketData(String? isin) {
     if (isin == null) return MarketModel();
-    try {
-      return homeCont.portfolioFeed.quotes.firstWhere(
-        (market) =>
-            market.isinCode?.trim() == isin.trim() && market.group == 'PUBLIC',
-        orElse: () => MarketModel(),
-      );
-    } catch (_) {
-      return MarketModel();
-    }
+    final key = isin.trim();
+    if (key.isEmpty) return MarketModel();
+    return _ensureIsinMarketIndex()[key] ?? MarketModel();
   }
 
   double calculationMarketValuePercentage({
@@ -325,11 +422,15 @@ class PositionController extends GetxController {
 
   void closeWebSocket() {
     webSocketService.disconnect(socketId);
+    isLoading = false;
     isInitialized = false;
+    _notifyPositionsChanged();
   }
 
   @override
   void onClose() {
+    _initTimer?.cancel();
+    _initTimer = null;
     closeWebSocket();
     super.onClose();
   }

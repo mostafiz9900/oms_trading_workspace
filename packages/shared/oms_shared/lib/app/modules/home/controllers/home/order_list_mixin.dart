@@ -84,7 +84,7 @@ mixin OrderListMixin on HomeState {
   // =========================================================================
   @override
   void _handleOrderConfirmMessage(String message) {
-    printLog(' RAW Socket Message: $message');
+    debugLog(() => ' RAW Socket Message: $message');
 
     try {
       final jsonResponse = jsonDecode(message);
@@ -118,6 +118,8 @@ mixin OrderListMixin on HomeState {
         // ==========================================
         case AppConstants.connection:
           printLog('✅ Order Socket Connected');
+          _orderListRefreshTimer?.cancel();
+          _orderListRefreshTimer = null;
 
           if (alertPayload is List) {
             orderAlertsList = alertPayload
@@ -200,8 +202,10 @@ mixin OrderListMixin on HomeState {
         case AppConstants.alert:
           if (dataPayload is Map<String, dynamic>) {
             orderAlertsList.insert(0, OrderAlertModel.fromJson(dataPayload));
-            // printLog('🔔 orderAlertsList ${orderAlertsList..first.toJson()}');
-            printLog('🔔 New Single Alert Added: ${dataPayload['status']}');
+            if (orderAlertsList.length > 500) {
+              orderAlertsList.removeRange(500, orderAlertsList.length);
+            }
+            debugLog(() => '🔔 New Single Alert Added: ${dataPayload['status']}');
           }
           update([AppConstants.orderAlertsUpdate]);
           break;
@@ -360,6 +364,12 @@ mixin OrderListMixin on HomeState {
   void refreshUserOrderList() {
     isLoadingUserOrder = true;
     update([AppConstants.orderList]);
+    _orderListRefreshTimer?.cancel();
+    _orderListRefreshTimer = Timer(const Duration(seconds: 12), () {
+      if (isClosed || !isLoadingUserOrder) return;
+      isLoadingUserOrder = false;
+      update([AppConstants.orderList]);
+    });
     WebSocketService.instance.forceReconnect(AppConfig.orderConfirmSocketId);
   }
 
@@ -370,84 +380,85 @@ mixin OrderListMixin on HomeState {
   }) async {
     if (order != null && !_orderOnSelectedExchange(order, scope: scope)) return;
     if (_blockCseOrderWithoutTraderCode(scope: scope)) return;
-    //  ১. ইন্টারনেট চেক
-    if (!await _orderNetworkAvailable()) return;
-
-    //  ২. অর্ডার ডেটা ভ্যালিডেশন
-    if (order == null) {
-      printLog(
-        '❌ Error: Cannot duplicate order because original order data is missing.',
-      );
-      return;
-    }
-
-    var clientCode = userInfo.userDetail?.investorCode ?? '';
-    final safeOrderBookId = order.orderBookId ?? 0;
-    final marketFindByOrderBookId = _marketForOrderBook(
-      safeOrderBookId,
-      scope: scope,
-    );
-
-    //  ৩. মার্কেট ডেটা ভ্যালিডেশন
-    if (marketFindByOrderBookId.orderBook == null ||
-        marketFindByOrderBookId.shortName == null) {
-      printLog(
-        '❌ Error: Market data not found for OrderBookId: $safeOrderBookId',
-      );
-      Get.snackbar(
-        "Invalid Market Data",
-        "Market data not found for this order. Please try again.",
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
-      return; // অবৈধ ডেটা সকেটে পাঠানো বন্ধ করা হলো
-    }
-
-    // .parse এর বদলে .tryParse ব্যবহার করা হয়েছে, যাতে null/ফাঁকা আসলে ক্র্যাশ না করে 0.0 বসিয়ে দেয়।
-    var price = double.tryParse('${order.limit}') ?? 0.0;
-    var qty = int.tryParse('${order.sentQty}') ?? 0;
-    if (!_orderQtyValid(qty)) return;
-
-    OrderConfirmRequest requestBody = OrderConfirmRequest(
-      action: actionValues[action],
-      traderPk: userInfo.userDetail?.traderId,
-      traderId: userInfo.userDetail?.traderCode,
-      boId: "${userInfo.userDetail?.boId}",
-      clientCode: clientCode,
-      branchId: userInfo.userDetail?.branchId,
-      userId: userInfo.id,
-      orderType: order.ordType?.toUpperCase(),
-      qty: qty,
-      price: price,
-      symbol: marketFindByOrderBookId.shortName,
-      side: order.side, // 'BUY':'SELL',
-      isin: marketFindByOrderBookId.isinCode,
-      assetClass: marketFindByOrderBookId.instrumentType,
-      securityCode: marketFindByOrderBookId.ticker,
-      orderBookId: marketFindByOrderBookId.orderBook,
-      board: marketFindByOrderBookId.board,
-      session: orderSessionFor(scope),
-      exchange: orderExchangeFor(scope),
-      cseTraderCode: orderCseTraderCodeFor(scope),
-      category: marketFindByOrderBookId.shareType?.toUpperCase(),
-      marketType: marketFindByOrderBookId.marketType,
-      group: marketFindByOrderBookId.group?.toUpperCase(),
-      timeInForce: "0",
-      displayQty: order.displayQty == 0 ? null : order.displayQty,
-      minQty: order.minQty == 0 ? null : order.minQty,
-    );
-
-    final jsonRequest = jsonEncode(requestBody.toJson());
-    printWrapped('📤 Sending duplicate order: $jsonRequest');
-
+    final actionKey =
+        'dup:${order?.clientOrderId ?? order?.orderId ?? order?.hashCode}';
+    if (!_inFlightOrderActions.add(actionKey)) return;
     try {
+      //  ১. ইন্টারনেট চেক
+      if (!await _orderNetworkAvailable()) return;
+
+      //  ২. অর্ডার ডেটা ভ্যালিডেশন
+      if (order == null) {
+        printLog(
+          '❌ Error: Cannot duplicate order because original order data is missing.',
+        );
+        return;
+      }
+
+      var clientCode = userInfo.userDetail?.investorCode ?? '';
+      final safeOrderBookId = order.orderBookId ?? 0;
+      final marketFindByOrderBookId = _marketForOrderBook(
+        safeOrderBookId,
+        scope: scope,
+      );
+
+      //  ৩. মার্কেট ডেটা ভ্যালিডেশন
+      if (marketFindByOrderBookId.orderBook == null ||
+          marketFindByOrderBookId.shortName == null) {
+        printLog(
+          '❌ Error: Market data not found for OrderBookId: $safeOrderBookId',
+        );
+        Get.snackbar(
+          "Invalid Market Data",
+          "Market data not found for this order. Please try again.",
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
+        return; // অবৈধ ডেটা সকেটে পাঠানো বন্ধ করা হলো
+      }
+
+      // .parse এর বদলে .tryParse ব্যবহার করা হয়েছে, যাতে null/ফাঁকা আসলে ক্র্যাশ না করে 0.0 বসিয়ে দেয়।
+      var price = double.tryParse('${order.limit}') ?? 0.0;
+      var qty = int.tryParse('${order.sentQty}') ?? 0;
+      if (!_orderQtyValid(qty)) return;
+
+      OrderConfirmRequest requestBody = OrderConfirmRequest(
+        action: actionValues[action],
+        traderPk: userInfo.userDetail?.traderId,
+        traderId: userInfo.userDetail?.traderCode,
+        boId: "${userInfo.userDetail?.boId}",
+        clientCode: clientCode,
+        branchId: userInfo.userDetail?.branchId,
+        userId: userInfo.id,
+        orderType: order.ordType?.toUpperCase(),
+        qty: qty,
+        price: price,
+        symbol: marketFindByOrderBookId.shortName,
+        side: order.side, // 'BUY':'SELL',
+        isin: marketFindByOrderBookId.isinCode,
+        assetClass: marketFindByOrderBookId.instrumentType,
+        securityCode: marketFindByOrderBookId.ticker,
+        orderBookId: marketFindByOrderBookId.orderBook,
+        board: marketFindByOrderBookId.board,
+        session: orderSessionFor(scope),
+        exchange: orderExchangeFor(scope),
+        cseTraderCode: orderCseTraderCodeFor(scope),
+        category: marketFindByOrderBookId.shareType?.toUpperCase(),
+        marketType: marketFindByOrderBookId.marketType,
+        group: marketFindByOrderBookId.group?.toUpperCase(),
+        timeInForce: "0",
+        displayQty: order.displayQty == 0 ? null : order.displayQty,
+        minQty: order.minQty == 0 ? null : order.minQty,
+      );
+
+      final jsonRequest = jsonEncode(requestBody.toJson());
+      debugLog(() => '📤 Sending duplicate order: $jsonRequest');
+
       //  ৫. Socket Connection Check & Auto-Reconnect
       if (!isSocketConnected(AppConfig.orderConfirmSocketId)) {
         printLog('🔌 Order Socket is disconnected. Reconnecting...');
         await _initializeOrderConfirmWebSocket();
-
-        // রিকানেক্ট হওয়ার জন্য ১ সেকেন্ড অপেক্ষা
-        await Future.delayed(const Duration(seconds: 1));
+        await _waitForOrderSocket();
       }
 
       if (!isSocketConnected(AppConfig.orderConfirmSocketId)) {
@@ -459,13 +470,17 @@ mixin OrderListMixin on HomeState {
       }
 
       //  ৭. Send Data via Common Socket
-      sendMessage(AppConfig.orderConfirmSocketId, jsonRequest);
+      if (!sendMessage(AppConfig.orderConfirmSocketId, jsonRequest)) {
+        await _showOrderAlert(
+          "Connection Failed",
+          "Unable to send duplicate order. Please try again.",
+        );
+        return;
+      }
       printLog('✅ Duplicate order request sent successfully.');
 
       currentTabIndexPortfolio = 1;
       update([AppConstants.orderList, 'portfolio_tab']);
-
-      // অপশনাল: ইউজারকে একটি সাকসেস স্নাইকবার দেখানো যেতে পারে
     } catch (e) {
       printLog('❌ Unknown exception during duplicate order: $e');
       Get.snackbar(
@@ -474,6 +489,8 @@ mixin OrderListMixin on HomeState {
         backgroundColor: Colors.red,
         colorText: Colors.white,
       );
+    } finally {
+      _inFlightOrderActions.remove(actionKey);
     }
 
     update();
@@ -598,9 +615,7 @@ mixin OrderListMixin on HomeState {
       if (!isSocketConnected(AppConfig.orderConfirmSocketId)) {
         printLog('🔌 Order Socket is disconnected. Reconnecting...');
         await _initializeOrderConfirmWebSocket();
-
-        // রিকানেক্ট হওয়ার জন্য ১ সেকেন্ড অপেক্ষা
-        await Future.delayed(const Duration(seconds: 1));
+        await _waitForOrderSocket();
       }
 
       if (!isSocketConnected(AppConfig.orderConfirmSocketId)) {
@@ -612,7 +627,13 @@ mixin OrderListMixin on HomeState {
       }
 
       //  8. Send Data via Common Socket
-      sendMessage(AppConfig.orderConfirmSocketId, jsonRequest);
+      if (!sendMessage(AppConfig.orderConfirmSocketId, jsonRequest)) {
+        await _showOrderAlert(
+          "Connection Failed",
+          "Unable to send order modification. Please try again.",
+        );
+        return;
+      }
       printLog('✅ Replace order request sent successfully.');
 
       // Only update UI if the send attempt didn't throw an error
@@ -636,60 +657,61 @@ mixin OrderListMixin on HomeState {
   }) async {
     if (!_orderOnSelectedExchange(order, scope: scope)) return;
     if (_blockCseOrderWithoutTraderCode(scope: scope)) return;
-    //  ১. ইন্টারনেট চেক
-    if (!await _orderNetworkAvailable()) return;
-
-    if (order.orderId == null || order.orderId!.isEmpty) {
-      printLog('❌ Error: Cannot cancel order because Order ID is missing.');
-      Get.snackbar(
-        "Invalid Order",
-        "Cannot cancel this order because the Order ID is missing.",
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
-      return;
-    }
-
-    printLog('🔄 Initiating Order Cancel Request...');
-
-    var clientCode = userInfo.userDetail?.investorCode ?? '';
-
-    //  ৩. Symbol (shortName) বের করা হচ্ছে
-    final shortName = _symbolForOrderBook(order.orderBookId, scope: scope);
-
-    if (shortName.isEmpty) {
-      printLog(
-        '⚠️ Warning: ShortName (Symbol) not found for OrderBookId: ${order.orderBookId}',
-      );
-    }
-
-    UpdateOrderHolder requestBody = UpdateOrderHolder(
-      action: action,
-      traderId: userInfo.userDetail?.traderCode,
-      boId: "${userInfo.userDetail?.boId}",
-      clientCode: clientCode,
-      userId: userInfo.id,
-      symbol: shortName,
-      side: order.side ?? '', // Safe null check
-      orderId: order.orderId ?? '',
-      origClientOrderId: order.clientOrderId ?? "",
-      clientOrderId: "", // ক্যান্সেলের সময় নতুন ক্লায়েন্ট আইডি লাগে না
-      session: orderSessionFor(scope),
-      exchange: orderExchangeFor(scope),
-      cseTraderCode: orderCseTraderCodeFor(scope),
-    );
-
-    final jsonRequest = jsonEncode(requestBody.toJson());
-    printWrapped('📤 Sending Cancel Order: $jsonRequest');
-
+    final actionKey =
+        'cancel:${order.clientOrderId ?? order.orderId ?? order.hashCode}';
+    if (!_inFlightOrderActions.add(actionKey)) return;
     try {
+      //  ১. ইন্টারনেট চেক
+      if (!await _orderNetworkAvailable()) return;
+
+      if (order.orderId == null || order.orderId!.isEmpty) {
+        printLog('❌ Error: Cannot cancel order because Order ID is missing.');
+        Get.snackbar(
+          "Invalid Order",
+          "Cannot cancel this order because the Order ID is missing.",
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
+        return;
+      }
+
+      printLog('🔄 Initiating Order Cancel Request...');
+
+      var clientCode = userInfo.userDetail?.investorCode ?? '';
+
+      //  ৩. Symbol (shortName) বের করা হচ্ছে
+      final shortName = _symbolForOrderBook(order.orderBookId, scope: scope);
+
+      if (shortName.isEmpty) {
+        printLog(
+          '⚠️ Warning: ShortName (Symbol) not found for OrderBookId: ${order.orderBookId}',
+        );
+      }
+
+      UpdateOrderHolder requestBody = UpdateOrderHolder(
+        action: action,
+        traderId: userInfo.userDetail?.traderCode,
+        boId: "${userInfo.userDetail?.boId}",
+        clientCode: clientCode,
+        userId: userInfo.id,
+        symbol: shortName,
+        side: order.side ?? '', // Safe null check
+        orderId: order.orderId ?? '',
+        origClientOrderId: order.clientOrderId ?? "",
+        clientOrderId: "", // ক্যান্সেলের সময় নতুন ক্লায়েন্ট আইডি লাগে না
+        session: orderSessionFor(scope),
+        exchange: orderExchangeFor(scope),
+        cseTraderCode: orderCseTraderCodeFor(scope),
+      );
+
+      final jsonRequest = jsonEncode(requestBody.toJson());
+      debugLog(() => '📤 Sending Cancel Order: $jsonRequest');
+
       //  ৪. Socket Connection Check & Auto-Reconnect
       if (!isSocketConnected(AppConfig.orderConfirmSocketId)) {
         printLog('🔌 Order Socket is disconnected. Reconnecting...');
         await _initializeOrderConfirmWebSocket();
-
-        // রিকানেক্ট হওয়ার জন্য ১ সেকেন্ড অপেক্ষা
-        await Future.delayed(const Duration(seconds: 1));
+        await _waitForOrderSocket();
       }
 
       if (!isSocketConnected(AppConfig.orderConfirmSocketId)) {
@@ -701,14 +723,18 @@ mixin OrderListMixin on HomeState {
       }
 
       //  ৬. Send Data via Common Socket
-      sendMessage(AppConfig.orderConfirmSocketId, jsonRequest);
+      if (!sendMessage(AppConfig.orderConfirmSocketId, jsonRequest)) {
+        await _showOrderAlert(
+          "Connection Failed",
+          "Unable to send cancel request. Please try again.",
+        );
+        return;
+      }
       printLog('✅ Cancel order request sent successfully.');
 
       // 🔄 UI Update
       currentTabIndexPortfolio = 1;
       update([AppConstants.orderList, 'portfolio_tab']);
-
-      // অপশনাল: ইউজারকে একটি ওয়ার্নিং/সাকসেস স্নাইকবার দেখানো যেতে পারে
     } catch (e) {
       printLog('❌ Unknown exception during order cancel: $e');
       Get.snackbar(
@@ -717,6 +743,8 @@ mixin OrderListMixin on HomeState {
         backgroundColor: Colors.red,
         colorText: Colors.white,
       );
+    } finally {
+      _inFlightOrderActions.remove(actionKey);
     }
   }
 
@@ -765,9 +793,7 @@ mixin OrderListMixin on HomeState {
       if (!isSocketConnected(AppConfig.orderConfirmSocketId)) {
         printLog('🔌 Order Socket is disconnected. Reconnecting...');
         await _initializeOrderConfirmWebSocket();
-
-        // রিকানেক্ট হওয়ার জন্য ১ সেকেন্ড অপেক্ষা
-        await Future.delayed(const Duration(seconds: 1));
+        await _waitForOrderSocket();
       }
 
       //  ৫. Final Verification
@@ -779,7 +805,13 @@ mixin OrderListMixin on HomeState {
         return; // ডেটা সেন্ড করবে না
       }
 
-      sendMessage(AppConfig.orderConfirmSocketId, jsonRequest);
+      if (!sendMessage(AppConfig.orderConfirmSocketId, jsonRequest)) {
+        await _showOrderAlert(
+          "Connection Failed",
+          "Unable to send status request. Please try again.",
+        );
+        return;
+      }
       printLog('✅ Order status change request sent successfully.');
 
       // 🔄 UI Update

@@ -234,7 +234,7 @@ mixin TradeMixin on HomeState {
       final sendPrice =
           (effectiveOrderType?.toUpperCase() != 'LIMIT' &&
               sideType == SideType2.BUY)
-          ? marketPrice
+          ? ((marketPrice != null && marketPrice > 0) ? marketPrice : price)
           : price;
 
       final reqBody = _buildReqBody(
@@ -248,8 +248,17 @@ mixin TradeMixin on HomeState {
           ? reqBody.toJson()
           : reqBody.toJsonReplaceOrder();
 
-      printLog('📤 Sending Order Data: ${jsonEncode(actionData)}');
-      sendMessage(AppConfig.orderConfirmSocketId, jsonEncode(actionData));
+      final encoded = jsonEncode(actionData);
+      debugLog(() => '📤 Sending Order Data: $encoded');
+      final sent = sendMessage(AppConfig.orderConfirmSocketId, encoded);
+      if (!sent) {
+        _endOrderConfirmLoading();
+        _showOrderAlert(
+          "Connection Failed",
+          "Unable to send order to the trading server. Please try again.",
+        );
+        return;
+      }
       _startOrderResponseTimeout();
     } catch (e) {
       _endOrderConfirmLoading();
@@ -258,6 +267,7 @@ mixin TradeMixin on HomeState {
   }
 
   /// Waits up to 3 s for the order socket to report connected.
+  @override
   Future<void> _waitForOrderSocket() async {
     for (var i = 0; i < 30 && !isOrderConfirmConnected; i++) {
       await Future.delayed(const Duration(milliseconds: 100));
@@ -301,8 +311,10 @@ mixin TradeMixin on HomeState {
     final effectiveQty =
         int.tryParse((confirmData?.qty ?? qtyTextEditField.text).trim()) ?? 0;
     final effectivePrice =
-        confirmData?.price ??
-        (double.tryParse(tradPriceTextEditField.text.trim()) ?? 0.0);
+        (sendPrice is num)
+        ? sendPrice.toDouble()
+        : (confirmData?.price ??
+              (double.tryParse(tradPriceTextEditField.text.trim()) ?? 0.0));
     final effectiveDisclosedText =
         (confirmData?.disclosedQty ?? disclosedQtyTextEditField.text).trim();
     final effectiveMinQtyText =

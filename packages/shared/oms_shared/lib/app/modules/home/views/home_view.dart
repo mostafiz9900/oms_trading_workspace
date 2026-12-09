@@ -116,17 +116,7 @@ class HomeView extends StatelessWidget {
       // apps while shown (OWASP M-2); the other tabs are not.
       body: SecureScreen(
         enabled: _secureTabs.contains(homeCon.currentIndex),
-        child: IndexedStack(
-          index: homeCon.currentIndex,
-          children: const [
-            MarketWidget(),
-            QuoteWidget(),
-            WatchListWidget(),
-            FavMarketView(),
-            PortfolioWidget(),
-            TradeWidget(),
-          ],
-        ),
+        child: _LazyHomeTabs(currentIndex: homeCon.currentIndex),
       ),
 
       bottomNavigationBar: _buildPlatformNavigationBar(homeCon, context),
@@ -270,6 +260,57 @@ class HomeView extends StatelessWidget {
         fontSize: 10,
       ),
       items: items,
+    );
+  }
+}
+
+/// Keeps the same six-tab [IndexedStack] state preservation as before, but
+/// mounts each tab lazily on its first visit instead of building all six
+/// heavy screens on frame 1 at startup.
+class _LazyHomeTabs extends StatefulWidget {
+  const _LazyHomeTabs({required this.currentIndex});
+
+  final int currentIndex;
+
+  @override
+  State<_LazyHomeTabs> createState() => _LazyHomeTabsState();
+}
+
+class _LazyHomeTabsState extends State<_LazyHomeTabs> {
+  static const List<Widget> _tabs = <Widget>[
+    MarketWidget(),
+    QuoteWidget(),
+    WatchListWidget(),
+    FavMarketView(),
+    PortfolioWidget(),
+    TradeWidget(),
+  ];
+
+  final Set<int> _activatedTabs = <int>{};
+
+  @override
+  void initState() {
+    super.initState();
+    _activatedTabs.add(widget.currentIndex);
+  }
+
+  @override
+  void didUpdateWidget(covariant _LazyHomeTabs oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    _activatedTabs.add(widget.currentIndex);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IndexedStack(
+      index: widget.currentIndex,
+      children: List<Widget>.generate(
+        _tabs.length,
+        (index) => _activatedTabs.contains(index)
+            ? _tabs[index]
+            : const SizedBox.shrink(),
+        growable: false,
+      ),
     );
   }
 }

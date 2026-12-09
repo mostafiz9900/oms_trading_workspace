@@ -242,15 +242,15 @@ void main() {
       await finish(tester);
     });
 
-    // Current behaviour, reported for review: sendPrice (the market price for
-    // a non-LIMIT BUY) is computed but the request uses the typed price.
-    testWidgets('a market BUY currently sends the typed price', (tester) async {
+    testWidgets('a market BUY sends the reference market price', (
+      tester,
+    ) async {
       await startApp(tester);
       home.selectOrderType = 'Market';
       home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
       final socket = await openOrderSocket(tester);
       expect(sentOrder(socket)['order_type'], 'MARKET');
-      expect(sentOrder(socket)['price'], 301.5);
+      expect(sentOrder(socket)['price'], 300.0);
       await finish(tester);
     });
   });

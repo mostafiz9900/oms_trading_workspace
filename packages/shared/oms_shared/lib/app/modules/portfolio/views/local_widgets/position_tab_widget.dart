@@ -21,129 +21,165 @@ class PositionTabWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!Get.isRegistered<PositionController>()) Get.put(PositionController());
+    final homeController = Get.find<HomeController>();
 
-    return GetBuilder<HomeController>(
-      builder: (homeController) {
-        return VisibleGetBuilder<PositionController>(
-          builder: (positionCont) {
-            if (positionCont.isLoading && positionCont.positions.data == null) {
-              return const PositionLoader();
-            }
+    return Obx(() {
+      // Re-evaluate when Portfolio's DSE/CSE switcher changes.
+      ExchangeService.currentFor(ExchangeScope.portfolio);
+      final viewMode = Get.find<PositionController>().selectedViewMode.value;
 
-            return RefreshIndicator(
-              onRefresh: () async {
-                positionCont.initializePosition();
-                homeController.userBalance();
-              },
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
+      return VisibleGetBuilder<PositionController>(
+        builder: (positionCont) {
+          if (positionCont.isLoading && positionCont.positions.data == null) {
+            return const PositionLoader();
+          }
+
+          final filteredPositions = positionCont.filteredPositions;
+          final totalPortfolioValue = positionCont.currentPortfolioValue;
+          final summaryCost = positionCont.summaryCost;
+          final summaryGain = totalPortfolioValue - summaryCost;
+          final summaryGainPct = summaryCost > 0
+              ? (summaryGain / summaryCost) * 100
+              : 0.0;
+
+          final String currentView = viewMode == 0
+              ? 'All'
+              : viewMode == 2
+              ? 'Value'
+              : viewMode == 3
+              ? 'P&L'
+              : viewMode == 4
+              ? 'Change'
+              : 'Last';
+
+          return RefreshIndicator(
+            onRefresh: () async {
+              positionCont.initializePosition();
+              homeController.userBalance();
+            },
+            child: CustomScrollView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              scrollCacheExtent: const ScrollCacheExtent.pixels(600),
+              slivers: [
+                SliverToBoxAdapter(
+                  child: _TopSummaryDashboard(
+                    totalValue: totalPortfolioValue,
+                    unrealizedAmount: summaryGain,
+                    unrealizedPct: summaryGainPct,
+                  ),
+                ),
+                SliverToBoxAdapter(
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Text(
+                          'Holdings (${filteredPositions.length})',
+                          style: const TextStyle(
+                            fontWeight: FontWeight.bold,
+                            fontSize: 14,
+                          ),
+                        ),
+                        CommonMinimalDropdown(
+                          currentValue: currentView,
+                          items: const [
+                            'All',
+                            'Last',
+                            'Value',
+                            'P&L',
+                            'Change',
+                          ],
+                          onSelected: (val) {
+                            if (val == 'All') {
+                              positionCont.selectedViewMode.value = 0;
+                            } else if (val == 'Value') {
+                              positionCont.selectedViewMode.value = 2;
+                            } else if (val == 'P&L') {
+                              positionCont.selectedViewMode.value = 3;
+                            } else if (val == 'Change') {
+                              positionCont.selectedViewMode.value = 4;
+                            } else {
+                              positionCont.selectedViewMode.value = 1;
+                            }
+                          },
+                          widthDropdown: 105,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (positionCont.positions.data == null)
+                  const SliverToBoxAdapter(child: CustomLoaderWidget())
+                else if (filteredPositions.isEmpty)
+                  const SliverToBoxAdapter(
+                    child: Padding(
+                      padding: EdgeInsets.all(10),
+                      child: Center(child: Text('No positions found')),
+                    ),
+                  )
+                else if (viewMode == 0)
                   SliverToBoxAdapter(
-                    child: _TopSummaryDashboard(
+                    child: _Pro2LineHorizontalTable(
                       positionCont: positionCont,
                       homeCont: homeController,
+                      filteredPositions: filteredPositions,
+                      totalPortfolioValue: totalPortfolioValue,
+                      viewMode: viewMode,
                     ),
-                  ),
+                  )
+                else ...[
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 6,
-                      ),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          Text(
-                            'Holdings (${positionCont.filteredPositions.length})',
-                            style: const TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                          ),
-                          Obx(() {
-                            String currentView =
-                                positionCont.selectedViewMode.value == 0
-                                ? 'All'
-                                : positionCont.selectedViewMode.value == 2
-                                ? 'Value'
-                                : positionCont.selectedViewMode.value == 3
-                                ? 'P&L'
-                                : positionCont.selectedViewMode.value == 4
-                                ? 'Change'
-                                : 'Last';
-
-                            return CommonMinimalDropdown(
-                              currentValue: currentView,
-                              items: const [
-                                'All',
-                                'Last',
-                                'Value',
-                                'P&L',
-                                'Change',
-                              ],
-                              onSelected: (val) {
-                                if (val == 'All') {
-                                  positionCont.selectedViewMode.value = 0;
-                                } else if (val == 'Value') {
-                                  positionCont.selectedViewMode.value = 2;
-                                } else if (val == 'P&L') {
-                                  positionCont.selectedViewMode.value = 3;
-                                } else if (val == 'Change') {
-                                  positionCont.selectedViewMode.value = 4;
-                                } else {
-                                  positionCont.selectedViewMode.value = 1;
-                                }
-                              },
-                              widthDropdown: 105,
-                            );
-                          }),
-                        ],
-                      ),
-                    ),
+                    child: _CompactPositionHeader(viewMode: viewMode),
                   ),
-                  SliverToBoxAdapter(
-                    child: positionCont.positions.data == null
-                        ? const CustomLoaderWidget()
-                        : positionCont.filteredPositions.isEmpty
-                        ? const Padding(
-                            padding: EdgeInsets.all(10),
-                            child: Center(child: Text('No positions found')),
-                          )
-                        : Obx(
-                            () => _Pro2LineHorizontalTable(
-                              positionCont: positionCont,
-                              homeCont: homeController,
-                              viewMode: positionCont.selectedViewMode.value,
-                            ),
-                          ),
+                  SliverList.builder(
+                    itemCount: filteredPositions.length,
+                    itemBuilder: (context, index) {
+                      final position = filteredPositions[index];
+                      return RepaintBoundary(
+                        key: ValueKey(
+                          position.id ?? position.isin ?? 'pos_$index',
+                        ),
+                        child: _PositionRowTile(
+                          positionCont: positionCont,
+                          homeCont: homeController,
+                          model: position,
+                          index: index,
+                          viewMode: viewMode,
+                          totalPortfolioValue: totalPortfolioValue,
+                          isScrollable: false,
+                        ),
+                      );
+                    },
                   ),
-                  const SliverToBoxAdapter(child: SizedBox(height: 50)),
                 ],
-              ),
-            );
-          },
-        );
-      },
-    );
+                const SliverToBoxAdapter(child: SizedBox(height: 50)),
+              ],
+            ),
+          );
+        },
+      );
+    });
   }
 }
 
 class _TopSummaryDashboard extends StatelessWidget {
-  final PositionController positionCont;
-  final HomeController homeCont;
+  final double totalValue;
+  final double unrealizedAmount;
+  final double unrealizedPct;
 
   const _TopSummaryDashboard({
-    required this.positionCont,
-    required this.homeCont,
+    required this.totalValue,
+    required this.unrealizedAmount,
+    required this.unrealizedPct,
   });
 
   @override
   Widget build(BuildContext context) {
-    double totalValue = positionCont.currentPortfolioValue;
-    double unrealizedAmount = positionCont.summaryGain;
-    double unrealizedPct = positionCont.summaryGainPercentage;
-
-    Color pnlColor = unrealizedAmount >= 0
+    final Color pnlColor = unrealizedAmount >= 0
         ? HexColor("#22C665")
         : HexColor("#F70042");
 
@@ -211,24 +247,240 @@ class _TopSummaryDashboard extends StatelessWidget {
   }
 }
 
+class _CompactPositionHeader extends StatelessWidget {
+  const _CompactPositionHeader({required this.viewMode});
+
+  final int viewMode;
+
+  @override
+  Widget build(BuildContext context) {
+    final String col2HeaderTop, col2HeaderBottom, col3HeaderTop, col3HeaderBottom;
+
+    if (viewMode == 1) {
+      col2HeaderTop = 'Pos';
+      col2HeaderBottom = 'Avg';
+      col3HeaderTop = 'Last';
+      col3HeaderBottom = 'Time';
+    } else if (viewMode == 2) {
+      col2HeaderTop = 'Value';
+      col2HeaderBottom = 'Cost';
+      col3HeaderTop = 'Weight%';
+      col3HeaderBottom = '';
+    } else if (viewMode == 3) {
+      col2HeaderTop = 'Pos';
+      col2HeaderBottom = 'Avg';
+      col3HeaderTop = 'PL%';
+      col3HeaderBottom = 'PL';
+    } else {
+      col2HeaderTop = 'Avg Cost';
+      col2HeaderBottom = 'LTP';
+      col3HeaderTop = 'SBL Val';
+      col3HeaderBottom = "Today's PnL";
+    }
+
+    return Container(
+      color: context.isDark ? HexColor('#151D3B') : HexColor('#D3E0F3'),
+      padding: const EdgeInsets.symmetric(vertical: 10),
+      child: Row(
+        children: [
+          const Expanded(
+            flex: 3,
+            child: _HeaderCell2Line(
+              'Ticker',
+              'Trend',
+              CrossAxisAlignment.start,
+              padding: EdgeInsets.only(left: 10),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: _HeaderCell2Line(
+              col2HeaderTop,
+              col2HeaderBottom,
+              CrossAxisAlignment.end,
+              padding: const EdgeInsets.only(right: 15),
+            ),
+          ),
+          Expanded(
+            flex: 2,
+            child: _HeaderCell2Line(
+              col3HeaderTop,
+              col3HeaderBottom,
+              CrossAxisAlignment.end,
+              padding: const EdgeInsets.only(right: 10),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _Pro2LineHorizontalTable extends StatelessWidget {
   final PositionController positionCont;
   final HomeController homeCont;
+  final List<PositionModel> filteredPositions;
+  final double totalPortfolioValue;
   final int viewMode;
 
-  final double colInstrument = 100.0;
-  final double colPositions = 90.0;
-  final double colIntraday = 90.0;
-  final double colPrices = 90.0;
-  final double colCostValue = 110.0;
-  final double colUnrealized = 100.0;
-  final double colRealized = 100.0;
+  static const double colInstrument = 100.0;
+  static const double colPositions = 90.0;
+  static const double colIntraday = 90.0;
+  static const double colPrices = 90.0;
+  static const double colCostValue = 110.0;
+  static const double colUnrealized = 100.0;
+  static const double colRealized = 100.0;
 
   const _Pro2LineHorizontalTable({
     required this.positionCont,
     required this.homeCont,
+    required this.filteredPositions,
+    required this.totalPortfolioValue,
     required this.viewMode,
   });
+
+  @override
+  Widget build(BuildContext context) {
+    const double totalTableWidth =
+        colInstrument +
+        colPositions +
+        colIntraday +
+        colPrices +
+        colCostValue +
+        colUnrealized +
+        colRealized;
+
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      physics: const BouncingScrollPhysics(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          minWidth: MediaQuery.sizeOf(context).width,
+        ),
+        child: SizedBox(
+          width: totalTableWidth,
+          child: Column(
+            children: [
+              Container(
+                color: context.isDark
+                    ? HexColor('#151D3B')
+                    : HexColor('#D3E0F3'),
+                padding: const EdgeInsets.symmetric(vertical: 10),
+                child: const Row(
+                  children: [
+                    SizedBox(
+                      width: colInstrument,
+                      child: _HeaderCell2Line(
+                        'Ticker',
+                        'Trend',
+                        CrossAxisAlignment.start,
+                        padding: EdgeInsets.only(left: 10),
+                      ),
+                    ),
+                    SizedBox(
+                      width: colPositions,
+                      child: _HeaderCell2Line(
+                        'Total Pos',
+                        'Rem. Pos',
+                        CrossAxisAlignment.end,
+                      ),
+                    ),
+                    SizedBox(
+                      width: colIntraday,
+                      child: _HeaderCell2Line(
+                        'Int. Buy',
+                        'Int. Sell',
+                        CrossAxisAlignment.end,
+                      ),
+                    ),
+                    SizedBox(
+                      width: colPrices,
+                      child: _HeaderCell2Line(
+                        'Avg Cost',
+                        'LTP',
+                        CrossAxisAlignment.end,
+                      ),
+                    ),
+                    SizedBox(
+                      width: colCostValue,
+                      child: _HeaderCell2Line(
+                        'Total Cost',
+                        'Market Val',
+                        CrossAxisAlignment.end,
+                      ),
+                    ),
+                    SizedBox(
+                      width: colUnrealized,
+                      child: _HeaderCell2Line(
+                        'Unrealized',
+                        'P&L (%)',
+                        CrossAxisAlignment.end,
+                      ),
+                    ),
+                    SizedBox(
+                      width: colRealized,
+                      child: _HeaderCell2Line(
+                        // 'Realized',
+                        'Weight %',
+                        "",
+                        CrossAxisAlignment.end,
+                        padding: EdgeInsets.only(right: 10),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              for (int index = 0; index < filteredPositions.length; index++)
+                RepaintBoundary(
+                  key: ValueKey(
+                    filteredPositions[index].id ??
+                        filteredPositions[index].isin ??
+                        'hpos_$index',
+                  ),
+                  child: _PositionRowTile(
+                    positionCont: positionCont,
+                    homeCont: homeCont,
+                    model: filteredPositions[index],
+                    index: index,
+                    viewMode: viewMode,
+                    totalPortfolioValue: totalPortfolioValue,
+                    isScrollable: true,
+                  ),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PositionRowTile extends StatelessWidget {
+  const _PositionRowTile({
+    required this.positionCont,
+    required this.homeCont,
+    required this.model,
+    required this.index,
+    required this.viewMode,
+    required this.totalPortfolioValue,
+    required this.isScrollable,
+  });
+
+  final PositionController positionCont;
+  final HomeController homeCont;
+  final PositionModel model;
+  final int index;
+  final int viewMode;
+  final double totalPortfolioValue;
+  final bool isScrollable;
+
+  static const double colInstrument = _Pro2LineHorizontalTable.colInstrument;
+  static const double colPositions = _Pro2LineHorizontalTable.colPositions;
+  static const double colIntraday = _Pro2LineHorizontalTable.colIntraday;
+  static const double colPrices = _Pro2LineHorizontalTable.colPrices;
+  static const double colCostValue = _Pro2LineHorizontalTable.colCostValue;
+  static const double colUnrealized = _Pro2LineHorizontalTable.colUnrealized;
+  static const double colRealized = _Pro2LineHorizontalTable.colRealized;
 
   String _formatTime(String? rawTime) {
     if (rawTime == null || rawTime.isEmpty) return "14:05:29";
@@ -245,202 +497,8 @@ class _Pro2LineHorizontalTable extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    if (viewMode == 0) {
-      double totalTableWidth =
-          colInstrument +
-          colPositions +
-          colIntraday +
-          colPrices +
-          colCostValue +
-          colUnrealized +
-          colRealized;
-
-      return SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        physics: const BouncingScrollPhysics(),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(
-            minWidth: MediaQuery.of(context).size.width,
-          ),
-          child: SizedBox(
-            width: totalTableWidth,
-            child: Column(
-              children: [
-                Container(
-                  color: context.isDark
-                      ? HexColor('#151D3B')
-                      : HexColor('#D3E0F3'),
-                  padding: const EdgeInsets.symmetric(vertical: 10),
-                  child: Row(
-                    children: [
-                      SizedBox(
-                        width: colInstrument,
-                        child: const _HeaderCell2Line(
-                          'Ticker',
-                          'Trend',
-                          CrossAxisAlignment.start,
-                          padding: EdgeInsets.only(left: 10),
-                        ),
-                      ),
-                      SizedBox(
-                        width: colPositions,
-                        child: const _HeaderCell2Line(
-                          'Total Pos',
-                          'Rem. Pos',
-                          CrossAxisAlignment.end,
-                        ),
-                      ),
-                      SizedBox(
-                        width: colIntraday,
-                        child: const _HeaderCell2Line(
-                          'Int. Buy',
-                          'Int. Sell',
-                          CrossAxisAlignment.end,
-                        ),
-                      ),
-                      SizedBox(
-                        width: colPrices,
-                        child: const _HeaderCell2Line(
-                          'Avg Cost',
-                          'LTP',
-                          CrossAxisAlignment.end,
-                        ),
-                      ),
-                      SizedBox(
-                        width: colCostValue,
-                        child: const _HeaderCell2Line(
-                          'Total Cost',
-                          'Market Val',
-                          CrossAxisAlignment.end,
-                        ),
-                      ),
-                      SizedBox(
-                        width: colUnrealized,
-                        child: const _HeaderCell2Line(
-                          'Unrealized',
-                          'P&L (%)',
-                          CrossAxisAlignment.end,
-                        ),
-                      ),
-                      SizedBox(
-                        width: colRealized,
-                        child: const _HeaderCell2Line(
-                          // 'Realized',
-                          'Weight %',
-                          "",
-                          CrossAxisAlignment.end,
-                          padding: EdgeInsets.only(right: 10),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                ListView.builder(
-                  shrinkWrap: true,
-                  physics: const NeverScrollableScrollPhysics(),
-                  itemCount: positionCont.filteredPositions.length,
-                  itemBuilder: (context, index) {
-                    return _buildRowItem(
-                      context,
-                      positionCont.filteredPositions[index],
-                      index,
-                      isScrollable: true,
-                    );
-                  },
-                ),
-              ],
-            ),
-          ),
-        ),
-      );
-    } else {
-      String col2HeaderTop, col2HeaderBottom, col3HeaderTop, col3HeaderBottom;
-
-      if (viewMode == 1) {
-        col2HeaderTop = 'Pos';
-        col2HeaderBottom = 'Avg';
-        col3HeaderTop = 'Last';
-        col3HeaderBottom = 'Time';
-      } else if (viewMode == 2) {
-        col2HeaderTop = 'Value';
-        col2HeaderBottom = 'Cost';
-        col3HeaderTop = 'Weight%';
-        col3HeaderBottom = '';
-      } else if (viewMode == 3) {
-        col2HeaderTop = 'Pos';
-        col2HeaderBottom = 'Avg';
-        col3HeaderTop = 'PL%';
-        col3HeaderBottom = 'PL';
-      } else {
-        col2HeaderTop = 'Avg Cost';
-        col2HeaderBottom = 'LTP';
-        col3HeaderTop = 'SBL Val';
-        col3HeaderBottom = "Today's PnL";
-      }
-
-      return Column(
-        children: [
-          Container(
-            color: context.isDark ? HexColor('#151D3B') : HexColor('#D3E0F3'),
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Row(
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: _HeaderCell2Line(
-                    'Ticker',
-                    'Trend',
-                    CrossAxisAlignment.start,
-                    padding: const EdgeInsets.only(left: 10),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: _HeaderCell2Line(
-                    col2HeaderTop,
-                    col2HeaderBottom,
-                    CrossAxisAlignment.end,
-                    padding: const EdgeInsets.only(right: 15),
-                  ),
-                ),
-                Expanded(
-                  flex: 2,
-                  child: _HeaderCell2Line(
-                    col3HeaderTop,
-                    col3HeaderBottom,
-                    CrossAxisAlignment.end,
-                    padding: const EdgeInsets.only(right: 10),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          ListView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            itemCount: positionCont.filteredPositions.length,
-            itemBuilder: (context, index) {
-              return _buildRowItem(
-                context,
-                positionCont.filteredPositions[index],
-                index,
-                isScrollable: false,
-              );
-            },
-          ),
-        ],
-      );
-    }
-  }
-
-  Widget _buildRowItem(
-    BuildContext context,
-    PositionModel model,
-    int index, {
-    required bool isScrollable,
-  }) {
-    MarketModel marketData = positionCont.getMarketData(model.isin);
-    bool isEven = index % 2 == 0;
+    final MarketModel marketData = positionCont.getMarketData(model.isin);
+    final bool isEven = index % 2 == 0;
 
     // Direct values from model
     int totalQty = model.totalQty ?? 0;
@@ -462,8 +520,7 @@ class _Pro2LineHorizontalTable extends StatelessWidget {
         ? (unrealizedPnL / totalCost) * 100
         : 0.0;
 
-    double totalPortfolioValue = positionCont.currentPortfolioValue;
-    double weightPct = totalPortfolioValue > 0
+    final double weightPct = totalPortfolioValue > 0
         ? (marketValue / totalPortfolioValue) * 100
         : 0.0;
 
@@ -673,19 +730,21 @@ class _Pro2LineHorizontalTable extends StatelessWidget {
         if (marketData.isValidShare &&
             marketData.orderBook != null &&
             marketData.shortName != null) {
-          Get.find<HomeController>().goBottomNabBarPage(
+          homeCont.goBottomNabBarPage(
             5,
             marketData.orderBook!,
             sourceScope: ExchangeScope.portfolio,
             selectedMarket: marketData,
           );
-          Get.find<HomeController>().tradPriceTextEditField.text =
+          homeCont.tradPriceTextEditField.text =
               (marketData.last?.toStringAsFixed(2) ?? '0.00');
         }
       },
       child: Container(
         decoration: BoxDecoration(
-          color: isEven ? Get.theme.scaffoldBackgroundColor : context.tapBg,
+          color: isEven
+              ? Theme.of(context).scaffoldBackgroundColor
+              : context.tapBg,
           border: Border(
             bottom: BorderSide(color: context.borderSideColor.withAlpha(128)),
           ),

@@ -212,6 +212,8 @@ class HomeController extends HomeState
     _marketUpdateTimer?.cancel();
     _indexUpdateTimer?.cancel();
     _orderResponseTimer?.cancel();
+    _orderListRefreshTimer?.cancel();
+    _inFlightOrderActions.clear();
     _timeSalesThrottle.cancel();
     disconnect();
     // Login / logout delete this controller and then replace the Home route;

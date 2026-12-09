@@ -198,16 +198,59 @@ void main() {
       await expectLoggedOut(tester);
     });
 
-    testWidgets('the refresh call throws', (tester) async {
+    testWidgets('the refresh call throws repeatedly (after retries)', (
+      tester,
+    ) async {
       await pumpApp(tester);
       final access = tokenExpiringIn(const Duration(seconds: 30));
       await storeSession(access: access, refresh: 'refresh-1');
       repo.answer = (_) => throw Exception('network down');
 
       controller.startTokenCountdown(access);
+      await tester.pump();
+      // Retry 1 (1s) and retry 2 (2s) before giving up.
+      await tester.pump(const Duration(seconds: 1));
+      await tester.pump(const Duration(seconds: 2));
 
       await expectLoggedOut(tester);
+      expect(repo.refreshCalls, hasLength(3));
     });
+
+    testWidgets(
+      'a transient network throw retries and keeps the trader signed in when retry succeeds',
+      (tester) async {
+        await pumpApp(tester);
+        final access = tokenExpiringIn(const Duration(seconds: 30));
+        final refreshed = tokenExpiringIn(const Duration(hours: 1));
+        await storeSession(access: access, refresh: 'refresh-1');
+        var attempts = 0;
+        repo.answer = (_) {
+          attempts++;
+          if (attempts == 1) throw Exception('brief 4G handoff');
+          return ApiResponse.success({
+            'access': refreshed,
+            'refresh': 'refresh-2',
+          });
+        };
+
+        controller.startTokenCountdown(access);
+        await tester.pump();
+        expect(Get.currentRoute, '/home');
+
+        await tester.pump(const Duration(seconds: 1));
+        await tester.pump();
+
+        expect(attempts, 2);
+        expect(Get.currentRoute, '/home');
+        expect(await StorageService.read(StorageConstants.token), refreshed);
+        expect(
+          await StorageService.read(StorageConstants.refreshToken),
+          'refresh-2',
+        );
+
+        Get.delete<TokenController>();
+      },
+    );
   });
 
   testWidgets('an empty token is ignored', (tester) async {

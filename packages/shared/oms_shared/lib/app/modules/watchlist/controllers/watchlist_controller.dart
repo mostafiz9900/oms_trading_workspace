@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
 
@@ -12,6 +14,7 @@ import '../../home/controllers/home_controller.dart';
 
 class WatchListController extends GetxController {
   static final RegExp _filterValueSeparators = RegExp(r'[^a-z0-9]');
+  static const Duration searchDebounceDuration = Duration(milliseconds: 180);
 
   final HomeController homeCon = Get.find<HomeController>();
 
@@ -45,6 +48,7 @@ class WatchListController extends GetxController {
 
   Worker? _cseWorker;
   Worker? _exchangeWorker;
+  Timer? _searchDebounce;
 
   @override
   void onInit() {
@@ -78,6 +82,7 @@ class WatchListController extends GetxController {
 
   @override
   void onClose() {
+    _searchDebounce?.cancel();
     _cseWorker?.dispose();
     _exchangeWorker?.dispose();
     searchController.removeListener(_onSearchChanged);
@@ -88,8 +93,17 @@ class WatchListController extends GetxController {
   }
 
   void _onSearchChanged() {
-    currentSearchQuery = searchController.text;
-    applyFilters();
+    final nextQuery = searchController.text;
+    if (nextQuery == currentSearchQuery) return;
+    currentSearchQuery = nextQuery;
+    _searchDebounce?.cancel();
+    if (nextQuery.isEmpty) {
+      applyFilters();
+      return;
+    }
+    _searchDebounce = Timer(searchDebounceDuration, () {
+      if (!isClosed) applyFilters();
+    });
   }
 
   void toggleListGrid() {

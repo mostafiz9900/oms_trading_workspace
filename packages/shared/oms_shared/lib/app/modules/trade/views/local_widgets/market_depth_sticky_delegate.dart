@@ -15,6 +15,11 @@ import '../../../quote/views/local_widgets/market_depth_single_widget.dart';
 class MarketDepthStickyDelegate extends SliverPersistentHeaderDelegate {
   static const int collapsedRows = 3;
   static const int maxExpandedVisibleRows = 10;
+  static const double headerHeight = 24.0;
+  static const double rowHeight = 24.0;
+  static const double toggleButtonHeight = 24.0;
+  static const double borderAllowance = 2.0;
+  static const double bottomGap = 5.0;
 
   final HomeController homeController;
   final Color backgroundColor;
@@ -52,8 +57,13 @@ class MarketDepthStickyDelegate extends SliverPersistentHeaderDelegate {
         : (totalMaxRows > maxExpandedVisibleRows
               ? maxExpandedVisibleRows
               : totalMaxRows);
-    final double buttonHeight = showButton ? 30.0 : 0.0;
-    return AppDimens.space34 + 4.0 + (displayRows * 26.0) + buttonHeight;
+    final double buttonHeight = showButton ? toggleButtonHeight : 0.0;
+    return headerHeight +
+        1.0 +
+        (displayRows * rowHeight) +
+        buttonHeight +
+        borderAllowance +
+        bottomGap;
   }
 
   @override
@@ -124,7 +134,7 @@ class _QytPriceTableWidget extends StatelessWidget {
       children: [
         for (var index = 0; index < itemLength; index++)
           SizedBox(
-            height: 26,
+            height: MarketDepthStickyDelegate.rowHeight,
             child: Row(
               children: [
                 Expanded(
@@ -159,125 +169,144 @@ class _QytPriceTableWidget extends StatelessWidget {
     final Widget rowsSection =
         itemLength > MarketDepthStickyDelegate.maxExpandedVisibleRows
         ? SizedBox(
-            height: MarketDepthStickyDelegate.maxExpandedVisibleRows * 26.0,
+            height:
+                MarketDepthStickyDelegate.maxExpandedVisibleRows *
+                MarketDepthStickyDelegate.rowHeight,
             child: SingleChildScrollView(child: rowsColumn),
           )
         : rowsColumn;
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Row(
+      padding: const EdgeInsets.fromLTRB(
+        4,
+        0,
+        4,
+        MarketDepthStickyDelegate.bottomGap,
+      ),
+      child: Container(
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            width: 0.8,
+            color: context.borderSideColor.withValues(alpha: 0.65),
+          ),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(7.2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
             children: [
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDimens.space12,
-                  ),
-                  decoration: BoxDecoration(
-                    color: context.isDark
-                        ? HexColor('#223167')
-                        : HexColor('#EBF2FC'),
-                  ),
-                  height: AppDimens.space26,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        "Qty",
-                        style: TextStyle(
-                          color: ColorConstants.blueColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
+              Row(
+                children: [
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimens.space12,
                       ),
-                      Text(
-                        "Bid",
-                        style: TextStyle(
-                          color: ColorConstants.blueColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
+                      decoration: BoxDecoration(
+                        color: context.isDark
+                            ? HexColor('#223167')
+                            : HexColor('#EBF2FC'),
                       ),
-                    ],
+                      height: MarketDepthStickyDelegate.headerHeight,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            "Qty",
+                            style: TextStyle(
+                              color: ColorConstants.blueColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                          Text(
+                            "Bid",
+                            style: TextStyle(
+                              color: ColorConstants.blueColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  Expanded(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: AppDimens.space12,
+                      ),
+                      height: MarketDepthStickyDelegate.headerHeight,
+                      decoration: BoxDecoration(
+                        color: context.isDark
+                            ? HexColor('#1F2B55')
+                            : HexColor('#D3E0F3'),
+                      ),
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                        children: [
+                          Text(
+                            "Ask",
+                            style: TextStyle(
+                              color: ColorConstants.blueColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                          Text(
+                            "Qty",
+                            style: TextStyle(
+                              color: ColorConstants.blueColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 1),
+              rowsSection,
+              if (showButton)
+                Material(
+                  color: context.isDark
+                      ? HexColor('#223167').withAlpha(153)
+                      : HexColor('#EBF2FC').withAlpha(204),
+                  child: InkWell(
+                    onTap: () => homeController.toggleMarketDepth(),
+                    child: Container(
+                      height: MarketDepthStickyDelegate.toggleButtonHeight,
+                      alignment: Alignment.center,
+                      child: Row(
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        children: [
+                          Text(
+                            isExpanded ? "Show Less" : "Show More",
+                            style: TextStyle(
+                              color: ColorConstants.blueColor,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 10.5,
+                            ),
+                          ),
+                          const SizedBox(width: 3),
+                          Icon(
+                            isExpanded
+                                ? Icons.keyboard_arrow_up_rounded
+                                : Icons.keyboard_arrow_down_rounded,
+                            color: ColorConstants.blueColor,
+                            size: 15,
+                          ),
+                        ],
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              Expanded(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: AppDimens.space12,
-                  ),
-                  height: AppDimens.space26,
-                  decoration: BoxDecoration(
-                    color: context.isDark
-                        ? HexColor('#1F2B55')
-                        : HexColor('#D3E0F3'),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        "Ask",
-                        style: TextStyle(
-                          color: ColorConstants.blueColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
-                      Text(
-                        "Qty",
-                        style: TextStyle(
-                          color: ColorConstants.blueColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 12,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
             ],
           ),
-          const SizedBox(height: 1),
-          rowsSection,
-          if (showButton)
-            Material(
-              color: context.isDark
-                  ? HexColor('#223167').withAlpha(153)
-                  : HexColor('#EBF2FC').withAlpha(204),
-              child: InkWell(
-                onTap: () => homeController.toggleMarketDepth(),
-                child: Container(
-                  height: 30,
-                  alignment: Alignment.center,
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Text(
-                        isExpanded ? "Show Less" : "Show More",
-                        style: TextStyle(
-                          color: ColorConstants.blueColor,
-                          fontWeight: FontWeight.w700,
-                          fontSize: 11,
-                        ),
-                      ),
-                      const SizedBox(width: 4),
-                      Icon(
-                        isExpanded
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        color: ColorConstants.blueColor,
-                        size: 16,
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-        ],
+        ),
       ),
     );
   }

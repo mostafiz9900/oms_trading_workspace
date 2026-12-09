@@ -15,6 +15,17 @@ void printLog(dynamic data) {
   }
 }
 
+/// Zero-cost debug logger for high-frequency hot paths (WebSocket ticks,
+/// market depth, time & sales). In release builds (`kLOGENABLE == false`),
+/// the closure is never invoked so string interpolation and JSON formatting
+/// allocate nothing.
+@pragma('vm:prefer-inline')
+void debugLog(String Function() message) {
+  if (kLOGENABLE) {
+    printLog(message());
+  }
+}
+
 final _jwt = RegExp(r'eyJ[\w-]+\.[\w-]+\.[\w-]*');
 final _tokenParam = RegExp(r'([?&](?:token|access|refresh)=)[^&\s]+');
 final _password = RegExp(

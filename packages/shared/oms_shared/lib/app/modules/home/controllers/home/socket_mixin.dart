@@ -17,6 +17,7 @@ mixin HomeSocketMixin on HomeState {
     required String socketId,
     required String url,
     required Function(String) messageHandler,
+    FutureOr<String?> Function()? urlBuilder,
   }) {
     if (url.isEmpty || url == 'null') {
       printLog('URL not available for: $socketId');
@@ -33,6 +34,7 @@ mixin HomeSocketMixin on HomeState {
     _webSocketService.connect(
       socketId: socketId,
       url: url,
+      urlBuilder: urlBuilder,
       onMessage: (message) {
         _handleSocketMessage(socketId, message, messageHandler);
       },
@@ -170,12 +172,18 @@ mixin HomeSocketMixin on HomeState {
 
     final wsUrl =
         '${AppConfig.socketBaseUrl}order/$boId/?token=$token&individual_id=$deviceId';
-    printLog('Initializing Order Confirm Socket: $wsUrl');
+    debugLog(() => 'Initializing Order Confirm Socket: $wsUrl');
 
     //  আপনার কমন _initializeSocket ফাংশনটি ব্যবহার করা হলো
     _initializeSocket(
       socketId: AppConfig.orderConfirmSocketId,
       url: wsUrl,
+      urlBuilder: () async {
+        final freshToken = await StorageService.read(StorageConstants.token);
+        final currentBoId = userInfo.userDetail?.boId ?? boId;
+        if (freshToken == null) return null;
+        return '${AppConfig.socketBaseUrl}order/$currentBoId/?token=$freshToken&individual_id=$deviceId';
+      },
       messageHandler: _handleOrderConfirmMessage,
     );
   }
@@ -192,12 +200,18 @@ mixin HomeSocketMixin on HomeState {
     }
 
     final url = '${AppConfig.socketBaseUrl}report_cash/$boId/?token=$token';
-    printLog('🔗 Initializing Balance Socket: $url');
+    debugLog(() => '🔗 Initializing Balance Socket: $url');
 
     // 🚀 আপনার কমন _initializeSocket ফাংশনটি ব্যবহার করা হলো
     _initializeSocket(
       socketId: AppConfig.userBalanceSocketId,
       url: url,
+      urlBuilder: () async {
+        final freshToken = await StorageService.read(StorageConstants.token);
+        final currentCode = userInfo.userDetail?.investorCode ?? boId;
+        if (freshToken == null) return null;
+        return '${AppConfig.socketBaseUrl}report_cash/$currentCode/?token=$freshToken';
+      },
       messageHandler: _handleUserBalanceMessage,
     );
   }
@@ -244,8 +258,8 @@ mixin HomeSocketMixin on HomeState {
 
   // Public API
   @override
-  void sendMessage(String socketId, String message) {
-    _webSocketService.sendMessage(socketId, message);
+  bool sendMessage(String socketId, String message) {
+    return _webSocketService.sendMessage(socketId, message);
   }
 
   void reconnectSocket(String socketId) {}

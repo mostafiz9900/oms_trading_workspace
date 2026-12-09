@@ -46,6 +46,7 @@ class CseMarketService extends GetxService implements MarketFeedView {
   final RxList<MarketModel> quotes = <MarketModel>[].obs;
 
   static const flushInterval = Duration(milliseconds: 500);
+  static const int maxTimeSalesEntries = 2500;
 
   /// Charts and sector figures are recomputed at most this often (as for
   /// DSE in HomeController).
@@ -105,6 +106,7 @@ class CseMarketService extends GetxService implements MarketFeedView {
   final List<Worker> _exchangeWorkers = [];
   bool _open = false;
   bool _detailsOpen = false;
+  bool _marketAnalyticsDirty = false;
 
   bool get isOpen => _open;
 
@@ -124,6 +126,9 @@ class CseMarketService extends GetxService implements MarketFeedView {
   void _syncConnection(ExchangeService exchange) {
     if (exchange.cseIsSelectedByAnyScope) {
       _connect();
+      if (exchange.exchangeFor(ExchangeScope.market) == StockExchange.cse) {
+        refreshMarketAnalyticsIfNeeded();
+      }
     } else {
       _close();
     }
@@ -261,23 +266,47 @@ class CseMarketService extends GetxService implements MarketFeedView {
       switch (decoded['tp']) {
         case 'tsm':
           if (data is List) {
+            final parsed = timeAndSalesModelFromMap(data);
             timeAndSales
               ..clear()
-              ..addAll(timeAndSalesModelFromMap(data));
+              ..addAll(
+                parsed.length > maxTimeSalesEntries
+                    ? parsed.sublist(0, maxTimeSalesEntries)
+                    : parsed,
+              );
             _redraw(['timeAndSales'], now: true);
           } else if (data is Map<String, dynamic>) {
             timeAndSales.insert(0, TimeAndSalesModel.fromMap(data));
+            if (timeAndSales.length > maxTimeSalesEntries) {
+              timeAndSales.removeRange(
+                maxTimeSalesEntries,
+                timeAndSales.length,
+              );
+            }
             _redraw(['timeAndSales'], now: false);
           } else {
             _redraw(['timeAndSales'], now: true);
           }
         case 'tsb':
           if (data is List) {
+            final parsed = data
+                .map((e) => TimeAndSalesModel.fromMap(e))
+                .toList();
             timeAndSalesHistory
               ..clear()
-              ..addAll(data.map((e) => TimeAndSalesModel.fromMap(e)));
+              ..addAll(
+                parsed.length > maxTimeSalesEntries
+                    ? parsed.sublist(0, maxTimeSalesEntries)
+                    : parsed,
+              );
           } else if (data is Map<String, dynamic>) {
             timeAndSalesHistory.insert(0, TimeAndSalesModel.fromMap(data));
+            if (timeAndSalesHistory.length > maxTimeSalesEntries) {
+              timeAndSalesHistory.removeRange(
+                maxTimeSalesEntries,
+                timeAndSalesHistory.length,
+              );
+            }
           } else {
             timeAndSalesHistory.clear();
           }
@@ -492,18 +521,51 @@ class CseMarketService extends GetxService implements MarketFeedView {
 
   static const _cseInstrumentTypes = {'EQUITY': 'EQ', 'Mutual Fund': 'MF'};
 
+  /// Recomputes deferred CSE Market tab marquee/charts when the user switches
+  /// back to the Market tab or flips the Market scope to CSE.
+  void refreshMarketAnalyticsIfNeeded() {
+    if (!_open || quotes.isEmpty) return;
+    if (!_marketAnalyticsDirty && marqueeList.isNotEmpty) return;
+    _marketAnalyticsDirty = false;
+    marqueeList = _marquee(quotes);
+    _computeAnalytics();
+    _lastAnalytics = DateTime.now();
+    if (Get.isRegistered<HomeController>()) {
+      Get.find<HomeController>().update([
+        'marquee',
+        'marketListByGainer',
+        'marketListByShareType',
+        'sectorListUpdate',
+        'sectorSummary',
+        'distributionChartUpdate',
+      ]);
+    }
+  }
+
   void _flush() {
     _pendingFlush = null;
     if (!_open) return;
     quotes.assignAll(_store.quotes);
-    marqueeList = _marquee(quotes);
-    final now = DateTime.now();
-    final analytics =
-        _lastAnalytics == null ||
-        now.difference(_lastAnalytics!) >= analyticsInterval;
-    if (analytics) {
-      _lastAnalytics = now;
-      _computeAnalytics();
+    final home = Get.isRegistered<HomeController>()
+        ? Get.find<HomeController>()
+        : null;
+    final computeMarketAnalytics =
+        home == null ||
+        (isShownFor(ExchangeScope.market) && home.currentIndex == 0);
+    var analytics = false;
+    if (computeMarketAnalytics) {
+      _marketAnalyticsDirty = false;
+      marqueeList = _marquee(quotes);
+      final now = DateTime.now();
+      analytics =
+          _lastAnalytics == null ||
+          now.difference(_lastAnalytics!) >= analyticsInterval;
+      if (analytics) {
+        _lastAnalytics = now;
+        _computeAnalytics();
+      }
+    } else {
+      _marketAnalyticsDirty = true;
     }
     _redrawMarketScreens(analytics: analytics);
   }
@@ -541,23 +603,38 @@ class CseMarketService extends GetxService implements MarketFeedView {
   void _redrawMarketScreens({required bool analytics}) {
     if (!Get.isRegistered<HomeController>()) return;
     final home = Get.find<HomeController>();
-    if (isShown) home.onShownFeedFlushed();
+    var selectedUpdated = false;
+    if (isShown) {
+      home.onShownFeedFlushed();
+      final selectedOrderBook = home.marketData.orderBook;
+      if (selectedOrderBook != null) {
+        final latest = _store.quoteFor(selectedOrderBook);
+        if (latest != null && !identical(latest, home.marketData)) {
+          home.marketData = latest;
+          selectedUpdated = true;
+        }
+      }
+    }
     if (isShownFor(ExchangeScope.favorites)) home.onFavoritesFeedFlushed();
     if (isShownFor(ExchangeScope.portfolio) &&
         Get.isRegistered<PositionController>()) {
       Get.find<PositionController>().update();
     }
     if (isShownFor(ExchangeScope.search)) home.onSearchFeedFlushed();
-    if (isShownFor(ExchangeScope.market)) {
+    final marketOnCse = isShownFor(ExchangeScope.market);
+    if (marketOnCse || selectedUpdated) {
       home.update([
         'marketList',
-        'marquee',
-        if (analytics) ...[
-          'marketListByGainer',
-          'marketListByShareType',
-          'sectorListUpdate',
-          'sectorSummary',
-          'distributionChartUpdate',
+        if (selectedUpdated) 'trade_ticker_data',
+        if (marketOnCse) ...[
+          'marquee',
+          if (analytics) ...[
+            'marketListByGainer',
+            'marketListByShareType',
+            'sectorListUpdate',
+            'sectorSummary',
+            'distributionChartUpdate',
+          ],
         ],
       ]);
     }

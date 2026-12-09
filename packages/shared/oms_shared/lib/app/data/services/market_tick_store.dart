@@ -10,6 +10,10 @@ class MarketTickStore {
 
   Iterable<MarketModel> get quotes => _quotesByOrderBook.values;
 
+  /// Latest merged quote for [orderBook], or `null` if not received yet.
+  MarketModel? quoteFor(MarketIdentifier orderBook) =>
+      _quotesByOrderBook[orderBook];
+
   /// Stores [tick] and returns the merged quote for its order book.
   ///
   /// (It used to return the raw tick, whose omitted fields parse as 0, so

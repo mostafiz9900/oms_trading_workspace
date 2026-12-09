@@ -125,11 +125,15 @@ mixin FavMarketMixin on HomeState {
     }
   }
 
+  int _favTableLoadSeq = 0;
+
   Future<void> getFavMarketData(int tableId) async {
     if (await NetworkUtil.checkInternetConnection()) {
+      final seq = ++_favTableLoadSeq;
       loadingFav = true;
       update();
       final res = await marketFavoritesRepository.favMarketData(tableId);
+      if (isClosed || seq != _favTableLoadSeq) return;
       printLog(res?.success);
       if (res?.success == true) {
         favMarketData = res!.data!;
@@ -171,8 +175,8 @@ mixin FavMarketMixin on HomeState {
   }
 
   bool isFav(MarketIdentifier orderBookId) {
-    if (favAllMarketData == []) {
-      getFavoriteAllMarketData();
+    if (favAllMarketData.isEmpty) {
+      return false;
     }
     return favAllMarketData.any(
       (fav) => marketIdentifierFromJson(fav.oderBook) == orderBookId,
@@ -190,6 +194,7 @@ mixin FavMarketMixin on HomeState {
         update();
         Get.back();
         getFavMarketData(selectedTableId);
+        getFavoriteAllMarketData();
         Helpers.snackBarForSuccess2(bodyText: '${res?.data}');
       } else {
         Get.back();

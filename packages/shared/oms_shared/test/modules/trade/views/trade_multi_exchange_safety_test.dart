@@ -570,51 +570,88 @@ void main() {
         expect(
           expandedHeader.delegate.maxExtent,
           lessThanOrEqualTo(
-            38.0 + (MarketDepthStickyDelegate.maxExpandedVisibleRows * 26.0) + 30.0,
+            MarketDepthStickyDelegate.headerHeight +
+                1.0 +
+                (MarketDepthStickyDelegate.maxExpandedVisibleRows *
+                    MarketDepthStickyDelegate.rowHeight) +
+                MarketDepthStickyDelegate.toggleButtonHeight +
+                MarketDepthStickyDelegate.borderAllowance +
+                MarketDepthStickyDelegate.bottomGap,
           ),
         );
         expect(tester.takeException(), isNull);
       },
     );
 
-    testWidgets('BankPercentageWidget shows correct Vol, Val and null-safe Trd', (
-      tester,
-    ) async {
-      await resetApp(tester);
-      home = setupControllers(
-        mode: ExchangeMode.dseOnly,
-        marketData: const MarketModel(
-          shortName: 'GP',
-          fullName: 'Grameenphone Ltd',
-          orderBook: 101,
-          volume: 12345,
-          val: 25000000.0, // 2.50 cr
-          trades: null,
-          open: 300.0,
-          high: 305.0,
-          low: 298.0,
-          last: 301.5,
-        ),
-      );
-
-      await tester.pumpWidget(
-        GetMaterialApp(
-          home: Scaffold(
-            body: BankPercentageWidget(homeController: home),
+    testWidgets(
+      'BankPercentageWidget shows pro ticker card with LTP, prices, activity and handles narrow 320px @ 1.5x',
+      (tester) async {
+        await resetApp(tester);
+        home = setupControllers(
+          mode: ExchangeMode.dseOnly,
+          marketData: const MarketModel(
+            shortName: 'GP',
+            fullName: 'Grameenphone Ltd',
+            shareType: 'A',
+            marketType: 'PUBLIC',
+            orderBook: 101,
+            volume: 12345,
+            val: 25000000.0, // 2.50 Cr
+            trades: null,
+            open: 300.0,
+            high: 305.0,
+            low: 298.0,
+            reference: 299.0,
+            last: 301.5,
+            chg: 2.5,
+            dl: 270.0,
+            dh: 328.9,
           ),
-        ),
-      );
-      await tester.pumpAndSettle();
+        );
 
-      final richTexts = tester
-          .widgetList<RichText>(find.byType(RichText))
-          .map((w) => w.text.toPlainText())
-          .join(' ');
-      expect(richTexts, contains('Vol: 12,345.00'));
-      expect(richTexts, contains('Val: 2.50cr'));
-      expect(richTexts, contains('Trd: 0'));
-      expect(richTexts, isNot(contains('null')));
-    });
+        tester.view.physicalSize = const Size(320, 640);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+        addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: Scaffold(
+              body: BankPercentageWidget(homeController: home),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        final richTexts = tester
+            .widgetList<RichText>(find.byType(RichText))
+            .map((w) => w.text.toPlainText())
+            .join(' ');
+        expect(find.byKey(BankPercentageWidget.switchInstrumentKey), findsOneWidget);
+        expect(richTexts, contains('Grameenphone Ltd'));
+        expect(richTexts, contains('PUBLIC'));
+        expect(richTexts, contains('301.50'));
+        expect(richTexts, contains('Open 300.00'));
+        expect(richTexts, contains('High 305.00'));
+        expect(richTexts, contains('Max 328.90'));
+        expect(richTexts, contains('Prev 299.00'));
+        expect(richTexts, contains('Low 298.00'));
+        expect(richTexts, contains('Min 270.00'));
+        expect(richTexts, contains('Vol 12,345'));
+        expect(richTexts, contains('Val 2.50 Cr'));
+        expect(richTexts, contains('Trd 0'));
+        expect(richTexts, isNot(contains('null')));
+        expect(tester.takeException(), isNull);
+
+        // Verify compact height at standard 1.0x text scale so Buy/Sell form
+        // retains maximum vertical room.
+        tester.platformDispatcher.textScaleFactorTestValue = 1.0;
+        await tester.pumpAndSettle();
+        final cardHeight = tester.getSize(find.byType(BankPercentageWidget)).height;
+        expect(cardHeight, lessThanOrEqualTo(90.0));
+      },
+    );
 
     testWidgets(
       'TradeClientCodeWidget handles long ID and large balance on 320px at 1.5x',

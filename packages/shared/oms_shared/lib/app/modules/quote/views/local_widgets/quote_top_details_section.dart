@@ -2,7 +2,6 @@ import '/app/global_widgets/responsive_wrap_widget.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:getxify/getxify.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/extensions/market_model_extensions.dart';
@@ -15,6 +14,7 @@ import '../../../../core/values/space.dart';
 import '../../../../data/models/response/market_model.dart';
 import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
+import 'quote_pro_stats_cards.dart';
 import 'quote_ui_helper.dart';
 import '../../../watchlist/views/local_widgets/favourite_bottom_sheet.dart';
 
@@ -73,38 +73,75 @@ class QuoteTopDetailsSection extends StatelessWidget {
 // ==========================================
 // ==========================================
 
-/// কোম্পানির নাম এবং সেক্টর ইনফো
+/// কোম্পানির নাম, ক্যাটাগরি ব্যাজ এবং সেক্টর ইনফো
 class _StockHeaderInfo extends StatelessWidget {
   final MarketModel marketData;
   const _StockHeaderInfo({required this.marketData});
 
+  Color _categoryColor(String category) {
+    switch (category.toUpperCase()) {
+      case 'A':
+        return const Color(0xFF16A34A);
+      case 'B':
+        return const Color(0xFF2563EB);
+      case 'N':
+        return const Color(0xFF7C3AED);
+      case 'Z':
+        return const Color(0xFFDC2626);
+      default:
+        return const Color(0xFF64748B);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final category = marketData.shareType?.trim() ?? '';
+    final sector = marketData.sector?.trim() ?? '';
+    final catColor = _categoryColor(category);
+
     return RichText(
       text: TextSpan(
-        text: marketData.fullName ?? "",
-        style: Get.context!.textTheme.bodySmall?.copyWith(
+        text: marketData.fullName ?? '',
+        style: textTheme.bodySmall?.copyWith(
           fontSize: AppDimens.space14,
           fontWeight: FontWeight.w600,
           color: context.textColor,
         ),
         children: [
-          TextSpan(
-            text: ' [${marketData.shareType ?? ""}]',
-            style: Get.context!.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w400,
-              fontSize: AppDimens.space12,
-              color: context.textColor,
+          if (category.isNotEmpty)
+            WidgetSpan(
+              alignment: PlaceholderAlignment.middle,
+              child: Container(
+                margin: const EdgeInsets.only(left: 6),
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                decoration: BoxDecoration(
+                  color: catColor.withValues(alpha: 0.14),
+                  borderRadius: BorderRadius.circular(4),
+                  border: Border.all(
+                    color: catColor.withValues(alpha: 0.35),
+                    width: 0.7,
+                  ),
+                ),
+                child: Text(
+                  category,
+                  style: textTheme.labelSmall?.copyWith(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: catColor,
+                  ),
+                ),
+              ),
             ),
-          ),
-          TextSpan(
-            text: ' [${marketData.sector ?? ""}]',
-            style: Get.context!.textTheme.bodySmall?.copyWith(
-              fontWeight: FontWeight.w400,
-              fontSize: AppDimens.space12,
-              color: context.textColor,
+          if (sector.isNotEmpty)
+            TextSpan(
+              text: ' [$sector]',
+              style: textTheme.bodySmall?.copyWith(
+                fontWeight: FontWeight.w400,
+                fontSize: AppDimens.space12,
+                color: context.textColor.withValues(alpha: 0.8),
+              ),
             ),
-          ),
         ],
       ),
     );
@@ -120,7 +157,7 @@ class _TimeAndSalesButton extends StatelessWidget {
   Widget build(BuildContext context) {
     return Container(
       height: 33,
-      width: Get.context!.width,
+      width: double.infinity,
       decoration: BoxDecoration(
         color: context.isDark ? ColorConstants.tapBgDark : Colors.grey[200],
         borderRadius: BorderRadius.circular(8),
@@ -138,7 +175,9 @@ class _TimeAndSalesButton extends StatelessWidget {
                   return Expanded(
                     child: Text(
                       'Traded ${firstItem.v ?? 0.0} shares @${firstItem.p ?? 0.0}Tk',
-                      style: Get.context!.textTheme.bodySmall?.copyWith(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         fontSize: AppDimens.space14,
                         fontWeight: FontWeight.w600,
                         color: context.textColor,
@@ -149,7 +188,9 @@ class _TimeAndSalesButton extends StatelessWidget {
                   return Expanded(
                     child: Text(
                       'No data available',
-                      style: Get.context!.textTheme.bodySmall?.copyWith(
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
                         fontSize: AppDimens.space14,
                         fontWeight: FontWeight.w600,
                         color: context.textColor,
@@ -163,7 +204,7 @@ class _TimeAndSalesButton extends StatelessWidget {
               children: [
                 Text(
                   'List ',
-                  style: Get.context!.textTheme.bodySmall?.copyWith(
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontSize: AppDimens.space14,
                     fontWeight: FontWeight.w600,
                     color: context.buttonColor,
@@ -186,7 +227,7 @@ class _TimeAndSalesButton extends StatelessWidget {
   }
 }
 
-/// প্রাইস, এভারেজ এবং ফেভারিট বাটন
+/// প্রাইস, এভারেজ, লেআউট টগল এবং ফেভারিট বাটন
 class _PriceAndFavSection extends StatelessWidget {
   final HomeController homeCon;
   const _PriceAndFavSection({required this.homeCon});
@@ -206,7 +247,7 @@ class _PriceAndFavSection extends StatelessWidget {
           child: RichText(
             text: TextSpan(
               text: homeCon.marketData.activePrice.toStringAsFixed(1),
-              style: Get.context!.textTheme.bodySmall?.copyWith(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontSize: AppDimens.space14,
                 fontWeight: FontWeight.w600,
                 color: context.textColor,
@@ -215,7 +256,7 @@ class _PriceAndFavSection extends StatelessWidget {
                 TextSpan(
                   text:
                       ' ${updatePriceWithColor.text} (${homeCon.marketData.d?.toStringAsFixed(2) ?? "0.00"}%)',
-                  style: Get.context!.textTheme.bodySmall?.copyWith(
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     fontSize: AppDimens.space14,
                     color: updatePriceWithColor.color,
@@ -224,7 +265,7 @@ class _PriceAndFavSection extends StatelessWidget {
                 TextSpan(
                   text:
                       ' Avg: ${homeCon.marketData.vwap?.toStringAsFixed(2) ?? 0.0}',
-                  style: Get.context!.textTheme.bodySmall?.copyWith(
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     fontSize: AppDimens.space14,
                     color: context.textColor,
@@ -240,18 +281,61 @@ class _PriceAndFavSection extends StatelessWidget {
   }
 
   Widget _buildFavButtons(BuildContext context, bool favList) {
+    final theme = Theme.of(context);
     return Row(
       children: [
-        Container(
-          height: 28,
-          width: 45,
-          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
-          decoration: BoxDecoration(
-            color: context.bgColor,
-            borderRadius: BorderRadius.circular(8),
-            border: Border.all(color: ColorConstants.redColor, width: 1),
-          ),
-          child: SvgPicture.asset(AssetsConstants.timeSvg, width: 30),
+        // Alarm icon temporarily commented out — replaced with Detailed Stats UI layout toggle.
+        // Container(
+        //   height: 28,
+        //   width: 45,
+        //   padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 5),
+        //   decoration: BoxDecoration(
+        //     color: context.bgColor,
+        //     borderRadius: BorderRadius.circular(8),
+        //     border: Border.all(color: ColorConstants.redColor, width: 1),
+        //   ),
+        //   child: SvgPicture.asset(AssetsConstants.timeSvg, width: 30),
+        // ),
+        VisibleGetBuilder<HomeController>(
+          id: QuoteMixin.detailedStatsViewUpdateId,
+          builder: (statsCon) {
+            final isCardView = statsCon.isDetailedStatsCardView;
+            final activeColor = theme.colorScheme.primary;
+            return Tooltip(
+              message: isCardView
+                  ? 'Switch to classic view'
+                  : 'Switch to card view',
+              child: InkWell(
+                key: const Key('quote_stats_layout_toggle'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: statsCon.toggleDetailedStatsView,
+                child: Container(
+                  height: 28,
+                  width: 45,
+                  alignment: Alignment.center,
+                  decoration: BoxDecoration(
+                    color: isCardView
+                        ? activeColor.withValues(alpha: 0.12)
+                        : context.bgColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isCardView
+                          ? activeColor
+                          : context.borderSideColor,
+                      width: 1,
+                    ),
+                  ),
+                  child: Icon(
+                    isCardView
+                        ? Icons.grid_view_rounded
+                        : Icons.dashboard_outlined,
+                    size: 18,
+                    color: isCardView ? activeColor : context.textColor,
+                  ),
+                ),
+              ),
+            );
+          },
         ),
         AppSpace.spaceW4,
         InkWell(
@@ -336,178 +420,296 @@ class _PerformanceMetricsWrap extends StatelessWidget {
   }
 }
 
-/// Open, High, Low ইত্যাদি ডিটেইলড স্ট্যাটস
+/// Switches between the responsive classic stats wrap (default) and the
+/// pro-level grouped cards view via the header layout toggle button.
 class _DetailedStatsWrap extends StatelessWidget {
   final HomeController homeCon;
   const _DetailedStatsWrap({required this.homeCon});
 
   @override
   Widget build(BuildContext context) {
+    return VisibleGetBuilder<HomeController>(
+      id: QuoteMixin.detailedStatsViewUpdateId,
+      builder: (statsCon) {
+        if (statsCon.isDetailedStatsCardView) {
+          return QuoteProStatsCards(homeCon: statsCon);
+        }
+        return _ClassicDetailedStatsWrap(homeCon: statsCon);
+      },
+    );
+  }
+}
+
+/// Classic compact Open, High, Low, EPS, NOCFPS wrap — responsive across all
+/// screen sizes (2 cols @ 320px 1.5x, 3 cols @ 320px, 4 cols @ 360-430px,
+/// capped at 6 cols on tablets) with accurate fundamentals & units.
+class _ClassicDetailedStatsWrap extends StatelessWidget {
+  final HomeController homeCon;
+  const _ClassicDetailedStatsWrap({required this.homeCon});
+
+  /// Classic view keeps values calm & neutral like StockNow's compact grid,
+  /// highlighting only negative earnings/cash-flow as a risk cue.
+  Color? _negativeOnlyColor(
+    BuildContext context,
+    double? value, {
+    required bool isLoading,
+  }) {
+    if (isLoading || value == null || !value.isFinite) return null;
+    if (value < 0) return QuoteUIHelper.negativeColor(context);
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final mData = homeCon.marketData;
     final cData = homeCon.company;
+    final f = cData?.fundamentals;
     final bool isLoadingCompany = homeCon.isCompanyLoading && cData == null;
-    final double epsQ1 = cData?.fundamentals?.eps?.q1 ?? 0.0;
-    final double epsQ2 = cData?.fundamentals?.eps?.q2 ?? 0.0;
-    final double epsQ3 = cData?.fundamentals?.eps?.q3 ?? 0.0;
-    final double epsAnn = cData?.fundamentals?.eps?.ann ?? 0.0;
-    final double divident = cData?.fundamentals?.dividend ?? 0.0;
-    final double divYield = cData?.fundamentals?.divYield ?? 0.0;
-    final double annNocfps = cData?.fundamentals?.nocfps?.ann ?? 0.0;
-    final double q2Nocfps = cData?.fundamentals?.nocfps?.q2 ?? 0.0;
-    final double q3Nocfps = cData?.fundamentals?.nocfps?.q3 ?? 0.0;
-    final double epsTTM = epsQ1 + epsQ2 + epsQ3 + epsAnn;
-    final double peTtm = cData?.fundamentals?.peTtm ?? 0.0;
-    final funcamental = cData?.fundamentals;
+    final epsTtm = QuoteFundamentalsFormat.effectiveEpsTtm(f);
+    final divTooltip = isLoadingCompany
+        ? null
+        : QuoteFundamentalsFormat.dividendTooltip(f);
     String fundamentalVal(String value) => isLoadingCompany ? '...' : value;
 
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final responsiveMinWidth = (82.0 * textScale.clamp(1.0, 1.5)).clamp(
+      82.0,
+      120.0,
+    );
+
     return BetterResponsiveWrap(
-      minItemWidth: 60,
+      minItemWidth: responsiveMinWidth,
+      maxColumns: 6,
+      spacing: 8,
+      runSpacing: 10,
       children: [
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'Open:',
-          NumberFormatter.bdFormat(mData.open ?? 0.0, decimalPlaces: 1),
+          'Open',
+          NumberFormatter.bdFormat(mData.open ?? 0.0),
+          width: null,
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'High:',
+          'High',
           NumberFormatter.bdFormat(mData.high ?? 0.0),
+          width: null,
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'Low:',
+          'Low',
           NumberFormatter.bdFormat(mData.low ?? 0.0),
+          width: null,
         ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'YCP:',
-          NumberFormatter.bdFormat(mData.reference ?? 0.0),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Vol:',
-          NumberFormatter.bdFormat(mData.volume ?? 0.0, decimalPlaces: 0),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          '52W H:',
-          NumberFormatter.bdFormat("${mData.wk52High ?? 0.0}"),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          '52W L:',
-          NumberFormatter.bdFormat("${mData.wk52Low ?? 0.0}"),
-        ),
-
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Crct Lw:',
-          NumberFormatter.bdFormat(mData.dl ?? 0.0),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Circuit Up:',
-          '${mData.dh ?? '0'}',
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Value:',
-          NumberFormatter.croreFormat("${mData.val}"),
-        ),
-
         QuoteUIHelper.buildPerformanceItemWithTooltip(
           context,
-          'P/E(TTM):',
-          fundamentalVal(peTtm.toStringAsFixed(2)),
+          'YCP',
+          NumberFormatter.bdFormat(mData.reference ?? 0.0),
+          width: null,
+          formatAsCrore: false,
+          showInfo: true,
+          infoText: "Yesterday's Closing Price (Previous Close)",
+        ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          'Vol',
+          NumberFormatter.bdFormat(mData.volume ?? 0.0, decimalPlaces: 0),
+          width: null,
+        ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          '52W High',
+          NumberFormatter.bdFormat('${mData.wk52High ?? 0.0}'),
+          width: null,
+        ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          '52W Low',
+          NumberFormatter.bdFormat('${mData.wk52Low ?? 0.0}'),
+          width: null,
+        ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          'Circuit Low',
+          NumberFormatter.bdFormat(mData.dl ?? 0.0),
+          width: null,
+        ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          'Circuit High',
+          NumberFormatter.bdFormat(mData.dh ?? 0.0),
+          width: null,
+        ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          'Value',
+          NumberFormatter.smartMarketFormat(mData.val ?? 0),
+          width: null,
+        ),
+        QuoteUIHelper.buildPerformanceItemWithTooltip(
+          context,
+          'P/E (TTM)',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.peTtm)),
+          width: null,
+          formatAsCrore: false,
           showInfo: true,
           infoText: isLoadingCompany
               ? 'Loading fundamentals...'
-              : 'Unaudited P/E : ${NumberFormatter.bdFormat(peTtm)}',
+              : 'TTM P/E: ${QuoteFundamentalsFormat.formatFixed(f?.peTtm)}'
+                    '${f?.peAudited != null ? '\nAudited P/E: ${f!.peAudited!.toStringAsFixed(2)}' : ''}',
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
           'EPS (TTM)',
-          fundamentalVal(
-            epsTTM.toStringAsFixed(2),
-          ), // দশমিকের পর ২ ঘর পর্যন্ত দেখানোর জন্য
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(epsTtm)),
+          width: null,
+          valueColor: _negativeOnlyColor(
+            context,
+            epsTtm,
+            isLoading: isLoadingCompany,
+          ),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'NAV:',
-          fundamentalVal('${cData?.fundamentals?.nav ?? 0.0}'),
+          'NAV',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nav)),
+          width: null,
         ),
         QuoteUIHelper.buildPerformanceItemWithTooltip(
           context,
-          'Ttl Share:',
-          // '${cData?.shareholding?.totalSharesMillions ?? 0.0}',
-          fundamentalVal('${cData?.fundamentals?.ttlShare ?? 0}'),
+          'Total Share',
+          fundamentalVal(
+            QuoteFundamentalsFormat.formatCroreOrDash(f?.ttlShare),
+          ),
+          width: null,
+          formatAsCrore: false,
           showInfo: true,
           infoText: isLoadingCompany
               ? 'Loading fundamentals...'
-              : 'Total no of Share : ${NumberFormatter.croreFormat("${cData?.fundamentals?.ttlShare}")}',
-        ),
-        // QuoteUIHelper.buildPerformanceItem(
-        //   context,
-        //   'Trade:',
-        //   NumberFormatter.bdFormatInt(mData.trades?.toInt() ?? 0),
-        // ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Yr end:',
-          fundamentalVal(cData?.fundamentals?.yrEnd ?? ""),
-        ),
-
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'EPS Ann-${funcamental?.eps?.annYear ?? ""}',
-          fundamentalVal(epsAnn.toStringAsFixed(2)),
+              : 'Total no of Share : ${QuoteFundamentalsFormat.formatCroreOrDash(f?.ttlShare)}',
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'EPS Q1-${funcamental?.eps?.q1Year ?? ""}',
-          fundamentalVal(epsQ1.toStringAsFixed(2)),
+          'Trades',
+          NumberFormatter.bdFormat(mData.trades ?? 0, decimalPlaces: 0),
+          width: null,
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'EPS Q2-${funcamental?.eps?.q2Year ?? ""}',
-          fundamentalVal(epsQ2.toStringAsFixed(2)),
+          'Yr End',
+          fundamentalVal(f?.yrEnd?.isNotEmpty == true ? f!.yrEnd! : '--'),
+          width: null,
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'EPS Q3-${funcamental?.eps?.q3Year ?? ""}',
-          fundamentalVal(epsQ3.toStringAsFixed(2)),
-        ),
-
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Div-${funcamental?.divYear ?? ""}',
-          fundamentalVal('$divident% csh'),
-        ),
-
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'NOCFPS Ann-${funcamental?.nocfps?.annYear ?? ""}',
-          fundamentalVal('$annNocfps% csh'),
+          'EPS Ann${QuoteFundamentalsFormat.shortYear(f?.eps?.annYear)}',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.eps?.ann)),
+          width: null,
+          valueColor: _negativeOnlyColor(
+            context,
+            f?.eps?.ann,
+            isLoading: isLoadingCompany,
+          ),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'NOCFPS Q1-2024',
-          fundamentalVal('0% csh'),
+          'EPS Q1${QuoteFundamentalsFormat.shortYear(f?.eps?.q1Year)}',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.eps?.q1)),
+          width: null,
+          valueColor: _negativeOnlyColor(
+            context,
+            f?.eps?.q1,
+            isLoading: isLoadingCompany,
+          ),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'NOCFPS Q2-6mnth',
-          fundamentalVal('$q2Nocfps% csh'),
+          'EPS Q2${QuoteFundamentalsFormat.shortYear(f?.eps?.q2Year)}',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.eps?.q2)),
+          width: null,
+          valueColor: _negativeOnlyColor(
+            context,
+            f?.eps?.q2,
+            isLoading: isLoadingCompany,
+          ),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'NOCFPS Q3-9mnth',
-          fundamentalVal('${q3Nocfps.toStringAsFixed(2)}% csh'),
+          'EPS Q3${QuoteFundamentalsFormat.shortYear(f?.eps?.q3Year)}',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.eps?.q3)),
+          width: null,
+          valueColor: _negativeOnlyColor(
+            context,
+            f?.eps?.q3,
+            isLoading: isLoadingCompany,
+          ),
+        ),
+        if (divTooltip != null)
+          QuoteUIHelper.buildPerformanceItemWithTooltip(
+            context,
+            'Div${QuoteFundamentalsFormat.shortYear(f?.divYear)}',
+            fundamentalVal(QuoteFundamentalsFormat.formatDividend(f)),
+            width: null,
+            formatAsCrore: false,
+            showInfo: true,
+            infoText: divTooltip,
+          )
+        else
+          QuoteUIHelper.buildPerformanceItem(
+            context,
+            'Div${QuoteFundamentalsFormat.shortYear(f?.divYear)}',
+            fundamentalVal(QuoteFundamentalsFormat.formatDividend(f)),
+            width: null,
+          ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          'NOCFPS Ann${QuoteFundamentalsFormat.shortYear(f?.nocfps?.annYear)}',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nocfps?.ann)),
+          width: null,
+          valueColor: _negativeOnlyColor(
+            context,
+            f?.nocfps?.ann,
+            isLoading: isLoadingCompany,
+          ),
         ),
         QuoteUIHelper.buildPerformanceItem(
           context,
-          'Div Yield ${funcamental?.nocfps?.annYear ?? ""}',
-          fundamentalVal('${divYield.toStringAsFixed(2)}% csh'),
+          'NOCFPS Q1${QuoteFundamentalsFormat.shortYear(f?.nocfps?.q1Year)}',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nocfps?.q1)),
+          width: null,
+          valueColor: _negativeOnlyColor(
+            context,
+            f?.nocfps?.q1,
+            isLoading: isLoadingCompany,
+          ),
+        ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          'NOCFPS Q2${QuoteFundamentalsFormat.shortYear(f?.nocfps?.q2Year)}',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nocfps?.q2)),
+          width: null,
+          valueColor: _negativeOnlyColor(
+            context,
+            f?.nocfps?.q2,
+            isLoading: isLoadingCompany,
+          ),
+        ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          'NOCFPS Q3${QuoteFundamentalsFormat.shortYear(f?.nocfps?.q3Year)}',
+          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nocfps?.q3)),
+          width: null,
+          valueColor: _negativeOnlyColor(
+            context,
+            f?.nocfps?.q3,
+            isLoading: isLoadingCompany,
+          ),
+        ),
+        QuoteUIHelper.buildPerformanceItem(
+          context,
+          'Div Yield${QuoteFundamentalsFormat.shortYear(f?.divYear)}',
+          fundamentalVal(QuoteFundamentalsFormat.formatPercent(f?.divYield)),
+          width: null,
         ),
       ],
     );
@@ -571,7 +773,7 @@ class _DividendInfo extends StatelessWidget {
   }
 }
 
-/// শেয়ারহোল্ডিং সেকশন
+/// শেয়ারহোল্ডিং সেকশন (with 5-segment stacked distribution bar)
 class _ShareholdingInfo extends StatelessWidget {
   final HomeController homeCon;
   const _ShareholdingInfo({required this.homeCon});
@@ -592,10 +794,14 @@ class _ShareholdingInfo extends StatelessWidget {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(
-              'Share Holding as on (${isLoadingCompany ? '...' : (sData?.asOnDate ?? 'N/A')})',
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                color: HexColor('#A8A8AA'),
+            Flexible(
+              child: Text(
+                'Share Holding as on (${isLoadingCompany ? '...' : (sData?.asOnDate ?? 'N/A')})',
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                  color: HexColor('#A8A8AA'),
+                ),
               ),
             ),
             if (isLoadingCompany) ...[
@@ -609,6 +815,16 @@ class _ShareholdingInfo extends StatelessWidget {
             ],
           ],
         ),
+        if (!isLoadingCompany && sData != null) ...[
+          AppSpace.spaceH8,
+          ShareholdingDistributionBar(
+            director: sData.director ?? 0,
+            govt: sData.govt ?? 0,
+            institute: sData.institute ?? 0,
+            foreign: sData.foreign ?? 0,
+            public: sData.public ?? 0,
+          ),
+        ],
         AppSpace.spaceH10,
         Wrap(
           spacing: 10,
@@ -619,30 +835,35 @@ class _ShareholdingInfo extends StatelessWidget {
               'Director:',
               pct(sData?.director),
               shares(sData?.sharesCr?.director),
+              dotColor: ShareholdingDistributionBar.directorColor,
             ),
             QuoteUIHelper.build4Item(
               context,
               'Govt:',
               pct(sData?.govt),
               shares(sData?.sharesCr?.govt),
+              dotColor: ShareholdingDistributionBar.govtColor,
             ),
             QuoteUIHelper.build4Item(
               context,
               'Institute:',
               pct(sData?.institute),
               shares(sData?.sharesCr?.institute),
+              dotColor: ShareholdingDistributionBar.instituteColor,
             ),
             QuoteUIHelper.build4Item(
               context,
               'Foreign:',
               pct(sData?.foreign),
               shares(sData?.sharesCr?.foreign),
+              dotColor: ShareholdingDistributionBar.foreignColor,
             ),
             QuoteUIHelper.build4Item(
               context,
               'Public:',
               pct(sData?.public),
               shares(sData?.sharesCr?.public),
+              dotColor: ShareholdingDistributionBar.publicColor,
             ),
           ],
         ),

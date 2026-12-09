@@ -19,13 +19,27 @@ mixin QuoteMixin on HomeState {
     Get.find<HistoricalVolumeController>().ensureLoadedFor(ticker, orderBook);
   }
 
+  static const String detailedStatsViewUpdateId = 'quote_stats_view';
+  static const String _detailedStatsCardViewKey =
+      'quote_detailed_stats_card_view';
+
+  /// False = classic compact stats grid (default); true = StockNow-style
+  /// grouped cards. Persisted in local storage across sessions.
+  bool get isDetailedStatsCardView =>
+      StorageService.readSync<bool>(_detailedStatsCardViewKey) ?? false;
+
+  void toggleDetailedStatsView() {
+    StorageService.save(_detailedStatsCardViewKey, !isDetailedStatsCardView);
+    update([detailedStatsViewUpdateId]);
+  }
+
   void changeTabQuote(int index) {
     currentTabIndexQuote = index;
     loadTabData(index);
     if (currentTabIndexQuote == 3) {
       _syncHistoricalVolume(marketData);
     }
-    update();
+    update(['quote_tab']);
   }
 
   void changeShortName(String name) {

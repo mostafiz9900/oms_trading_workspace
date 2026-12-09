@@ -179,6 +179,8 @@ abstract class HomeState extends SuperController {
   DateTime _lastListUpdateTime = DateTime.now();
 
   DateTime _lastHeavyTaskTime = DateTime.now();
+  bool _heavyAnalyticsDirty = false;
+  bool _watchlistDirty = false;
 
   //  Distribution Chart এর জন্য ভেরিয়েবল
   List<int> distributionCounts = [];
@@ -274,6 +276,8 @@ abstract class HomeState extends SuperController {
 
   /// Releases the order button if the server never answers an order.
   Timer? _orderResponseTimer;
+  Timer? _orderListRefreshTimer;
+  final Set<String> _inFlightOrderActions = <String>{};
 
   final _timeSalesThrottle = UpdateThrottle();
 
@@ -436,9 +440,10 @@ abstract class HomeState extends SuperController {
     MarketIdentifier newOrderBookId, {
     MarketModel? selectedMarket,
   });
-  void sendMessage(String socketId, String message);
+  bool sendMessage(String socketId, String message);
   bool isSocketConnected(String socketId);
   bool get isOrderConfirmConnected;
+  Future<void> _waitForOrderSocket();
   Future<void> getFavoriteAllMarketData();
   void selectTable(int tableId);
   Future<void> getFavCategory();
@@ -446,6 +451,7 @@ abstract class HomeState extends SuperController {
   void _handleUserBalanceMessage(dynamic message);
   void loadComanyDividentEPS(String shortName);
   void _syncHistoricalVolume(MarketModel market);
+  void _flushPendingTabWork();
   void goBottomNabBarPage(
     int index,
     MarketIdentifier orderBookId, {

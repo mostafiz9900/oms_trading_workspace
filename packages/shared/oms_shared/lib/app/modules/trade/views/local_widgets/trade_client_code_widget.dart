@@ -1,11 +1,18 @@
 import '../../../../core/utils/extensions/app_context.dart';
+import '../../../../core/utils/helpers/formatter_helper.dart';
+import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
+import '../../../portfolio/controllers/position_controller.dart';
+import '../../../quote/views/local_widgets/quote_ui_helper.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
 
 class TradeClientCodeWidget extends StatelessWidget {
   const TradeClientCodeWidget({super.key});
+
+  /// Stable key for widget tests verifying the live saleable position text.
+  static const Key saleableQtyKey = Key('trade_saleable_qty');
 
   String _formatBalance(dynamic rawAmount) {
     final value = double.tryParse('$rawAmount') ?? 0.0;
@@ -21,6 +28,10 @@ class TradeClientCodeWidget extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final isDark = theme.brightness == Brightness.dark;
+    final mutedLabelStyle = theme.textTheme.labelSmall?.copyWith(
+      fontSize: 10.5,
+      color: QuoteUIHelper.labelColor(context),
+    );
 
     return GetBuilder<HomeController>(
       id: 'user_balance_update',
@@ -39,9 +50,9 @@ class TradeClientCodeWidget extends StatelessWidget {
         );
 
         return Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 2),
+          padding: const EdgeInsets.symmetric(horizontal: 4),
           child: Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
             decoration: BoxDecoration(
               color: isDark
                   ? theme.colorScheme.surfaceContainerHigh.withValues(
@@ -54,77 +65,169 @@ class TradeClientCodeWidget extends StatelessWidget {
                 color: context.borderSideColor.withValues(alpha: 0.65),
               ),
             ),
-            child: Row(
-              children: [
-                Icon(
-                  Icons.badge_outlined,
-                  size: 14,
-                  color: theme.colorScheme.primary,
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  'ID:',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 11,
-                    color: theme.textTheme.bodySmall?.color?.withValues(
-                      alpha: 0.7,
+            child: IntrinsicHeight(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
+                children: [
+                  Expanded(
+                    flex: 5,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          children: [
+                            Icon(
+                              Icons.badge_outlined,
+                              size: 14,
+                              color: theme.colorScheme.primary,
+                            ),
+                            const SizedBox(width: 5),
+                            Text('ID:', style: mutedLabelStyle),
+                            const SizedBox(width: 4),
+                            Flexible(
+                              child: Text(
+                                clientCode,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleSmall?.copyWith(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        _SaleablePositionRow(mutedLabelStyle: mutedLabelStyle),
+                      ],
                     ),
                   ),
-                ),
-                const SizedBox(width: 4),
-                Flexible(
-                  child: Text(
-                    clientCode,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w700,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  Container(
+                    width: 1,
+                    margin: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 2,
+                    ),
+                    color: context.borderSideColor.withValues(alpha: 0.6),
+                  ),
+                  Expanded(
+                    flex: 6,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.end,
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.end,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            const Icon(
+                              Icons.account_balance_wallet_outlined,
+                              size: 14,
+                              color: Color(0xFF16A34A),
+                            ),
+                            const SizedBox(width: 4),
+                            Text('Bal:', style: mutedLabelStyle),
+                          ],
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'BDT $formattedBalance',
+                          maxLines: 1,
+                          textAlign: TextAlign.end,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleSmall?.copyWith(
+                            fontSize: 14,
+                            fontWeight: FontWeight.bold,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ],
                     ),
                   ),
-                ),
-                Container(
-                  height: 14,
-                  width: 1,
-                  margin: const EdgeInsets.symmetric(horizontal: 10),
-                  color: context.borderSideColor.withValues(alpha: 0.6),
-                ),
-                const Icon(
-                  Icons.account_balance_wallet_outlined,
-                  size: 14,
-                  color: Color(0xFF16A34A),
-                ),
-                const SizedBox(width: 5),
-                Text(
-                  'Bal:',
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontSize: 11,
-
-                    color: theme.textTheme.bodySmall?.color?.withValues(
-                      alpha: 0.7,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 4),
-                Expanded(
-                  child: Text(
-                    'BDT $formattedBalance',
-                    maxLines: 1,
-                    textAlign: TextAlign.end,
-                    overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontSize: 14.5,
-                      fontWeight: FontWeight.bold,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// Displays the selected instrument's live saleable position (`sellable_position`)
+/// directly under the client ID. Subscribes only to instrument changes and
+/// [PositionController.saleableUpdateId] so 500ms market ticks do not rebuild it.
+class _SaleablePositionRow extends StatelessWidget {
+  const _SaleablePositionRow({required this.mutedLabelStyle});
+
+  final TextStyle? mutedLabelStyle;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return VisibleGetBuilder<HomeController>(
+      id: 'selectedInstrument',
+      builder: (homeCon) {
+        if (!Get.isRegistered<PositionController>()) {
+          return _buildRow(theme, valueText: '0', hasHoldings: false);
+        }
+        return VisibleGetBuilder<PositionController>(
+          id: PositionController.saleableUpdateId,
+          builder: (posCon) {
+            if (posCon.isPositionSnapshotPending) {
+              return _buildRow(theme, valueText: '...', hasHoldings: false);
+            }
+            final qty = posCon.saleableQtyFor(homeCon.marketData);
+            final formatted = NumberFormatter.bdFormat(qty, decimalPlaces: 0);
+            return _buildRow(
+              theme,
+              valueText: formatted,
+              hasHoldings: qty > 0,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Widget _buildRow(
+    ThemeData theme, {
+    required String valueText,
+    required bool hasHoldings,
+  }) {
+    final accentColor = hasHoldings
+        ? const Color(0xFF16A34A)
+        : theme.textTheme.bodySmall?.color?.withValues(alpha: 0.7);
+    return Row(
+      children: [
+        Icon(
+          Icons.inventory_2_outlined,
+          size: 13.5,
+          color: accentColor,
+        ),
+        const SizedBox(width: 5),
+        Text('Pos:', style: mutedLabelStyle),
+        const SizedBox(width: 4),
+        Flexible(
+          child: Text(
+            valueText,
+            key: TradeClientCodeWidget.saleableQtyKey,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w700,
+              color: hasHoldings ? const Color(0xFF16A34A) : null,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }

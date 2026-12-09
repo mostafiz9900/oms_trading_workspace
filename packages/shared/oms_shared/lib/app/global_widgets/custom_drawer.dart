@@ -13,6 +13,7 @@ import '../data/services/storage_service.dart';
 import 'common_widget.dart';
 import 'custom_button.dart';
 import 'custom_edit_text_form_field.dart';
+import 'visible_get_builder.dart';
 import '../modules/home/controllers/home_controller.dart';
 import '../routes/app_routes.dart';
 
@@ -33,7 +34,7 @@ class CustomDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     Get.find<HomeController>();
     final ThemeServices themeController = Get.find();
-    bool isDark = Get.context!.isDarkMode;
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
     Widget customDivider = Divider(
       color: Colors.grey.shade300,
       height: 1,
@@ -41,7 +42,7 @@ class CustomDrawer extends StatelessWidget {
       indent: 1,
       endIndent: 1,
     );
-    return GetBuilder<HomeController>(
+    return VisibleGetBuilder<HomeController>(
       builder: (homeCon) {
         return Drawer(
           elevation: 0,
@@ -60,7 +61,7 @@ class CustomDrawer extends StatelessWidget {
                       Text(
                         homeCon.userInfo.userDetail?.investorName ?? "",
                         textAlign: TextAlign.center,
-                        style: Get.context!.textTheme.bodyLarge!.copyWith(
+                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
                           fontSize: 20,
                           fontWeight: FontWeight.w600,
                           color: context.textColor,
@@ -298,7 +299,7 @@ class CustomDrawer extends StatelessWidget {
                           ),
                           title: Text(
                             isDark ? "Switch to Light" : "Switch to Dark",
-                            style: Get.context!.textTheme.bodyMedium!.copyWith(
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               fontSize: 14,
                               fontWeight: FontWeight.w400,
                               color: context.textColor,
@@ -523,7 +524,7 @@ class CustomDrawer extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Text(
         title.toUpperCase(),
-        style: Get.context!.textTheme.titleMedium!.copyWith(
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
           fontSize: 16,
           fontWeight: FontWeight.w400,
           color: Colors.white,
@@ -562,7 +563,7 @@ class CustomDrawer extends StatelessWidget {
             AppSpace.spaceW6,
             Text(
               title,
-              style: Get.context!.textTheme.bodyMedium!.copyWith(
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: context.textColor,

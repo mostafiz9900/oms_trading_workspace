@@ -42,9 +42,21 @@ def require_env(*names)
   UI.user_error!("Missing environment variables: #{missing.join(', ')} (see docs/release.md)") unless missing.empty?
 end
 
+def dart(args)
+  bin = ENV["DART"] || (system("command -v fvm > /dev/null") ? "fvm dart" : "dart")
+  Dir.chdir(APP_ROOT) { sh("#{bin} #{args}") }
+end
+
+def obfuscate_prod_env
+  out = "build/env.prod.obf.json"
+  dart("run ../../packages/core/broker_config/tool/obfuscate_env.dart #{PROD_ENV} #{out}")
+  out
+end
+
 def flutter_prod_build(kind, build_number, extra = "")
+  obf_env = obfuscate_prod_env
   flutter("build #{kind} --release -t lib/main_prod.dart " \
-          "--dart-define-from-file=#{PROD_ENV} --build-number=#{build_number} " \
+          "--dart-define-from-file=#{obf_env} --build-number=#{build_number} " \
           "--obfuscate --split-debug-info=#{DART_SYMBOLS} #{extra}")
   upload_dart_symbols(kind == "ipa" ? :ios : :android)
 end

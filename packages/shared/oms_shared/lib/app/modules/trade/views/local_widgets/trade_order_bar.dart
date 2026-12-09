@@ -9,6 +9,7 @@ import '../../../../data/models/order_confirm_holder.dart';
 import '../../../../data/services/exchange_service.dart';
 import '../../../../global_widgets/custom_button.dart';
 import '../../../home/controllers/home_controller.dart';
+import '../../../quote/views/local_widgets/quote_ui_helper.dart';
 import 'trade_confirm_order.dart';
 import 'trade_order_form.dart';
 
@@ -55,7 +56,7 @@ class TradeOrderBar extends StatelessWidget {
   Widget _content(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+      padding: const EdgeInsets.fromLTRB(12, 6, 12, 6),
       child: Row(
         spacing: 12,
         children: [
@@ -73,8 +74,8 @@ class TradeOrderBar extends StatelessWidget {
                     'Order value',
                     maxLines: 1,
                     style: textTheme.bodySmall?.copyWith(
-                      fontSize: 11,
-                      color: context.textColor.withValues(alpha: 0.6),
+                      fontSize: 10.5,
+                      color: QuoteUIHelper.labelColor(context),
                     ),
                   ),
                   FittedBox(
@@ -84,7 +85,7 @@ class TradeOrderBar extends StatelessWidget {
                       '${NumberFormatter.bdFormat(con.totalAmount)} BDT',
                       maxLines: 1,
                       style: textTheme.titleMedium?.copyWith(
-                        fontSize: 16,
+                        fontSize: 15.5,
                         fontWeight: FontWeight.w700,
                         color: context.textColor,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -104,9 +105,9 @@ class TradeOrderBar extends StatelessWidget {
                 final isBuy = con.buySellTabActive == SideType2.BUY;
                 final symbol = con.marketData.shortName ?? '';
                 return CustomButton(
-                  fontSize: 16,
+                  fontSize: 15,
                   fontWeight: FontWeight.w700,
-                  height: 46,
+                  height: 42,
                   width: double.infinity,
                   radius: 10,
                   backgroundColor: isBuy

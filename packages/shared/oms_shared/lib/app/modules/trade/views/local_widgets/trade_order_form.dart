@@ -10,6 +10,7 @@ import '../../../../core/values/colors.dart';
 import '../../../../data/enums/app_enum.dart';
 import '../../../../global_provider.dart';
 import '../../../home/controllers/home_controller.dart';
+import '../../../quote/views/local_widgets/quote_ui_helper.dart';
 
 /// Trade order form: side, order type, price, quantity,
 /// disclosed qty and advanced options (validity, type, min qty). Order value
@@ -69,7 +70,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
 
   Widget _form(BuildContext context) {
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 4),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -84,7 +85,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
               onSell: () => con.setBuySellActive(SideType2.SELL),
             ),
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 5),
 
           // Order type
           GetBuilder<HomeController>(
@@ -98,14 +99,14 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
               ),
             ),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
 
           // Price
           _Labeled(
             label: 'Price (BDT)',
             child: _PriceStepper(con: _con),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 6),
 
           // Quantity + disclosed quantity
           Row(
@@ -135,11 +136,11 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
               ),
             ],
           ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 5),
 
           // Quick add quantity
           Row(
-            spacing: 6,
+            spacing: 5,
             children: [
               for (final value in _quickQty)
                 Expanded(
@@ -150,7 +151,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
                 ),
             ],
           ),
-          const SizedBox(height: 10),
+          const SizedBox(height: 7),
 
           // Advanced options: validity, type, min qty
           GetBuilder<HomeController>(
@@ -198,7 +199,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
               ),
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 8),
         ],
       ),
     );
@@ -208,15 +209,15 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
 // ----------------------------------------------------------------------
 //  Pieces
 // ----------------------------------------------------------------------
-Color _muted(BuildContext context) => context.textColor.withValues(alpha: 0.6);
+Color _muted(BuildContext context) => QuoteUIHelper.labelColor(context);
 
 /// Selected chip / focused field: the house accent colour
 /// (`OMS_BRAND_ACCENT_COLOR`), readable on light and dark. The app theme's
 /// `colorScheme.primary` is black in light mode, not the brand.
 Color _accent(BuildContext context) => ColorConstants.secondaryColorLight;
 
-const _radius = BorderRadius.all(Radius.circular(10));
-const _fieldHeight = 42.0;
+const _radius = BorderRadius.all(Radius.circular(9));
+const _fieldHeight = 38.0;
 
 /// Small label above a control; "optional" in a lighter tone.
 class _Labeled extends StatelessWidget {
@@ -235,13 +236,13 @@ class _Labeled extends StatelessWidget {
     final style = Theme.of(context).textTheme.bodySmall;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
-      spacing: 4,
+      spacing: 2.5,
       children: [
         Text.rich(
           TextSpan(
             text: label,
             style: style?.copyWith(
-              fontSize: 11.5,
+              fontSize: 11,
               fontWeight: FontWeight.w600,
               color: _muted(context),
             ),
@@ -290,7 +291,7 @@ class _SideSwitch extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 220),
             curve: Curves.easeOut,
-            height: 38,
+            height: 34,
             alignment: Alignment.center,
             decoration: BoxDecoration(
               color: selected ? color : Colors.transparent,
@@ -310,7 +311,7 @@ class _SideSwitch extends StatelessWidget {
               style: TextStyle(
                 color: selected ? Colors.white : _muted(context),
                 fontWeight: FontWeight.w700,
-                fontSize: 15,
+                fontSize: 14,
               ),
             ),
           ),
@@ -319,11 +320,7 @@ class _SideSwitch extends StatelessWidget {
     }
 
     return Container(
-      padding: const EdgeInsets.all(3),
-      decoration: BoxDecoration(
-        color: context.tapBg,
-        borderRadius: const BorderRadius.all(Radius.circular(13)),
-      ),
+      decoration: BoxDecoration(color: context.tapBg, borderRadius: _radius),
       child: Row(
         children: [
           side('Buy', isBuy, buyColor, onBuy),
@@ -362,7 +359,7 @@ class _ChoiceSegment extends StatelessWidget {
                 borderRadius: _radius,
                 child: AnimatedContainer(
                   duration: const Duration(milliseconds: 180),
-                  height: 36,
+                  height: 32,
                   padding: const EdgeInsets.symmetric(horizontal: 6),
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
@@ -381,7 +378,7 @@ class _ChoiceSegment extends StatelessWidget {
                       option,
                       maxLines: 1,
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: 12.5,
                         fontWeight: option == selected
                             ? FontWeight.w700
                             : FontWeight.w500,
@@ -408,7 +405,7 @@ InputDecoration _fieldDecoration(BuildContext context, String hint) =>
         fontSize: 15,
         color: context.textColor.withValues(alpha: 0.35),
       ),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
       border: const OutlineInputBorder(
         borderRadius: _radius,
         borderSide: BorderSide.none,
@@ -536,7 +533,7 @@ class _QuickChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: const BorderRadius.all(Radius.circular(8)),
       child: Container(
-        height: 30,
+        height: 28,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           borderRadius: const BorderRadius.all(Radius.circular(8)),
@@ -549,7 +546,7 @@ class _QuickChip extends StatelessWidget {
             child: Text(
               label,
               style: TextStyle(
-                fontSize: 13,
+                fontSize: 12.5,
                 fontWeight: FontWeight.w600,
                 color: context.textColor,
               ),
@@ -594,7 +591,7 @@ class _AdvancedOptions extends StatelessWidget {
             onTap: onToggle,
             borderRadius: const BorderRadius.all(Radius.circular(12)),
             child: Padding(
-              padding: const EdgeInsets.fromLTRB(12, 8, 8, 8),
+              padding: const EdgeInsets.fromLTRB(10, 6, 8, 6),
               child: Row(
                 spacing: 10,
                 children: [

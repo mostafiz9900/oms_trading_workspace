@@ -181,7 +181,7 @@ class GlobalSearchScreen extends HookWidget {
                       if (model.shareType != null)
                         TextSpan(
                           text: ' [${model.shareType}]',
-                          style: Get.context!.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -190,7 +190,7 @@ class GlobalSearchScreen extends HookWidget {
                       if (model.marketType != null)
                         TextSpan(
                           text: ' [${model.marketType}]',
-                          style: Get.context!.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -256,7 +256,7 @@ class GlobalSearchScreen extends HookWidget {
                       if (model.shareType != null)
                         TextSpan(
                           text: ' [${model.shareType}]',
-                          style: Get.context!.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -265,7 +265,7 @@ class GlobalSearchScreen extends HookWidget {
                       if (model.marketType != null)
                         TextSpan(
                           text: ' [${model.marketType}]',
-                          style: Get.context!.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -354,7 +354,7 @@ class GlobalSearchScreen extends HookWidget {
                             if (model.shareType != null)
                               TextSpan(
                                 text: ' [${model.shareType}]',
-                                style: Get.context!.textTheme.bodySmall
+                                style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(
                                       fontSize: 8,
                                       color: context.textColor,
@@ -366,7 +366,7 @@ class GlobalSearchScreen extends HookWidget {
                             if (model.marketType != null)
                               TextSpan(
                                 text: ' [${model.marketType}]',
-                                style: Get.context!.textTheme.bodySmall
+                                style: Theme.of(context).textTheme.bodySmall
                                     ?.copyWith(
                                       fontSize: 8,
                                       color: context.textColor,
@@ -383,7 +383,7 @@ class GlobalSearchScreen extends HookWidget {
                       trackValue: absoluteChange,
                       child: Text(
                         NumberHelper.formatSigned(absoluteChange),
-                        style: Get.context!.textTheme.titleSmall!.copyWith(
+                        style: Theme.of(context).textTheme.titleSmall!.copyWith(
                           color: NumberHelper.getColor(absoluteChange),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -399,7 +399,7 @@ class GlobalSearchScreen extends HookWidget {
                       trackValue: (model.volume ?? 0).toDouble(),
                       child: Text(
                         "${index + 1} | Vol:${NumberFormatter.fixedDecimal2(model.volume ?? 0.0, decimal: 0)}, ",
-                        style: Get.context!.textTheme.bodyMedium?.copyWith(
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w500,
                           fontSize: 12,
                         ),
@@ -409,7 +409,7 @@ class GlobalSearchScreen extends HookWidget {
                       trackValue: model.val ?? 0.0,
                       child: Text(
                         "Val:${NumberFormatter.croreFormat(model.val ?? 0.0)}, ",
-                        style: Get.context!.textTheme.bodyMedium?.copyWith(
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           fontWeight: FontWeight.w500,
                           fontSize: 12,
                         ),
@@ -421,7 +421,7 @@ class GlobalSearchScreen extends HookWidget {
                         child: Text(
                           'Trd:${(model.trades ?? 0).toStringAsFixed(0)}',
                           maxLines: 1,
-                          style: Get.context!.textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                             fontSize: 12,
                           ),
@@ -461,7 +461,7 @@ class GlobalSearchScreen extends HookWidget {
                 trackValue: currentPrice,
                 child: Text(
                   currentPrice.toStringAsFixed(2),
-                  style: Get.context!.textTheme.titleSmall!.copyWith(
+                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -475,7 +475,7 @@ class GlobalSearchScreen extends HookWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Text(
                   '${NumberHelper.formatSigned(percentChange)}%',
-                  style: Get.context!.textTheme.titleSmall!.copyWith(
+                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
                     color: Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,

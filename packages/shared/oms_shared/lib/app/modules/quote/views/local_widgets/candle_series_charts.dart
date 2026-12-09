@@ -8,6 +8,7 @@ import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../../../../core/values/colors.dart';
 import '../../../../data/models/response/time_sales_model.dart';
+import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
 import '../../controllers/historical_volume_controller.dart';
 import 'fast_line_with_bar_chart.dart';
@@ -145,6 +146,8 @@ class CandleSeriesChartsWidget extends HookWidget {
 
     final selectedTab = useState<String>('1m');
     final hoveredCandle = useState<_VolBucket?>(null);
+    final cachedBucketsKey = useRef<Object?>(null);
+    final cachedBuckets = useRef<List<_VolBucket>>(const []);
 
     final zoomPanBehavior = useMemoized(
       () => ZoomPanBehavior(
@@ -178,37 +181,54 @@ class CandleSeriesChartsWidget extends HookWidget {
     ].contains(selectedTab.value);
     final timeframes = ['1m', '5m', '15m', '30m', '1H', '1D'];
 
-    return GetBuilder<HomeController>(
-      init: homeCont,
+    return VisibleGetBuilder<HomeController>(
       id: 'timeAndSales',
       builder: (_) {
-        return GetBuilder<HistoricalVolumeController>(
-          init: histCont,
+        return VisibleGetBuilder<HistoricalVolumeController>(
           builder: (_) {
-            List<_VolBucket> volBuckets = [];
-
-            if (isIntradayTab) {
-              final rawTicks = List<TimeAndSalesModel>.from(
-                homeCont.shownMarket.timeAndSales,
-              );
-              volBuckets = _aggregateVolumeBuckets(
-                rawTicks,
-                _getBucketMinutes(selectedTab.value),
-              );
-            } else if (selectedTab.value == '1D') {
-              volBuckets = histCont.chartData
-                  .map(
-                    (e) => _VolBucket(
-                      start: e.x,
-                      volume: e.volume,
-                      open: e.open,
-                      high: e.high,
-                      low: e.low,
-                      close: e.close,
-                    ),
+            final rawSource = homeCont.shownMarket.timeAndSales;
+            final histSource = histCont.chartData;
+            final cacheKey = isIntradayTab
+                ? (
+                    selectedTab.value,
+                    rawSource.length,
+                    rawSource.isEmpty ? null : rawSource.first.tst,
+                    rawSource.isEmpty ? null : rawSource.last.tst,
+                    rawSource.isEmpty ? null : rawSource.first.p,
                   )
-                  .toList();
+                : (
+                    selectedTab.value,
+                    histSource.length,
+                    histSource.isEmpty ? null : histSource.first.x,
+                    histSource.isEmpty ? null : histSource.last.x,
+                    histSource.isEmpty ? null : histSource.last.close,
+                  );
+
+            if (cachedBucketsKey.value != cacheKey) {
+              if (isIntradayTab) {
+                cachedBuckets.value = _aggregateVolumeBuckets(
+                  rawSource,
+                  _getBucketMinutes(selectedTab.value),
+                );
+              } else if (selectedTab.value == '1D') {
+                cachedBuckets.value = histSource
+                    .map(
+                      (e) => _VolBucket(
+                        start: e.x,
+                        volume: e.volume,
+                        open: e.open,
+                        high: e.high,
+                        low: e.low,
+                        close: e.close,
+                      ),
+                    )
+                    .toList();
+              } else {
+                cachedBuckets.value = const [];
+              }
+              cachedBucketsKey.value = cacheKey;
             }
+            final volBuckets = cachedBuckets.value;
 
             if (volBuckets.isEmpty) {
               return Column(

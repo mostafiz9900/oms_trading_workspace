@@ -1,8 +1,11 @@
-import '../../../core/values/space.dart';
+import '../../../core/values/storage.dart';
+import '../../../data/services/socket_db_service.dart';
+import '../../../data/services/storage_service.dart';
 import '../../../global_widgets/custom_app_bar.dart';
 import '../../../global_widgets/custom_drawer.dart';
 import '../../../global_widgets/visible_get_builder.dart';
 import '../../home/controllers/home_controller.dart';
+import '../../portfolio/controllers/position_controller.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
@@ -28,6 +31,22 @@ class _TradeWidgetState extends State<TradeWidget> {
   /// Advanced options open; shared by the form and the bottom bar (which
   /// opens it when type / validity is missing).
   final _advancedOpen = ValueNotifier<bool>(false);
+
+  @override
+  void initState() {
+    super.initState();
+    // Ensure PositionController is connected so TradeClientCodeWidget always
+    // shows live saleable quantity even when Trade is opened before Portfolio.
+    if (StorageService.readSync<String>(StorageConstants.token) != null &&
+        Get.isRegistered<WebSocketService>()) {
+      final posCon = Get.isRegistered<PositionController>()
+          ? Get.find<PositionController>()
+          : Get.put(PositionController());
+      if (!posCon.isInitialized) {
+        posCon.initializePosition();
+      }
+    }
+  }
 
   @override
   void dispose() {
@@ -71,10 +90,7 @@ class _TradeWidgetState extends State<TradeWidget> {
                   onTap: () => FocusManager.instance.primaryFocus?.unfocus(),
                   behavior: HitTestBehavior.translucent,
                   child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 6,
-                    ),
+                    padding: const EdgeInsets.fromLTRB(8, 4, 8, 4),
                     child: CustomScrollView(
                       physics: const BouncingScrollPhysics(),
                       slivers: [
@@ -87,7 +103,7 @@ class _TradeWidgetState extends State<TradeWidget> {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               const TradeClientCodeWidget(),
-                              AppSpace.spaceH6,
+                              const SizedBox(height: 4),
                               // শুধুমাত্র সকেটের রিয়েল-টাইম ডেটা আসলে এটি আপডেট হবে
                               VisibleGetBuilder<HomeController>(
                                 id: 'trade_ticker_data',
@@ -95,7 +111,7 @@ class _TradeWidgetState extends State<TradeWidget> {
                                   homeController: tickerCon,
                                 ),
                               ),
-                              AppSpace.spaceH6,
+                              const SizedBox(height: 4),
                             ],
                           ),
                         ),

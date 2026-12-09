@@ -19,7 +19,11 @@ class MarketMapWidget extends StatefulWidget {
 }
 
 class _MarketMapWidgetState extends State<MarketMapWidget> {
+  static const Duration _recomputeInterval = Duration(seconds: 2);
   String? _selectedSector;
+  List<MarketModel> _cachedAllSortedSource = const [];
+  Object? _cachedFeedIdentity;
+  DateTime? _lastSourceComputedAt;
 
   // =========================================================================
   // =========================================================================
@@ -87,13 +91,15 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
     for (final entry in groups.entries) {
       final items = List<MarketModel>.from(entry.value);
       final Map<MarketModel, int> origIdx = {};
+      final Map<MarketModel, double> chgByModel = {};
       for (var i = 0; i < items.length; i++) {
         origIdx[items[i]] = i;
+        chgByModel[items[i]] = getChgSafe(items[i]);
       }
 
       items.sort((a, b) {
-        final double da = getChgSafe(a);
-        final double db = getChgSafe(b);
+        final double da = chgByModel[a] ?? 0.0;
+        final double db = chgByModel[b] ?? 0.0;
 
         final bool aPos = da > zeroTol;
         final bool bPos = db > zeroTol;
@@ -151,18 +157,32 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
     return VisibleGetBuilder<HomeController>(
       id: 'marketList',
       builder: (homeController) {
-        if (!homeController.marketOverviewFeed.quotes.isNotEmpty ||
-            homeController.marketOverviewFeed.quotes.length < 20) {
+        final feed = homeController.marketOverviewFeed;
+        if (feed.quotes.length < 20) {
+          _cachedAllSortedSource = const [];
+          _lastSourceComputedAt = null;
           return MarketMapLoader(height: responsiveHeight);
         }
-        final visibleList = homeController.marketOverviewFeed.quotes
-            .where((m) => m.group == "PUBLIC" && m.board == "Main Board")
-            .toList();
-        if (visibleList.isEmpty) {
-          return MarketMapLoader(height: responsiveHeight);
+        final now = DateTime.now();
+        final shouldRecompute =
+            _cachedAllSortedSource.isEmpty ||
+            !identical(_cachedFeedIdentity, feed) ||
+            _lastSourceComputedAt == null ||
+            now.difference(_lastSourceComputedAt!) >= _recomputeInterval;
+        if (shouldRecompute) {
+          final visibleList = feed.quotes
+              .where((m) => m.group == "PUBLIC" && m.board == "Main Board")
+              .toList();
+          if (visibleList.isEmpty) {
+            return MarketMapLoader(height: responsiveHeight);
+          }
+          _cachedAllSortedSource = _buildGroupedAndSortedSourceParsed(
+            visibleList,
+          );
+          _cachedFeedIdentity = feed;
+          _lastSourceComputedAt = now;
         }
-        final List<MarketModel> allSortedSource =
-            _buildGroupedAndSortedSourceParsed(visibleList);
+        final List<MarketModel> allSortedSource = _cachedAllSortedSource;
 
         final List<MarketModel> displayedSource = _selectedSector == null
             ? allSortedSource
@@ -225,17 +245,18 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
 
         final bool isZoomed = _selectedSector != null;
 
-        return Container(
-          constraints: BoxConstraints(
-            minHeight: responsiveHeight,
-            maxHeight: responsiveHeight,
-            maxWidth: screenWidth,
-          ),
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          decoration: BoxDecoration(
-            color: Get.theme.scaffoldBackgroundColor,
-            borderRadius: BorderRadius.circular(0),
-          ),
+        return RepaintBoundary(
+          child: Container(
+            constraints: BoxConstraints(
+              minHeight: responsiveHeight,
+              maxHeight: responsiveHeight,
+              maxWidth: screenWidth,
+            ),
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            decoration: BoxDecoration(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              borderRadius: BorderRadius.circular(0),
+            ),
           child: Column(
             children: [
               // --- 1. Header Area ---
@@ -517,6 +538,7 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
               ),
             ],
           ),
+        ),
         );
       },
     );

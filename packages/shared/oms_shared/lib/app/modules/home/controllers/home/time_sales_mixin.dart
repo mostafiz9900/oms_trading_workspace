@@ -7,6 +7,8 @@ mixin TimeSalesMixin on HomeState {
     update(['timeAndSales']); // UI আপডেট করার জন্য
   }
 
+  static const int _maxTimeSalesEntries = 2500;
+
   @override
   void _handleNewsTimeSalesMessage(String message) {
     // Process news and time sales
@@ -19,12 +21,19 @@ mixin TimeSalesMixin on HomeState {
         if (data is List) {
           var timeAndSalesData = timeAndSalesModelFromMap(data);
           timeAndSales.clear();
-          timeAndSales.addAll(timeAndSalesData);
+          timeAndSales.addAll(
+            timeAndSalesData.length > _maxTimeSalesEntries
+                ? timeAndSalesData.sublist(0, _maxTimeSalesEntries)
+                : timeAndSalesData,
+          );
           // A new snapshot (e.g. another instrument) is shown at once.
           _timeSalesThrottle.reset();
           update(['timeAndSales']);
         } else if (data is Map<String, dynamic>) {
           timeAndSales.insert(0, TimeAndSalesModel.fromMap(data));
+          if (timeAndSales.length > _maxTimeSalesEntries) {
+            timeAndSales.removeRange(_maxTimeSalesEntries, timeAndSales.length);
+          }
           // Each trade rebuilt the tape and up to five charts; redraw at most
           // every 500 ms (like the market list), ending on the latest trade.
           _timeSalesThrottle.run(() {
@@ -39,9 +48,19 @@ mixin TimeSalesMixin on HomeState {
               .map((e) => TimeAndSalesModel.fromMap(e))
               .toList();
           timeAndSalesHistory.clear();
-          timeAndSalesHistory.addAll(timeAndSalesData);
+          timeAndSalesHistory.addAll(
+            timeAndSalesData.length > _maxTimeSalesEntries
+                ? timeAndSalesData.sublist(0, _maxTimeSalesEntries)
+                : timeAndSalesData,
+          );
         } else if (data is Map<String, dynamic>) {
           timeAndSalesHistory.insert(0, TimeAndSalesModel.fromMap(data));
+          if (timeAndSalesHistory.length > _maxTimeSalesEntries) {
+            timeAndSalesHistory.removeRange(
+              _maxTimeSalesEntries,
+              timeAndSalesHistory.length,
+            );
+          }
         } else {
           timeAndSalesHistory.clear();
         }
@@ -61,7 +80,7 @@ mixin TimeSalesMixin on HomeState {
         }
         update(['news']); // Add this if you have a widget using news data
       } else if (messageType == 'news_hist') {
-        printLog("newsSingleItem: $data");
+        debugLog(() => "newsSingleItem: $data");
         if (data is List) {
           var allNews = newsModelFromMap(data);
           newsSingleItem.clear();
@@ -76,7 +95,7 @@ mixin TimeSalesMixin on HomeState {
         ]); // Add this if you have a widget using this data
       }
     } catch (e) {
-      printLog('❌ Error parsing Time & Sales data: $e');
+      debugLog(() => '❌ Error parsing Time & Sales data: $e');
     }
   }
 
@@ -96,7 +115,7 @@ mixin TimeSalesMixin on HomeState {
       "ob": marketIdentifierFromJson(ob),
     });
     _webSocketService.sendMessage(AppConfig.newsTimeSalesSocketId, body);
-    printLog("Time & Sales Sent subscribe: $body");
+    debugLog(() => "Time & Sales Sent subscribe: $body");
   }
 
   void subscribeTimeAndSalesNews(String tp, String tid) {

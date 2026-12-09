@@ -37,10 +37,9 @@ class SearchWatchListView extends GetView<SearchWatchListController> {
               AppSpace.spaceH2,
               SizedBox(
                 height: 30,
-                child: searchCont.homeController.filtersSectorList == []
-                    ? SizedBox()
+                child: searchCont.homeController.filtersSectorList.isEmpty
+                    ? const SizedBox.shrink()
                     : ListView.builder(
-                        shrinkWrap: true,
                         scrollDirection: Axis.horizontal,
                         itemCount:
                             searchCont.homeController.filtersSectorList.length,
@@ -127,14 +126,18 @@ class SearchWatchListView extends GetView<SearchWatchListController> {
                     : controller.filteredItems.isEmpty
                     ? const Center(child: EmptyWidget(title: 'No items found.'))
                     : ListView.builder(
+                        scrollCacheExtent: const ScrollCacheExtent.pixels(600),
                         itemCount: controller.filteredItems.length,
                         itemBuilder: (_, index) {
                           // The row's own stock: the list can be re-filtered
                           // before the tap lands.
                           final item = controller.filteredItems[index];
-                          return InkWell(
-                            onTap: () => controller.openDetails(item),
-                            child: _WitchListItemWidget(model: item),
+                          return RepaintBoundary(
+                            key: ValueKey(item.orderBook ?? 'search_$index'),
+                            child: InkWell(
+                              onTap: () => controller.openDetails(item),
+                              child: _WitchListItemWidget(model: item),
+                            ),
                           );
                         },
                       ),
@@ -153,6 +156,9 @@ class _WitchListItemWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final textTheme = Theme.of(context).textTheme;
+    final chg = model.chg ?? 0;
+    final d = model.d ?? 0;
     return Padding(
       padding: const .only(bottom: 10.0, left: 10, right: 10),
       child: Row(
@@ -169,7 +175,7 @@ class _WitchListItemWidget extends StatelessWidget {
                     children: [
                       TextSpan(
                         text: model.shortName ?? "",
-                        style: Get.context!.textTheme.titleLarge?.copyWith(
+                        style: textTheme.titleLarge?.copyWith(
                           color: context.textColor,
                           fontWeight: FontWeight.w500,
                           fontSize: 14,
@@ -177,7 +183,7 @@ class _WitchListItemWidget extends StatelessWidget {
                       ),
                       TextSpan(
                         text: ' [${model.shareType}]',
-                        style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                        style: textTheme.bodySmall?.copyWith(
                           fontSize: 8,
                           fontWeight: FontWeight.w400,
                           fontFeatures: [const FontFeature.superscripts()],
@@ -188,7 +194,7 @@ class _WitchListItemWidget extends StatelessWidget {
                 ),
                 Text(
                   'Vol: ${model.volume ?? "0"}, Val: ${model.val ?? "0"}, Trd: ${model.trades ?? "0"}',
-                  style: Get.context!.textTheme.bodyMedium?.copyWith(
+                  style: textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w300,
                     fontSize: 12,
                   ),
@@ -204,7 +210,7 @@ class _WitchListItemWidget extends StatelessWidget {
               children: [
                 Text(
                   "${model.last ?? "0.0"}",
-                  style: Get.context!.textTheme.bodyLarge?.copyWith(
+                  style: textTheme.bodyLarge?.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w500,
                   ),
@@ -212,7 +218,7 @@ class _WitchListItemWidget extends StatelessWidget {
                 Text(
                   model.marketType ?? "",
                   maxLines: 2,
-                  style: Get.context!.textTheme.bodyMedium?.copyWith(
+                  style: textTheme.bodyMedium?.copyWith(
                     fontWeight: FontWeight.w300,
                     fontSize: 10,
                   ),
@@ -234,15 +240,15 @@ class _WitchListItemWidget extends StatelessWidget {
                   width: 50,
                   decoration: BoxDecoration(
                     borderRadius: BorderRadius.circular(5),
-                    color: model.chg! > 0
+                    color: chg > 0
                         ? ColorConstants.greenColor
-                        : model.chg! < 0
+                        : chg < 0
                         ? ColorConstants.redColor
                         : ColorConstants.blueColor,
                   ),
                   child: Text(
                     '${model.chg}%',
-                    style: Get.context!.textTheme.bodyLarge?.copyWith(
+                    style: textTheme.bodyLarge?.copyWith(
                       color: ColorConstants.white,
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
@@ -251,10 +257,10 @@ class _WitchListItemWidget extends StatelessWidget {
                 ),
                 Text(
                   '${model.d}',
-                  style: Get.context!.textTheme.bodyLarge?.copyWith(
-                    color: model.d! > 0
+                  style: textTheme.bodyLarge?.copyWith(
+                    color: d > 0
                         ? ColorConstants.greenColor
-                        : model.d! < 0
+                        : d < 0
                         ? ColorConstants.redColor
                         : ColorConstants.blueColor,
                     fontSize: 12,

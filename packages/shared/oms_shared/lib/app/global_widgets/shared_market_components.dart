@@ -383,7 +383,7 @@ class SharedMarketListItem extends StatelessWidget {
                       if (model.shareType != null)
                         TextSpan(
                           text: ' [${model.shareType}]',
-                          style: Get.context!.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -392,7 +392,7 @@ class SharedMarketListItem extends StatelessWidget {
                       if (model.marketType != null)
                         TextSpan(
                           text: ' [${model.marketType}]',
-                          style: Get.context!.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -489,7 +489,7 @@ class SharedMarketListItem extends StatelessWidget {
                       if (model.shareType != null)
                         TextSpan(
                           text: ' [${model.shareType}]',
-                          style: Get.context!.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -498,7 +498,7 @@ class SharedMarketListItem extends StatelessWidget {
                       if (model.marketType != null)
                         TextSpan(
                           text: ' [${model.marketType}]',
-                          style: Get.context!.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -643,7 +643,7 @@ class SharedMarketListItem extends StatelessWidget {
                             ),
                             TextSpan(
                               text: ' [${model.shareType}]',
-                              style: Get.context!.textTheme.bodySmall?.copyWith(
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 fontSize: 8,
                                 color: context.textColor,
                                 fontFeatures: const [
@@ -653,7 +653,7 @@ class SharedMarketListItem extends StatelessWidget {
                             ),
                             TextSpan(
                               text: ' [${model.marketType}]',
-                              style: Get.context!.textTheme.bodySmall?.copyWith(
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 fontSize: 8,
                                 color: context.textColor,
                                 fontFeatures: const [
@@ -669,7 +669,7 @@ class SharedMarketListItem extends StatelessWidget {
                       trackValue: absoluteChange,
                       child: Text(
                         NumberHelper.formatSigned(absoluteChange),
-                        style: Get.context!.textTheme.titleSmall!.copyWith(
+                        style: Theme.of(context).textTheme.titleSmall!.copyWith(
                           color: NumberHelper.getColor(absoluteChange),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -688,7 +688,7 @@ class SharedMarketListItem extends StatelessWidget {
                         trackValue: (model.volume ?? 0).toDouble(),
                         child: Text(
                           "${index + 1} | Vol:${NumberFormatter.fixedDecimal2(model.volume ?? 0.0, decimal: 0)}, ",
-                          style: Get.context!.textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                             fontSize: 12,
                           ),
@@ -698,7 +698,7 @@ class SharedMarketListItem extends StatelessWidget {
                         trackValue: model.val ?? 0.0,
                         child: Text(
                           "Val:${NumberFormatter.croreFormat(model.val ?? 0.0)}, ",
-                          style: Get.context!.textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                             fontSize: 12,
                           ),
@@ -710,7 +710,7 @@ class SharedMarketListItem extends StatelessWidget {
                         child: Text(
                           'Trd:${(model.trades ?? 0).toStringAsFixed(0)}',
                           maxLines: 1,
-                          style: Get.context!.textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                             fontSize: 12,
                           ),
@@ -746,7 +746,7 @@ class SharedMarketListItem extends StatelessWidget {
                 trackValue: currentPrice,
                 child: Text(
                   currentPrice.toStringAsFixed(2),
-                  style: Get.context!.textTheme.titleSmall!.copyWith(
+                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -760,7 +760,7 @@ class SharedMarketListItem extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Text(
                   '${NumberHelper.formatSigned(percentChange)}%',
-                  style: Get.context!.textTheme.titleSmall!.copyWith(
+                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
                     color: Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -846,7 +846,7 @@ class SharedMarketGridItem extends StatelessWidget {
                   Expanded(
                     child: Text(
                       model.displayName,
-                      style: Get.context!.textTheme.titleMedium?.copyWith(
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: context.textColor,
                         fontWeight: FontWeight.w500,
                         fontSize: 14,
@@ -889,7 +889,7 @@ class SharedMarketGridItem extends StatelessWidget {
                             trackValue: (model.volume ?? 0).toDouble(),
                             child: Text(
                               'Vol: ${model.volume ?? '0'}',
-                              style: Get.context!.textTheme.bodyMedium
+                              style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w300,
@@ -900,7 +900,7 @@ class SharedMarketGridItem extends StatelessWidget {
                             trackValue: model.val ?? 0.0,
                             child: Text(
                               'Val: ${NumberFormatter.croreFormat(model.val ?? 0.0)}',
-                              style: Get.context!.textTheme.bodyMedium
+                              style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w300,
@@ -911,7 +911,7 @@ class SharedMarketGridItem extends StatelessWidget {
                             trackValue: (model.trades ?? 0).toDouble(),
                             child: Text(
                               'Trd: ${model.trades ?? "0"}',
-                              style: Get.context!.textTheme.bodyMedium
+                              style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w300,
@@ -929,7 +929,7 @@ class SharedMarketGridItem extends StatelessWidget {
                             ),
                             child: Text(
                               '${percentChange.toStringAsFixed(2)}%',
-                              style: Get.context!.textTheme.bodyMedium
+                              style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w600,
@@ -950,7 +950,7 @@ class SharedMarketGridItem extends StatelessWidget {
                             trackValue: currentPrice,
                             child: Text(
                               NumberFormatter.bdFormat(currentPrice),
-                              style: Get.context!.textTheme.bodyMedium
+                              style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w500,
@@ -962,14 +962,14 @@ class SharedMarketGridItem extends StatelessWidget {
                             Helpers.formatTimeToString(
                               model.lastTradeTime ?? '',
                             ),
-                            style: Get.context!.textTheme.bodyMedium?.copyWith(
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               fontSize: 11,
                             ),
                           ),
                           AppSpace.spaceH2,
                           Text(
                             model.group ?? "",
-                            style: Get.context!.textTheme.bodyMedium?.copyWith(
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               fontSize: 11,
                               fontWeight: FontWeight.w300,
                             ),
@@ -985,7 +985,7 @@ class SharedMarketGridItem extends StatelessWidget {
                             ),
                             child: Text(
                               absoluteChange.toStringAsFixed(2),
-                              style: Get.context!.textTheme.bodyMedium
+                              style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
                                     color: Colors.white,
                                     fontWeight: FontWeight.w500,
