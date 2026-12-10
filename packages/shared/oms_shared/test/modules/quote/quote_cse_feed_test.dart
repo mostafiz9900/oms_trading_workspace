@@ -174,4 +174,64 @@ void main() {
     expect(await StorageService.read(_cseKey), isNull);
     await finish(tester);
   });
+
+  testWidgets(
+    'Details DSE <-> CSE switch selects PUBLIC order book over BLOCK and continues receiving live ticks',
+    (tester) async {
+      await start(tester, ExchangeMode.dseAndCse);
+      home.currentIndex = 1; // Details tab active
+
+      // Add a DSE BLOCK order book BEFORE DSE PUBLIC in marketList.
+      const dseBlockGp = MarketModel(
+        orderBook: 999,
+        shortName: 'GP',
+        isinCode: 'BD0001GP0001',
+        group: 'BLOCK',
+        board: 'Main Board',
+        last: 0,
+      );
+      home.marketList.assignAll([dseBlockGp, _dseGp]);
+      home.marketListAll.assignAll([dseBlockGp, _dseGp]);
+
+      // Switch DSE -> CSE while on Details.
+      exchange.select(StockExchange.cse);
+      await tester.pump();
+
+      // CSE BLOCK arrives first, followed by CSE PUBLIC.
+      await cseSends(
+        tester,
+        '{"ob": "CSE_901", "sn": "GP", "ic": "BD0001GP0001", "g": "BLOCK", "b": "Main Board", "lp": 0}',
+      );
+      expect(
+        home.marketData.orderBook,
+        isNull,
+        reason: 'BLOCK must not satisfy a PUBLIC listing switch',
+      );
+
+      await cseSends(
+        tester,
+        '{"ob": "CSE_7", "sn": "GP", "ic": "BD0001GP0001", "g": "PUBLIC", "b": "Main Board", "lp": 250.0, "rf": 245.0}',
+      );
+      await tester.pump();
+      expect(home.marketData.orderBook, 'CSE_7');
+      expect(home.marketData.last, 250.0);
+
+      // Live CSE tick updates Details immediately.
+      await cseSends(
+        tester,
+        '{"ob": "CSE_7", "sn": "GP", "ic": "BD0001GP0001", "g": "PUBLIC", "b": "Main Board", "lp": 258.5, "rf": 245.0}',
+      );
+      await tester.pump();
+      expect(home.marketData.last, 258.5);
+
+      // Switch CSE -> DSE while on Details: must pick DSE PUBLIC (101), never DSE BLOCK (999),
+      // and must resolve immediately without waiting for another DSE flush.
+      exchange.select(StockExchange.dse);
+      await tester.pump();
+      expect(home.marketData.orderBook, 101);
+      expect(home.marketData.group, 'PUBLIC');
+
+      await finish(tester);
+    },
+  );
 }

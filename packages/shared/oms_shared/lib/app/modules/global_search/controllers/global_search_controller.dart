@@ -196,9 +196,10 @@ class SearchHelper {
 
   static bool get isOpen => _guard.isBusy;
 
-  static Future<MarketModel?> open() => _guard.run(_open);
+  static Future<MarketModel?> open({bool syncQuoteTradeExchange = true}) =>
+      _guard.run(() => _open(syncQuoteTradeExchange: syncQuoteTradeExchange));
 
-  static Future<MarketModel?> _open() async {
+  static Future<MarketModel?> _open({required bool syncQuoteTradeExchange}) async {
     final selectedItem = await Get.to(
       () => const GlobalSearchScreen(),
       transition: Transition.downToUp,
@@ -211,7 +212,9 @@ class SearchHelper {
       ],
     );
 
-    if (selectedItem is MarketModel && Get.isRegistered<ExchangeService>()) {
+    if (syncQuoteTradeExchange &&
+        selectedItem is MarketModel &&
+        Get.isRegistered<ExchangeService>()) {
       final exchange = Get.find<ExchangeService>().exchangeFor(
         ExchangeScope.search,
       );

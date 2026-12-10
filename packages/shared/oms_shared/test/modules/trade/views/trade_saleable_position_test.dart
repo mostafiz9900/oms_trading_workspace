@@ -314,5 +314,76 @@ void main() {
         await tester.pump(const Duration(seconds: 6));
       },
     );
+
+    testWidgets(
+      'parses string/double sellable_position, matches hyphenated ISIN & filterName, and updates position_update by ISIN when id is absent',
+      (tester) async {
+        final ctx = await setupControllers(tester);
+        await tester.pump();
+
+        ctx.pos.handleSocketResponse(
+          jsonEncode({
+            'message_type': 'position',
+            'data': [
+              {
+                'id': '10',
+                'security_code': 'GP',
+                'isin': 'BD000-1GP0001',
+                'sellable_position': '500.0',
+                'total_qty': 600.0,
+              },
+            ],
+          }),
+        );
+
+        // Matches hyphenless market ISIN and filterName fallback.
+        expect(
+          ctx.pos.saleableQtyFor(
+            const MarketModel(
+              orderBook: 'CSE_7',
+              shortName: 'GP-CSE',
+              isinCode: 'BD0001GP0001',
+            ),
+          ),
+          500,
+        );
+        expect(
+          ctx.pos.saleableQtyFor(
+            const MarketModel(
+              orderBook: 'CSE_7',
+              shortName: 'GP-SPOT',
+              filterName: 'GP',
+            ),
+          ),
+          500,
+        );
+
+        // position_update without id updates existing ISIN row in place (no double counting).
+        ctx.pos.handleSocketResponse(
+          jsonEncode({
+            'message_type': 'position_update',
+            'data': [
+              {
+                'security_code': 'GP',
+                'isin': 'BD0001GP0001',
+                'sellable_position': 350,
+              },
+            ],
+          }),
+        );
+        expect(ctx.pos.positions.data, hasLength(1));
+        expect(
+          ctx.pos.saleableQtyFor(
+            const MarketModel(orderBook: 'CSE_7', isinCode: 'BD0001GP0001'),
+          ),
+          350,
+        );
+
+        Get.delete<PositionController>(force: true);
+        Get.delete<HomeController>(force: true);
+        Get.delete<WebSocketService>(force: true);
+        await tester.pump(const Duration(seconds: 6));
+      },
+    );
   });
 }

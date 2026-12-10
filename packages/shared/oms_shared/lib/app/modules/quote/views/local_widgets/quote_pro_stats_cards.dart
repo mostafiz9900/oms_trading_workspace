@@ -6,6 +6,7 @@ import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../data/models/response/companies_model.dart';
 import '../../../../data/models/response/market_model.dart';
 import '../../../../global_widgets/info_tooltip_icon.dart';
+import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
 import 'quote_ui_helper.dart';
 
@@ -153,7 +154,6 @@ class _QuoteProStatsCardsState extends State<QuoteProStatsCards> {
     final avgVol = has1MAvg ? mData.month1AvgVol : mData.wk1AvgVol;
     final volChip = QuoteFundamentalsFormat.volumeStrengthChip(mData);
 
-    final pressure = _orderPressure(homeCon, mData);
     final upColor = QuoteUIHelper.positiveColor(context);
     final downColor = QuoteUIHelper.negativeColor(context);
     final ltp = mData.activePrice;
@@ -402,14 +402,26 @@ class _QuoteProStatsCardsState extends State<QuoteProStatsCards> {
                     circuitLow: NumberFormatter.bdFormat(mData.dl ?? 0.0),
                     circuitUp: NumberFormatter.bdFormat(mData.dh ?? 0.0),
                   ),
-                  if (pressure.buy > 0 || pressure.sell > 0) ...[
-                    const SizedBox(height: 8),
-                    _OrderPressureBar(
-                      buyQty: pressure.buy,
-                      sellQty: pressure.sell,
-                      sourceLabel: pressure.sourceLabel,
-                    ),
-                  ],
+                  VisibleGetBuilder<HomeController>(
+                    id: 'market_depth',
+                    builder: (depthCon) {
+                      final pressure = _orderPressure(
+                        depthCon,
+                        depthCon.marketData,
+                      );
+                      if (pressure.buy <= 0 && pressure.sell <= 0) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: const EdgeInsets.only(top: 8),
+                        child: _OrderPressureBar(
+                          buyQty: pressure.buy,
+                          sellQty: pressure.sell,
+                          sourceLabel: pressure.sourceLabel,
+                        ),
+                      );
+                    },
+                  ),
                 ],
               ),
             ),

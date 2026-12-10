@@ -8,6 +8,7 @@ import '../../core/utils/helpers/log_helper.dart';
 import '../../core/values/app_config.dart';
 import '../../modules/home/controllers/home_controller.dart';
 import '../../modules/portfolio/controllers/position_controller.dart';
+import '../../modules/watchlist/data/fav_target_alert_service.dart';
 import '../models/marquee_holder.dart';
 import '../models/response/market_depth_model.dart';
 import '../models/response/market_model.dart';
@@ -102,6 +103,10 @@ class CseMarketService extends GetxService implements MarketFeedView {
   DateTime? _lastAnalytics;
 
   final MarketTickStore _store = MarketTickStore();
+
+  /// Latest raw CSE tick-store quotes (available immediately before the 500ms
+  /// UI flush, used when re-selecting the matching listing after DSE -> CSE).
+  Iterable<MarketModel> get storeQuotes => _store.quotes;
   Timer? _pendingFlush;
   final List<Worker> _exchangeWorkers = [];
   bool _open = false;
@@ -546,6 +551,7 @@ class CseMarketService extends GetxService implements MarketFeedView {
     _pendingFlush = null;
     if (!_open) return;
     quotes.assignAll(_store.quotes);
+    FavTargetAlertService.evaluateQuotes(quotes, exchange: 'CSE');
     final home = Get.isRegistered<HomeController>()
         ? Get.find<HomeController>()
         : null;
@@ -622,7 +628,8 @@ class CseMarketService extends GetxService implements MarketFeedView {
     }
     if (isShownFor(ExchangeScope.search)) home.onSearchFeedFlushed();
     final marketOnCse = isShownFor(ExchangeScope.market);
-    if (marketOnCse || selectedUpdated) {
+    final detailsOnCse = isShown && home.currentIndex == 1;
+    if (marketOnCse || selectedUpdated || detailsOnCse) {
       home.update([
         'marketList',
         if (selectedUpdated) 'trade_ticker_data',

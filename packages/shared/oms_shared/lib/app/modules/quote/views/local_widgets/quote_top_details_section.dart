@@ -234,11 +234,13 @@ class _PriceAndFavSection extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    var favList = homeCon.isFav(homeCon.marketData.orderBook ?? 0);
+    final mData = homeCon.marketData;
     final updatePriceWithColor = NumberHelper.formatPriceChange(
-      (homeCon.marketData.activePrice) - (homeCon.marketData.reference ?? 0.0),
+      mData.activePrice - (mData.reference ?? 0.0),
       context,
     );
+    final pctText = mData.percentageChange.toStringAsFixed(2);
+    final avgText = NumberFormatter.bdFormat(mData.vwap ?? 0.0);
 
     return Row(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -246,7 +248,7 @@ class _PriceAndFavSection extends StatelessWidget {
         Expanded(
           child: RichText(
             text: TextSpan(
-              text: homeCon.marketData.activePrice.toStringAsFixed(1),
+              text: NumberFormatter.bdFormat(mData.activePrice),
               style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontSize: AppDimens.space14,
                 fontWeight: FontWeight.w600,
@@ -254,8 +256,7 @@ class _PriceAndFavSection extends StatelessWidget {
               ),
               children: [
                 TextSpan(
-                  text:
-                      ' ${updatePriceWithColor.text} (${homeCon.marketData.d?.toStringAsFixed(2) ?? "0.00"}%)',
+                  text: ' ${updatePriceWithColor.text} ($pctText%)',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     fontSize: AppDimens.space14,
@@ -263,8 +264,7 @@ class _PriceAndFavSection extends StatelessWidget {
                   ),
                 ),
                 TextSpan(
-                  text:
-                      ' Avg: ${homeCon.marketData.vwap?.toStringAsFixed(2) ?? 0.0}',
+                  text: ' Avg: $avgText',
                   style: Theme.of(context).textTheme.bodySmall?.copyWith(
                     fontWeight: FontWeight.w600,
                     fontSize: AppDimens.space14,
@@ -275,12 +275,12 @@ class _PriceAndFavSection extends StatelessWidget {
             ),
           ),
         ),
-        _buildFavButtons(context, favList),
+        _buildFavButtons(context),
       ],
     );
   }
 
-  Widget _buildFavButtons(BuildContext context, bool favList) {
+  Widget _buildFavButtons(BuildContext context) {
     final theme = Theme.of(context);
     return Row(
       children: [
@@ -338,31 +338,52 @@ class _PriceAndFavSection extends StatelessWidget {
           },
         ),
         AppSpace.spaceW4,
-        InkWell(
-          onTap: () {
-            if (!favList) {
-              favouriteBottomSheet(context, homeCon.marketData);
-            }
-          },
-          child: Container(
-            height: 28,
-            width: 45,
-            padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-            decoration: BoxDecoration(
-              color: context.bgColor,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: context.borderSideColor, width: 1),
-            ),
-            child: favList
-                ? const Icon(Icons.favorite, color: Colors.red, size: 22)
-                : SvgPicture.asset(
-                    AssetsConstants.loveSvg,
-                    colorFilter: ColorFilter.mode(
-                      ColorConstants.buttonColorDark,
-                      BlendMode.srcIn,
+        VisibleGetBuilder<HomeController>(
+          id: 'fav_status',
+          builder: (favCon) {
+            final isFavorite = favCon.isFav(favCon.marketData.orderBook ?? 0);
+            return Tooltip(
+              message: isFavorite ? 'Saved in Watchlist' : 'Add to Watchlist',
+              child: InkWell(
+                key: const Key('quote_fav_button'),
+                borderRadius: BorderRadius.circular(8),
+                onTap: () {
+                  if (!isFavorite) {
+                    favouriteBottomSheet(context, favCon.marketData);
+                  }
+                },
+                child: Container(
+                  height: 28,
+                  width: 45,
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4,
+                    vertical: 4,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isFavorite
+                        ? const Color(0xFFEF4444).withValues(alpha: 0.10)
+                        : context.bgColor,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(
+                      color: isFavorite
+                          ? const Color(0xFFEF4444).withValues(alpha: 0.5)
+                          : context.borderSideColor,
+                      width: 1,
                     ),
                   ),
-          ),
+                  child: isFavorite
+                      ? const Icon(Icons.favorite, color: Colors.red, size: 20)
+                      : SvgPicture.asset(
+                          AssetsConstants.loveSvg,
+                          colorFilter: ColorFilter.mode(
+                            ColorConstants.buttonColorDark,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                ),
+              ),
+            );
+          },
         ),
       ],
     );

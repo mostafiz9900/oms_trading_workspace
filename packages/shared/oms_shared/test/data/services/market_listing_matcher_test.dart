@@ -55,4 +55,77 @@ void main() {
       isFalse,
     );
   });
+
+  test('PUBLIC listing never matches BLOCK/BUYIN and prefers PUBLIC over BLOCK', () {
+    const publicSource = MarketModel(
+      shortName: 'GP',
+      orderBook: 101,
+      isinCode: 'BD0001GP0001',
+      board: 'Main Board',
+      group: 'PUBLIC',
+    );
+    const cseBlock = MarketModel(
+      shortName: 'GP',
+      orderBook: 'CSE_901',
+      isinCode: 'BD0001GP0001',
+      board: 'Main Board',
+      group: 'BLOCK',
+      last: 0,
+    );
+    const cseBuyin = MarketModel(
+      shortName: 'GP',
+      orderBook: 'CSE_902',
+      isinCode: 'BD0001GP0001',
+      board: 'Main Board',
+      group: 'BUYIN',
+      last: 0,
+    );
+    const csePublic = MarketModel(
+      shortName: 'GP',
+      orderBook: 'CSE_7',
+      isinCode: 'BD0001GP0001',
+      board: 'Main Board',
+      group: 'PUBLIC',
+      last: 255.4,
+    );
+    const cseSpot = MarketModel(
+      shortName: 'GP',
+      orderBook: 'CSE_8',
+      isinCode: 'BD0001GP0001',
+      board: 'Main Board',
+      group: 'SPUBLIC',
+      last: 254.0,
+    );
+
+    expect(MarketListingMatcher.isSameListing(publicSource, cseBlock), isFalse);
+    expect(MarketListingMatcher.isSameListing(publicSource, cseBuyin), isFalse);
+    expect(MarketListingMatcher.isSameListing(publicSource, csePublic), isTrue);
+    expect(MarketListingMatcher.isSameListing(publicSource, cseSpot), isTrue);
+
+    // Even if BLOCK & SPUBLIC appear first in the feed, PUBLIC wins.
+    expect(
+      MarketListingMatcher.findSameListing(publicSource, [
+        cseBlock,
+        cseBuyin,
+        cseSpot,
+        csePublic,
+      ]),
+      csePublic,
+    );
+
+    // When source.group is absent, PUBLIC still beats BLOCK.
+    const noGroupSource = MarketModel(
+      shortName: 'GP',
+      orderBook: 101,
+      isinCode: 'BD0001GP0001',
+      board: 'Main Board',
+    );
+    expect(
+      MarketListingMatcher.findSameListing(noGroupSource, [
+        cseBlock,
+        csePublic,
+      ]),
+      csePublic,
+    );
+  });
 }

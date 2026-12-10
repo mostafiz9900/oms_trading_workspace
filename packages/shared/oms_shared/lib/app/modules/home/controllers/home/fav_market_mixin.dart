@@ -2,6 +2,9 @@ part of '../home_controller.dart';
 
 /// Favourite lists for fav_market_view.
 mixin FavMarketMixin on HomeState {
+  /// Scoped GetBuilder ID for live Favourites list + Mini Pulse updates so
+  /// 500ms ticks redraw only the Favourites tab without rebuilding HomeView.
+  static const String favListUpdateId = 'fav_market_list';
   /// Changes the favorite cat ID to the provided value and updates the state.
   ///
   /// This method sets the `selectFavCatId` to the given `id`, calls the `update`
@@ -97,7 +100,10 @@ mixin FavMarketMixin on HomeState {
     }
   }
 
-  Future<void> addMarketDataToFav(AddFavItemRequest requestData) async {
+  Future<void> addMarketDataToFav(
+    AddFavItemRequest requestData, {
+    bool closeSheet = true,
+  }) async {
     if (await NetworkUtil.checkInternetConnection()) {
       isAddFavCat = true;
       update();
@@ -109,9 +115,12 @@ mixin FavMarketMixin on HomeState {
         selectFavCatId = 0;
         isAddFavCat = false;
         update();
-        Get.back();
+        if (closeSheet) Get.back();
         Helpers.snackBarForSuccess2(bodyText: '${res?.data}');
         getFavoriteAllMarketData();
+        if (requestData.tableId == selectedTableId && selectedTableId != 0) {
+          getFavMarketData(selectedTableId);
+        }
       } else {
         Helpers.snackbarForErorr2(bodyText: '${res?.errorMessage}');
         printLog('set forget password error :: ${res?.errorMessage}');
@@ -163,10 +172,14 @@ mixin FavMarketMixin on HomeState {
       if (res?.success == true) {
         favAllMarketData = res!.data!;
         update();
-        // Watch List rows show the heart from isFav(); that page redraws
-        // through its own controller, not through a bare update().
+        update(['fav_status']);
+        // Watch List & Global Search rows show the heart from isFav(); those
+        // screens redraw through their own controllers, not a bare update().
         if (Get.isRegistered<WatchListController>()) {
           Get.find<WatchListController>().update(['watchListUI']);
+        }
+        if (Get.isRegistered<GlobalSearchController>()) {
+          Get.find<GlobalSearchController>().update(['searchList']);
         }
       }
     } else {
@@ -183,29 +196,71 @@ mixin FavMarketMixin on HomeState {
     );
   }
 
-  Future<void> unfavoriteMarketData(int favId) async {
+  /// All favourite records across watchlists matching [orderBookId].
+  List<FavMarketResponse> favEntriesFor(MarketIdentifier orderBookId) {
+    if (favAllMarketData.isEmpty) return const [];
+    return favAllMarketData
+        .where((fav) => marketIdentifierFromJson(fav.oderBook) == orderBookId)
+        .toList(growable: false);
+  }
+
+  /// Matching favourite record for [orderBookId] inside [tableId], if saved.
+  FavMarketResponse? favEntryInTable(
+    MarketIdentifier orderBookId,
+    int tableId,
+  ) {
+    if (favAllMarketData.isEmpty || tableId <= 0) return null;
+    for (final fav in favAllMarketData) {
+      if (fav.tableId == tableId &&
+          marketIdentifierFromJson(fav.oderBook) == orderBookId) {
+        return fav;
+      }
+    }
+    return null;
+  }
+
+  Future<void> unfavoriteMarketData(
+    int favId, {
+    bool closeSheet = true,
+  }) async {
     if (await NetworkUtil.checkInternetConnection()) {
       loadingFav = true;
+      isAddFavCat = true;
       update();
       final res = await marketFavoritesRepository.unfavoriteMarketData(favId);
       printLog(res?.success);
       if (res?.success == true) {
+        favAllMarketData.removeWhere((fav) => fav.id == favId);
+        favMarketData.removeWhere((fav) => fav.id == favId);
+        favMarketParseList.removeWhere((m) => m.fvbId == favId);
         loadingFav = false;
+        isAddFavCat = false;
         update();
-        Get.back();
-        getFavMarketData(selectedTableId);
+        update(['fav_status', favListUpdateId]);
+        if (Get.isRegistered<WatchListController>()) {
+          Get.find<WatchListController>().update(['watchListUI']);
+        }
+        if (Get.isRegistered<GlobalSearchController>()) {
+          Get.find<GlobalSearchController>().update(['searchList']);
+        }
+        if (closeSheet) Get.back();
+        if (selectedTableId != 0) {
+          getFavMarketData(selectedTableId);
+        }
         getFavoriteAllMarketData();
         Helpers.snackBarForSuccess2(bodyText: '${res?.data}');
       } else {
-        Get.back();
+        if (closeSheet) Get.back();
         Helpers.snackbarForErorr2(bodyText: '${res?.errorMessage}');
         printLog('get Fav Market Data error :: ${res?.errorMessage}');
         loadingFav = false;
+        isAddFavCat = false;
         update();
       }
     } else {
       NetworkUtil.networkErrorMessage();
       loadingFav = false;
+      isAddFavCat = false;
       update();
     }
   }
@@ -249,11 +304,12 @@ mixin FavMarketMixin on HomeState {
     _favRebuildWindow?.cancel();
     _favRebuildWindow = Timer(QuoteMixin.exchangeViewStabilityWindow, () {});
     _rebuildFavAfterExchangeSwitch();
-    _redrawFavIfShown();
+    if (currentIndex == _favTab) update();
   }
 
   void onFavoritesFeedFlushed() {
-    if (_favRebuildWindow?.isActive != true) return;
+    if (favMarketData.isEmpty) return;
+    if (_favRebuildWindow?.isActive != true && currentIndex != _favTab) return;
     favMarketParseList = parseFavMarketList(
       marketList: favoritesFeed.quotes,
       favMarketData: favMarketData,
@@ -264,16 +320,22 @@ mixin FavMarketMixin on HomeState {
   /// Favourites tab index in HomeView.
   static const _favTab = 3;
 
-  /// A bare update() rebuilds HomeView with all six tabs (~100 ms on a low-end
-  /// phone), so the DSE/CSE switch redraws Favourites only while it is open;
-  /// opening the tab reloads it (selectTable) anyway.
+  /// Redraws only the Favourites list & pulse card while Favourites is open
+  /// (never triggers a bare HomeView 6-tab rebuild on 500ms ticks).
   void _redrawFavIfShown() {
-    if (currentIndex == _favTab) update();
+    if (currentIndex == _favTab) update([favListUpdateId]);
   }
 
   @override
   void _rebuildFavAfterExchangeSwitch() {
-    if (_favRebuildWindow?.isActive != true) return;
+    if (favMarketData.isEmpty) return;
+    final favOnDse =
+        ExchangeService.currentFor(ExchangeScope.favorites) ==
+        StockExchange.dse;
+    if (_favRebuildWindow?.isActive != true &&
+        !(currentIndex == _favTab && favOnDse)) {
+      return;
+    }
     favMarketParseList = parseFavMarketList(
       marketList: favoritesFeed.quotes,
       favMarketData: favMarketData,

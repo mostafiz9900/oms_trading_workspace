@@ -1,5 +1,8 @@
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/helpers/formatter_helper.dart';
+import '../../../../core/values/storage.dart';
+import '../../../../data/services/socket_db_service.dart';
+import '../../../../data/services/storage_service.dart';
 import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
 import '../../../portfolio/controllers/position_controller.dart';
@@ -174,11 +177,34 @@ class _SaleablePositionRow extends StatelessWidget {
       id: 'selectedInstrument',
       builder: (homeCon) {
         if (!Get.isRegistered<PositionController>()) {
-          return _buildRow(theme, valueText: '0', hasHoldings: false);
+          if (StorageService.readSync<String>(StorageConstants.token) != null &&
+              Get.isRegistered<WebSocketService>()) {
+            final posCon = Get.put(PositionController());
+            WidgetsBinding.instance.addPostFrameCallback((_) {
+              if (!posCon.isClosed && !posCon.isInitialized) {
+                posCon.initializePosition();
+              }
+            });
+          } else {
+            return _buildRow(theme, valueText: '0', hasHoldings: false);
+          }
         }
         return VisibleGetBuilder<PositionController>(
           id: PositionController.saleableUpdateId,
           builder: (posCon) {
+            if (!posCon.isInitialized &&
+                !posCon.isLoading &&
+                posCon.positions.data == null &&
+                StorageService.readSync<String>(StorageConstants.token) !=
+                    null &&
+                (homeCon.userInfo.userDetail?.investorCode?.trim().isNotEmpty ??
+                    false)) {
+              WidgetsBinding.instance.addPostFrameCallback((_) {
+                if (!posCon.isClosed && !posCon.isInitialized) {
+                  posCon.initializePosition();
+                }
+              });
+            }
             if (posCon.isPositionSnapshotPending) {
               return _buildRow(theme, valueText: '...', hasHoldings: false);
             }

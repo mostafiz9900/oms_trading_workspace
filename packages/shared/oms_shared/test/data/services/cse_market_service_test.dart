@@ -5,9 +5,14 @@ import 'package:getxify/getxify.dart';
 import 'package:oms_shared/app/core/utils/extensions/market_model_extensions.dart';
 import 'package:oms_shared/app/core/values/app_config.dart';
 import 'package:oms_shared/app/data/models/response/market_model.dart';
+import 'package:oms_shared/app/data/repositories/home_repository.dart';
 import 'package:oms_shared/app/data/services/cse_market_service.dart';
 import 'package:oms_shared/app/data/services/exchange_service.dart';
+import 'package:oms_shared/app/data/services/market_socket_service.dart';
 import 'package:oms_shared/app/data/services/socket_db_service.dart';
+import 'package:oms_shared/app/modules/home/controllers/home_controller.dart';
+import 'package:oms_shared/app/modules/market/controllers/companies_controller.dart';
+import 'package:oms_shared/app/modules/market/controllers/market_index_controller.dart';
 
 import '../../helpers/fake_socket.dart';
 import '../../helpers/fake_storage.dart';
@@ -16,6 +21,11 @@ import '../../helpers/test_env.dart';
 const _cseUrl = 'wss://cse.test/market';
 const _cseDepthUrl = 'wss://cse.test/marketdepth';
 const _cseTsUrl = 'wss://cse.test/events';
+
+class _FakeHomeRepo implements HomeRepository {
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
 
 void main() {
   late List<FakeChannel> sockets;
@@ -509,5 +519,124 @@ void main() {
       ]);
       await finish(tester);
     });
+  });
+
+  group('CSE Details peer live updates (Trending Similar)', () {
+    testWidgets(
+      'peer CSE tick updates marketList when Details is on CSE even if Market tab is on DSE',
+      (tester) async {
+        initTestAppConfig(
+          exchangeMode: ExchangeMode.dseAndCse,
+          extra: const {
+            'OMS_CSE_SOCKET_MARKET_URL': _cseUrl,
+            'OMS_CSE_SOCKET_MARKET_DEPTH_URL': _cseDepthUrl,
+            'OMS_CSE_SOCKET_NEWS_TIME_SALES_URL': _cseTsUrl,
+          },
+        );
+        final mounted = ValueNotifier<bool>(false);
+        addTearDown(mounted.dispose);
+        var marketListBuilds = 0;
+        var tickerBuilds = 0;
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: Scaffold(
+              body: ValueListenableBuilder<bool>(
+                valueListenable: mounted,
+                builder: (_, ready, _) {
+                  if (!ready) return const SizedBox.shrink();
+                  return Column(
+                    children: [
+                      GetBuilder<HomeController>(
+                        id: 'marketList',
+                        builder: (_) {
+                          marketListBuilds++;
+                          return const SizedBox.shrink();
+                        },
+                      ),
+                      GetBuilder<HomeController>(
+                        id: 'trade_ticker_data',
+                        builder: (_) {
+                          tickerBuilds++;
+                          return const SizedBox.shrink();
+                        },
+                      ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+        );
+
+        Get.put(ExchangeService());
+        Get.put(
+          WebSocketService(
+            connector: (uri) => (sockets..add(FakeChannel(uri))).last,
+            onlineChanges: const Stream.empty(),
+          ),
+        );
+        final service = Get.put<CseMarketService>(CseMarketService());
+        final repo = _FakeHomeRepo();
+        Get.put<HomeRepository>(repo);
+        Get.put(MarketSocketService());
+        Get.put(CompaniesController());
+        Get.put(MarketIndexController(repo));
+        final home = Get.put<HomeController>(
+          HomeController(homeRepository: repo),
+        );
+        mounted.value = true;
+        await tester.pump();
+
+        // Market stays on DSE, Details/Trade switches to CSE.
+        Get.find<ExchangeService>().select(
+          StockExchange.cse,
+          scope: ExchangeScope.quoteTrade,
+        );
+        home.currentIndex = 1; // Details tab active
+        await tester.pump();
+        market().open();
+
+        // Initial CSE quotes for selected stock (7) and peer stock (8).
+        await sends(
+          tester,
+          '{"ob": 7, "sn": "GP", "s": "Telecom", "g": "PUBLIC", "b": "Main Board", "lp": 310.0, "rf": 300.0}',
+        );
+        await sends(
+          tester,
+          '{"ob": 8, "sn": "ROBI", "s": "Telecom", "g": "PUBLIC", "b": "Main Board", "lp": 25.0, "rf": 24.0}',
+        );
+        home.marketData = service.quotes.firstWhere((q) => q.orderBook == 7);
+        await tester.pump();
+
+        final beforeMarketList = marketListBuilds;
+        final beforeTicker = tickerBuilds;
+
+        // Only peer stock (8) ticks — selected stock (7) is unchanged.
+        await sends(
+          tester,
+          '{"ob": 8, "sn": "ROBI", "s": "Telecom", "g": "PUBLIC", "b": "Main Board", "lp": 26.2, "rf": 24.0}',
+        );
+        await tester.pump();
+
+        // Trending Similar (marketList) MUST refresh; Trade ticker does NOT need to.
+        expect(marketListBuilds, greaterThan(beforeMarketList));
+        expect(tickerBuilds, beforeTicker);
+
+        // When user switches to Market tab (index 0, still on DSE), CSE peer
+        // ticks must NOT needlessly rebuild DSE Market tab's marketList.
+        home.currentIndex = 0;
+        final buildsOnDseMarketTab = marketListBuilds;
+        await sends(
+          tester,
+          '{"ob": 8, "sn": "ROBI", "s": "Telecom", "g": "PUBLIC", "b": "Main Board", "lp": 26.5, "rf": 24.0}',
+        );
+        await tester.pump();
+        expect(marketListBuilds, buildsOnDseMarketTab);
+
+        Get.delete<HomeController>(force: true);
+        await finish(tester);
+      },
+    );
   });
 }

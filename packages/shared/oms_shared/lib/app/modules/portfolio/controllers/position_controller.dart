@@ -26,6 +26,7 @@ class PositionController extends GetxController {
   var positions = PositionResponse();
   var isLoading = false;
   var isInitialized = false;
+  bool _isInitializing = false;
   final String socketId = 'position_socket';
 
   String searchQuery = '';
@@ -37,6 +38,12 @@ class PositionController extends GetxController {
 
   /// True while waiting for the first position snapshot from the socket.
   bool get isPositionSnapshotPending => isLoading && positions.data == null;
+
+  static String _normalizeIsin(String? value) =>
+      (value ?? '').trim().toUpperCase().replaceAll(RegExp(r'[^A-Z0-9]'), '');
+
+  static String _normalizeCode(String? value) =>
+      (value ?? '').trim().toUpperCase();
 
   void _ensurePositionIndexes() {
     final data = positions.data;
@@ -51,12 +58,12 @@ class PositionController extends GetxController {
     final byCode = <String, int>{};
     for (final item in data) {
       final qty = item.sellablePosition ?? 0;
-      final isin = item.isin?.trim().toUpperCase();
-      if (isin != null && isin.isNotEmpty) {
+      final isin = _normalizeIsin(item.isin);
+      if (isin.isNotEmpty) {
         byIsin[isin] = (byIsin[isin] ?? 0) + qty;
       }
-      final code = item.securityCode?.trim().toUpperCase();
-      if (code != null && code.isNotEmpty) {
+      final code = _normalizeCode(item.securityCode);
+      if (code.isNotEmpty) {
         byCode[code] = (byCode[code] ?? 0) + qty;
       }
     }
@@ -66,24 +73,21 @@ class PositionController extends GetxController {
 
   /// O(1) saleable quantity (`sellable_position`) for [market].
   ///
-  /// Matches by ISIN first (shared across DSE & CSE for the same instrument),
-  /// then falls back to `shortName` / `ticker` when ISIN is absent.
+  /// Matches by normalized ISIN first (shared across DSE & CSE for the same
+  /// instrument), then falls back to `shortName`, `filterName`, or `ticker`.
   int saleableQtyFor(MarketModel market) {
     _ensurePositionIndexes();
-    final isin = market.isinCode?.trim().toUpperCase();
-    if (isin != null && isin.isNotEmpty) {
+    final isin = _normalizeIsin(market.isinCode);
+    if (isin.isNotEmpty) {
       final matched = _saleableByIsin[isin];
       if (matched != null) return matched;
     }
-    final shortName = market.shortName?.trim().toUpperCase();
-    if (shortName != null && shortName.isNotEmpty) {
-      final matched = _saleableByCode[shortName];
-      if (matched != null) return matched;
-    }
-    final ticker = market.ticker?.trim().toUpperCase();
-    if (ticker != null && ticker.isNotEmpty) {
-      final matched = _saleableByCode[ticker];
-      if (matched != null) return matched;
+    for (final raw in [market.shortName, market.filterName, market.ticker]) {
+      final code = _normalizeCode(raw);
+      if (code.isNotEmpty) {
+        final matched = _saleableByCode[code];
+        if (matched != null) return matched;
+      }
     }
     return 0;
   }
@@ -228,6 +232,8 @@ class PositionController extends GetxController {
   // =======================================================
 
   void initializePosition() async {
+    if (_isInitializing) return;
+    _isInitializing = true;
     try {
       var investorCode =
           homeCont.userInfo.userDetail?.investorCode ??
@@ -257,6 +263,7 @@ class PositionController extends GetxController {
         connectWebSocket(investorCode, token);
       } else {
         isLoading = false;
+        isInitialized = true;
         _notifyPositionsChanged();
       }
     } catch (_) {
@@ -264,6 +271,8 @@ class PositionController extends GetxController {
       isLoading = false;
       isInitialized = false;
       _notifyPositionsChanged();
+    } finally {
+      _isInitializing = false;
     }
   }
 
@@ -346,7 +355,25 @@ class PositionController extends GetxController {
     List<PositionModel> updatedList = List.from(positions.data ?? []);
 
     for (var updatedItem in updateData.data!) {
-      final index = updatedList.indexWhere((item) => item.id == updatedItem.id);
+      var index = updatedItem.id != null
+          ? updatedList.indexWhere((item) => item.id == updatedItem.id)
+          : -1;
+      if (index == -1) {
+        final targetIsin = _normalizeIsin(updatedItem.isin);
+        if (targetIsin.isNotEmpty) {
+          index = updatedList.indexWhere(
+            (item) => _normalizeIsin(item.isin) == targetIsin,
+          );
+        }
+      }
+      if (index == -1) {
+        final targetCode = _normalizeCode(updatedItem.securityCode);
+        if (targetCode.isNotEmpty) {
+          index = updatedList.indexWhere(
+            (item) => _normalizeCode(item.securityCode) == targetCode,
+          );
+        }
+      }
 
       if (index != -1) {
         // Purono item ti nilam

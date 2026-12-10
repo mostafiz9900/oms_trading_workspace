@@ -1,15 +1,16 @@
-import 'dart:math' as math;
-
 import 'package:material_ui/material_ui.dart';
-import 'package:syncfusion_flutter_charts/sparkcharts.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
+import '../../../../core/utils/extensions/market_model_extensions.dart';
+import '../../../../core/utils/helpers/formatter_helper.dart';
+import '../../../../core/values/colors.dart';
 import '../../../../data/models/response/market_model.dart';
 import '../../../home/controllers/home_controller.dart';
+import 'quote_ui_helper.dart';
 
-// =========================================================================
-// 🚀 1. Main Watchlist Container
-// =========================================================================
+/// Compact horizontal strip of trending sector peers ("Trending Similar") shown
+/// on the Quote Details screen. Each card is softly tinted by live gain/loss
+/// percentage and displays symbol, real % change, and live LTP.
 class RelatedItemWatchlist extends StatelessWidget {
   final List<MarketModel> relatedMarketList;
   final HomeController controller;
@@ -24,31 +25,84 @@ class RelatedItemWatchlist extends StatelessWidget {
   Widget build(BuildContext context) {
     if (relatedMarketList.isEmpty) return const SizedBox.shrink();
 
+    final theme = Theme.of(context);
+    final labelColor = QuoteUIHelper.labelColor(context);
+    final sector = controller.marketData.sector?.trim() ?? '';
+    final textScale = MediaQuery.textScalerOf(context).scale(1.0);
+    final double stripHeight = (56.0 * textScale.clamp(1.0, 1.5)).clamp(
+      56.0,
+      82.0,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 12.0, vertical: 8.0),
-          child: Text(
-            "Related assets",
-            style: Theme.of(context).textTheme.titleMedium?.copyWith(
-              fontWeight: FontWeight.w500,
-              fontSize: 16,
-              color: context.isDark ? Colors.white : Colors.black87,
-            ),
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+          child: Row(
+            children: [
+              Container(
+                width: 3,
+                height: 12,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary,
+                  borderRadius: BorderRadius.circular(1.5),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: Text(
+                  'Trending Similar',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.titleSmall?.copyWith(
+                    fontWeight: FontWeight.w700,
+                    fontSize: 13.5,
+                    color: context.textColor,
+                  ),
+                ),
+              ),
+              if (sector.isNotEmpty) ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  flex: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: labelColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      sector,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 9.8,
+                        fontWeight: FontWeight.w600,
+                        color: labelColor,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ],
           ),
         ),
         SizedBox(
-          height: 145,
-          child: ListView.builder(
+          height: stripHeight,
+          child: ListView.separated(
             scrollDirection: Axis.horizontal,
             physics: const BouncingScrollPhysics(),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: const EdgeInsets.symmetric(horizontal: 10),
             itemCount: relatedMarketList.length,
+            separatorBuilder: (_, _) => const SizedBox(width: 8),
             itemBuilder: (context, index) {
               final item = relatedMarketList[index];
-
-              return _GoogleFinanceCard(
+              return _TrendingSimilarCard(
                 item: item,
                 onTap: () {
                   if (item.orderBook != null) {
@@ -64,296 +118,125 @@ class RelatedItemWatchlist extends StatelessWidget {
             },
           ),
         ),
+        const SizedBox(height: 4),
       ],
     );
   }
 }
 
-// =========================================================================
-// =========================================================================
-class _GoogleFinanceCard extends StatelessWidget {
+class _TrendingSimilarCard extends StatelessWidget {
   final MarketModel item;
-  final VoidCallback onTap; // 🚀 ট্যাপ রিসিভ করার জন্য
+  final VoidCallback onTap;
 
-  const _GoogleFinanceCard({required this.item, required this.onTap});
+  const _TrendingSimilarCard({required this.item, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final double change = item.chg ?? 0.0;
-    final bool isPositive = change >= 0;
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
+    final labelColor = QuoteUIHelper.labelColor(context);
 
-    final Color textColor = isPositive
-        ? const Color(0xFF137333)
-        : const Color(0xFFA50E0E);
-    final Color bgColor = context.isDark
-        ? const Color(0xFF1E1E1E)
-        : const Color(0xFFF8F9FA);
-    final Color borderColor = context.isDark
-        ? Colors.white12
-        : Colors.transparent;
+    final double pct = item.percentageChange;
+    final double price = item.activePrice;
 
-    // 🚀 আপডেটেড জেনারেটর ব্যবহার করা হলো
-    final List<num> sparklineData = _generateSparklineData(item, change);
+    final Color accentColor = item.isGainer
+        ? QuoteUIHelper.positiveColor(context)
+        : (item.isLoser
+              ? QuoteUIHelper.negativeColor(context)
+              : ColorConstants.unchangedColor);
 
-    return Container(
-      width: 170,
-      margin: const EdgeInsets.only(right: 12),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: borderColor, width: 1),
-      ),
-      // 🚀 4. InkWell বা Material দিয়ে র‍্যাপ করা হলো যেন ক্লিক করলে সুন্দর রিপল (Ripple) ইফেক্ট আসে
+    final Color cardBg = accentColor.withValues(alpha: isDark ? 0.14 : 0.08);
+    final Color cardBorder = accentColor.withValues(
+      alpha: isDark ? 0.28 : 0.18,
+    );
+
+    final String sign = pct > 0 ? '+' : '';
+    final String pctText = '$sign${pct.toStringAsFixed(2)}%';
+    final String ltpText = price > 0 ? NumberFormatter.bdFormat(price) : '--';
+    final String symbol = item.shortName?.trim().isNotEmpty == true
+        ? item.shortName!.trim()
+        : '--';
+
+    return ConstrainedBox(
+      constraints: const BoxConstraints(minWidth: 124, maxWidth: 196),
       child: Material(
-        color: Colors.transparent,
+        color: cardBg,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(color: cardBorder, width: 0.7),
+        ),
+        clipBehavior: Clip.antiAlias,
         child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: onTap, // 🚀 এখানে ইউজারের দেওয়া ফাংশনটি ট্রিগার হবে
-          child: Stack(
-            children: [
-              // 🟩 কার্ডের ওপরের টেক্সট ইনফরমেশন
-              Padding(
-                padding: const EdgeInsets.fromLTRB(14, 14, 14, 0),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.baseline,
+                  textBaseline: TextBaseline.alphabetic,
                   children: [
-                    Text(
-                      item.shortName ?? '',
-                      style: TextStyle(
-                        fontSize: 11,
-                        color: context.isDark
-                            ? Colors.white54
-                            : const Color(0xFF5F6368),
-                        fontWeight: FontWeight.w500,
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      item.fullName ?? item.shortName ?? '',
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w500,
-                        color: context.isDark
-                            ? Colors.white
-                            : const Color(0xFF202124),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 6),
-                    Text(
-                      item.last?.toStringAsFixed(2) ?? '0.00',
-                      style: TextStyle(
-                        fontSize: 13,
-                        color: context.isDark
-                            ? Colors.white70
-                            : const Color(0xFF5F6368),
-                        fontWeight: FontWeight.w400,
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.center,
-                      children: [
-                        Text(
-                          '${isPositive ? '+' : ''}${change.toStringAsFixed(2)}%',
-                          style: TextStyle(
-                            color: textColor,
-                            fontWeight: FontWeight.w500,
-                            fontSize: 14,
-                          ),
+                    Flexible(
+                      child: Text(
+                        symbol,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.w700,
+                          color: context.textColor,
+                          height: 1.15,
                         ),
-                        const SizedBox(width: 6),
-                        Container(
-                          padding: const EdgeInsets.all(2.5),
-                          decoration: BoxDecoration(
-                            color: textColor,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(
-                            isPositive
-                                ? Icons.arrow_upward_rounded
-                                : Icons.arrow_downward_rounded,
-                            color: Colors.white,
-                            size: 10,
-                          ),
-                        ),
-                      ],
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      pctText,
+                      maxLines: 1,
+                      style: theme.textTheme.labelMedium?.copyWith(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: accentColor,
+                        height: 1.15,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
                     ),
                   ],
                 ),
-              ),
-
-              // 🟩 চার্ট এরিয়া
-              Positioned(
-                bottom: 0,
-                left: 0,
-                right: 0,
-                child: ClipRRect(
-                  borderRadius: const BorderRadius.vertical(
-                    bottom: Radius.circular(16),
+                const SizedBox(height: 3),
+                Text.rich(
+                  TextSpan(
+                    text: 'LTP: ',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w500,
+                      color: labelColor,
+                      height: 1.15,
+                    ),
+                    children: [
+                      TextSpan(
+                        text: ltpText,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          fontSize: 11.2,
+                          fontWeight: FontWeight.w600,
+                          color: context.textColor,
+                          height: 1.15,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ],
                   ),
-                  child: GoogleFinanceSparkline(
-                    data: sparklineData,
-                    change: change,
-                  ),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
-      ),
-    );
-  }
-
-  // =========================================================================
-  // 🚀 5. Flat-line Proof Data Generator
-  // =========================================================================
-  List<num> _generateSparklineData(MarketModel item, double absoluteChange) {
-    final double currentPrice = item.last ?? 0.0;
-    final double ycp = (item.reference != null && item.reference! > 0)
-        ? item.reference!
-        : currentPrice;
-    if (ycp == 0 || currentPrice == 0) return [10, 10, 10];
-
-    final double open = (item.open != null && item.open! > 0)
-        ? item.open!
-        : ycp;
-    double high = (item.high != null && item.high! > 0)
-        ? item.high!
-        : math.max(open, currentPrice);
-    double low = (item.low != null && item.low! > 0)
-        ? item.low!
-        : math.min(open, currentPrice);
-
-    if (low > high) {
-      double temp = low;
-      low = high;
-      high = temp;
-    }
-
-    double minVisualSpread = ycp * 0.005;
-    if ((high - low) < minVisualSpread) {
-      double mid = (high + low) / 2;
-      high = mid + (minVisualSpread / 2);
-      low = mid - (minVisualSpread / 2);
-    }
-
-    final double chartHigh = math.max(high, ycp);
-    final double chartLow = math.min(low, ycp);
-
-    final int seed = item.orderBook is int
-        ? item.orderBook as int
-        : item.orderBook?.hashCode ?? (item.shortName?.hashCode ?? 0);
-    final random = math.Random(seed);
-
-    bool isBullish = absoluteChange >= 0;
-    List<double> keyAnchors = isBullish
-        ? [
-            ycp,
-            ycp - (ycp - low) * 0.4,
-            low,
-            ycp + (high - ycp) * 0.6,
-            high,
-            high - (high - currentPrice) * 0.3,
-            currentPrice,
-          ]
-        : [
-            ycp,
-            ycp + (high - ycp) * 0.4,
-            high,
-            ycp - (ycp - low) * 0.6,
-            low,
-            low + (currentPrice - low) * 0.3,
-            currentPrice,
-          ];
-
-    List<num> finalPath = [];
-    int totalSteps = 20;
-
-    for (int i = 0; i <= totalSteps; i++) {
-      double t = i / totalSteps;
-      double segment = t * (keyAnchors.length - 1);
-      int idx = segment.floor();
-      int nextIdx = math.min(idx + 1, keyAnchors.length - 1);
-
-      double localT = segment - idx;
-      double smoothT = (1 - math.cos(localT * math.pi)) / 2;
-      double point =
-          keyAnchors[idx] + (keyAnchors[nextIdx] - keyAnchors[idx]) * smoothT;
-
-      if (i > 0 && i < totalSteps) {
-        point += ((random.nextDouble() * 2) - 1) * ((high - low) * 0.15);
-      }
-      finalPath.add(point.clamp(chartLow, chartHigh));
-    }
-    return finalPath;
-  }
-}
-
-// =========================================================================
-// =========================================================================
-class GoogleFinanceSparkline extends StatelessWidget {
-  final List<num> data;
-  final double change;
-
-  const GoogleFinanceSparkline({
-    super.key,
-    required this.data,
-    required this.change,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final bool isPositive = change > 0;
-    final bool isUnchanged = change == 0;
-
-    final Color lineColor = isUnchanged
-        ? Colors.grey.shade600
-        : (isPositive ? const Color(0xFF137333) : const Color(0xFFA50E0E));
-
-    final Color areaColor = lineColor.withAlpha(20);
-
-    return SizedBox(
-      height: 38,
-      width: 85,
-      child: Stack(
-        alignment: Alignment.center,
-        children: [
-          Positioned.fill(
-            child: Align(
-              alignment: Alignment.center,
-              child: Row(
-                children: List.generate(
-                  16,
-                  (index) => Expanded(
-                    child: Container(
-                      height: 1,
-                      color: index % 2 == 0
-                          ? Colors.grey.withAlpha(89)
-                          : Colors.transparent,
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          SfSparkAreaChart(
-            data: data.isEmpty ? [0, 0] : data,
-            color: areaColor,
-            borderColor: lineColor,
-            borderWidth: 1.4,
-            axisLineWidth: 0,
-            marker: SparkChartMarker(
-              displayMode: SparkChartMarkerDisplayMode.last,
-              size: 4,
-              color: lineColor,
-              shape: SparkChartMarkerShape.circle,
-            ),
-          ),
-        ],
       ),
     );
   }

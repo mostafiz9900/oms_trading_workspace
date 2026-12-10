@@ -57,6 +57,10 @@ mixin MarketFeedMixin on HomeState {
       final latestValues = _marketTickStore.quotes.toList();
       marketList.assignAll(latestValues);
       marketListAll.assignAll(latestValues);
+      FavTargetAlertService.evaluateQuotes(
+        latestValues,
+        exchange: AppConfig.hasDse ? 'DSE' : 'CSE',
+      );
 
       if (!_firstDataLoaded && marketList.isNotEmpty) {
         _firstDataLoaded = true;
@@ -216,33 +220,54 @@ mixin MarketFeedMixin on HomeState {
     MarketModel selectedItem,
     List<MarketModel> allItems,
   ) {
-    if (selectedItem.sector == null || selectedItem.sector!.isEmpty) return [];
+    final targetSector = selectedItem.sector?.trim().toLowerCase() ?? '';
+    if (targetSector.isEmpty) return [];
 
-    final Set<String> seenShortNames = {}; //  ডুপ্লিকেট ট্র্যাক করার জন্য Set
-    final List<MarketModel> uniqueRelatedList = [];
+    final selectedShort = selectedItem.shortName?.trim().toUpperCase();
+    final Map<String, MarketModel> bySymbol = {};
 
-    for (var item in allItems) {
-      // ১. একই সেক্টর হতে হবে
-      bool isSameSector = item.sector == selectedItem.sector;
+    for (final item in allItems) {
+      // ১. একই সেক্টর (case-insensitive & trimmed)
+      final sector = item.sector?.trim().toLowerCase() ?? '';
+      if (sector != targetSector) continue;
 
-      // ২. একই ইন্সট্রুমেন্ট টাইপ হতে হবে
-      bool isSameType = item.instrumentType == selectedItem.instrumentType;
+      // ২. একই ইন্সট্রুমেন্ট টাইপ
+      if (item.instrumentType != selectedItem.instrumentType) continue;
 
-      // ৩. নিজে নিজেকে যেন সাজেস্ট না করে
-      bool isNotSelf = item.shortName != selectedItem.shortName;
+      // ৩. নিজে নিজেকে সাজেস্ট না করা (orderBook + shortName উভয় চেক)
+      final short = item.shortName?.trim().toUpperCase();
+      if (short == null || short.isEmpty) continue;
+      if (item.orderBook == selectedItem.orderBook || short == selectedShort) {
+        continue;
+      }
 
-      if (isSameSector && isSameType && isNotSelf) {
-        //  ৪. ডুপ্লিকেট চেক: যদি shortName আগে থেকে Set-এ না থাকে, তবেই লিস্টে অ্যাড হবে
-        if (item.shortName != null &&
-            !seenShortNames.contains(item.shortName)) {
-          seenShortNames.add(item.shortName!); // Set-এ নাম সেভ করে রাখা হলো
-          uniqueRelatedList.add(item);
+      // ৪. ডুপ্লিকেট হলে PUBLIC বোর্ড বা বেশি ভলিউমের বোর্ড অগ্রাধিকার পাবে
+      final existing = bySymbol[short];
+      if (existing == null) {
+        bySymbol[short] = item;
+      } else {
+        final existingIsPublic =
+            (existing.marketType ?? existing.group ?? '').toUpperCase() ==
+            'PUBLIC';
+        final incomingIsPublic =
+            (item.marketType ?? item.group ?? '').toUpperCase() == 'PUBLIC';
+        if (incomingIsPublic && !existingIsPublic) {
+          bySymbol[short] = item;
+        } else if (incomingIsPublic == existingIsPublic &&
+            (item.volume ?? 0) > (existing.volume ?? 0)) {
+          bySymbol[short] = item;
         }
       }
     }
 
-    //  ৫. সবচেয়ে অ্যাক্টিভ রিলেটেড স্টকগুলো আগে দেখানোর জন্য ভলিউম অনুযায়ী সর্ট করা
-    uniqueRelatedList.sort((a, b) => (b.volume ?? 0).compareTo(a.volume ?? 0));
+    final uniqueRelatedList = bySymbol.values.toList();
+
+    // ৫. সবচেয়ে অ্যাক্টিভ ট্রেন্ডিং স্টকগুলো আগে দেখানোর জন্য ভলিউম (tie-break value) অনুযায়ী সর্ট
+    uniqueRelatedList.sort((a, b) {
+      final volCmp = (b.volume ?? 0).compareTo(a.volume ?? 0);
+      if (volCmp != 0) return volCmp;
+      return (b.val ?? 0).compareTo(a.val ?? 0);
+    });
 
     // টপ ১০টি ইউনিক রিলেটেড স্টক রিটার্ন করা
     return uniqueRelatedList.take(10).toList();

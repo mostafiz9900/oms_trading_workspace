@@ -298,13 +298,18 @@ class GlobalSearchScreen extends HookWidget {
           ),
           Expanded(
             flex: 2,
-            child: favList
-                ? const Icon(Icons.favorite, color: Colors.red, size: 16)
-                : SvgPicture.asset(
-                    AssetsConstants.loveIconSvg,
-                    width: 14,
-                    height: 14,
-                  ),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () =>
+                  MarketDialogHelper.showFavouriteBottomSheet(context, model),
+              child: favList
+                  ? const Icon(Icons.favorite, color: Colors.red, size: 16)
+                  : SvgPicture.asset(
+                      AssetsConstants.loveIconSvg,
+                      width: 14,
+                      height: 14,
+                    ),
+            ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
@@ -438,11 +443,8 @@ class GlobalSearchScreen extends HookWidget {
             flex: 2,
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onTap: () => Get.snackbar(
-                "Watchlist",
-                "${model.shortName} added!",
-                snackPosition: SnackPosition.bottom,
-              ),
+              onTap: () =>
+                  MarketDialogHelper.showFavouriteBottomSheet(context, model),
               child: favList
                   ? const Icon(Icons.favorite, color: Colors.red, size: 20)
                   : SvgPicture.asset(

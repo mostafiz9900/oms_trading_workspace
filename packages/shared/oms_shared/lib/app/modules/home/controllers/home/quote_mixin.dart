@@ -147,7 +147,7 @@ mixin QuoteMixin on HomeState {
     }
     _syncHistoricalVolume(marketData);
 
-    update(['marketList', 'trade_ticker_data']);
+    update(['marketList', 'trade_ticker_data', 'fav_status']);
     update(['selectedInstrument']);
     update(['trade_root']);
     if (instrumentChanged) {
@@ -185,7 +185,8 @@ mixin QuoteMixin on HomeState {
   /// there is no saved item, Details/Trade stay empty for an explicit search.
   @override
   Future<void> restoreSelectedInstrumentIfAvailable() async {
-    if (marketData.orderBook != null ||
+    if (_isPickingAfterSwitch ||
+        marketData.orderBook != null ||
         (currentIndex != 1 && currentIndex != 5)) {
       return;
     }
@@ -200,6 +201,7 @@ mixin QuoteMixin on HomeState {
 
   /// Listing shown before a successful Details/Trade exchange switch.
   MarketModel? _quoteInstrumentAfterSwitch;
+  bool _isPickingAfterSwitch = false;
 
   /// Bumped when the user picks a stock for Details/Trade. Background
   /// re-selections (after an exchange switch, restoring the saved stock)
@@ -279,27 +281,45 @@ mixin QuoteMixin on HomeState {
   /// first item if the same ISIN and board are unavailable.
   Future<void> _pickQuoteAfterSwitch() async {
     final source = _quoteInstrumentAfterSwitch;
-    final marketList = shownMarket.quotes;
-    if (source == null || isClosed || marketList.isEmpty) return;
-    final match = MarketListingMatcher.findSameListing(source, marketList);
+    if (source == null || isClosed) return;
+    final match =
+        MarketListingMatcher.findSameListing(source, _shownStoreQuotes) ??
+        MarketListingMatcher.findSameListing(source, shownMarket.quotes);
     if (match == null || match.orderBook == null) return;
     _quoteInstrumentAfterSwitch = null;
+    _isPickingAfterSwitch = true;
     final epoch = _quoteSelectionEpoch;
-    await StorageService.save(_selectedOrderBookKey, match.orderBook);
-    // The user picked a stock while this waited (e.g. a CSE stock from search
-    // right after the switch): keep their pick, not the previous stock.
-    if (epoch != _quoteSelectionEpoch) return;
-    await markerInfo(); // selects it, subscribes depth, loads company
-    // On Trade, show the new stock's price, as opening Trade does.
-    if (currentIndex == 5) {
-      setInitialPrice(marketData.activePrice);
-      update(['buy_sell_tab']);
-    }
-    final orderBook = marketData.orderBook;
-    if (orderBook != null) {
-      subscribeTimeAndSales('tsm', '01', '$orderBook');
-      subscribeTimeAndSales('tsb', '02', '$orderBook');
-      subscribeTimeAndSales('news_hist', '04', '$orderBook');
+    // Apply the matched listing synchronously so Quote/Trade switch directly
+    // to the new exchange's live order book without flashing empty or letting
+    // restoreSelectedInstrumentIfAvailable() overwrite it during storage I/O.
+    marketData = match;
+    update([
+      'marketList',
+      'trade_ticker_data',
+      'fav_status',
+      'selectedInstrument',
+      'trade_root',
+    ]);
+    try {
+      await StorageService.save(_selectedOrderBookKey, match.orderBook);
+      // The user picked a stock while this waited (e.g. a CSE stock from search
+      // right after the switch): keep their pick, not the previous stock.
+      if (isClosed || epoch != _quoteSelectionEpoch) return;
+      await markerInfo(selectedMarket: match);
+      if (isClosed || epoch != _quoteSelectionEpoch) return;
+      // On Trade, show the new stock's price, as opening Trade does.
+      if (currentIndex == 5) {
+        setInitialPrice(marketData.activePrice);
+        update(['buy_sell_tab']);
+      }
+      final orderBook = marketData.orderBook;
+      if (orderBook != null) {
+        subscribeTimeAndSales('tsm', '01', '$orderBook');
+        subscribeTimeAndSales('tsb', '02', '$orderBook');
+        subscribeTimeAndSales('news_hist', '04', '$orderBook');
+      }
+    } finally {
+      _isPickingAfterSwitch = false;
     }
   }
 

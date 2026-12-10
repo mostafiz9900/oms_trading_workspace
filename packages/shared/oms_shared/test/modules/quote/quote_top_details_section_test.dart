@@ -2,17 +2,23 @@ import 'package:broker_config/broker_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oms_shared/app/core/values/storage.dart';
 import 'package:oms_shared/app/data/models/response/companies_model.dart';
+import 'package:oms_shared/app/data/models/response/fav_market_response.dart';
+import 'package:oms_shared/app/data/models/response/favourite_model.dart';
+import 'package:oms_shared/app/data/models/response/market_depth_model.dart';
 import 'package:oms_shared/app/data/models/response/market_model.dart';
 import 'package:oms_shared/app/data/repositories/home_repository.dart';
 import 'package:oms_shared/app/data/services/exchange_service.dart';
 import 'package:oms_shared/app/data/services/market_socket_service.dart';
 import 'package:oms_shared/app/data/services/socket_db_service.dart';
+import 'package:oms_shared/app/data/services/storage_service.dart';
 import 'package:oms_shared/app/modules/home/controllers/home_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/companies_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/market_index_controller.dart';
 import 'package:oms_shared/app/modules/quote/views/local_widgets/quote_pro_stats_cards.dart';
 import 'package:oms_shared/app/modules/quote/views/local_widgets/quote_top_details_section.dart';
+import 'package:oms_shared/app/modules/quote/views/local_widgets/related_item_watchlist.dart';
 
 import '../../helpers/fake_socket.dart';
 import '../../helpers/fake_storage.dart';
@@ -376,4 +382,308 @@ void main() {
     Get.delete<WebSocketService>(force: true);
     await tester.pump(const Duration(seconds: 6));
   });
+
+  testWidgets(
+    'RelatedItemWatchlist renders Trending Similar cards with accurate % change, LTP, PUBLIC dedup, and no 320px @ 1.5x overflow',
+    (tester) async {
+      tester.view.physicalSize = const Size(320, 640);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      tester.platformDispatcher.textScaleFactorTestValue = 1.5;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+
+      final repo = _FakeHomeRepository();
+      Get.put<HomeRepository>(repo);
+      Get.put(ExchangeService());
+      Get.put(MarketSocketService());
+      Get.put(CompaniesController());
+      Get.put(MarketIndexController(repo));
+      Get.put(
+        WebSocketService(
+          connector: FakeChannel.new,
+          onlineChanges: const Stream.empty(),
+        ),
+      );
+      final slot = ValueNotifier<Widget?>(null);
+      addTearDown(slot.dispose);
+      await tester.pumpWidget(
+        GetMaterialApp(
+          home: Scaffold(
+            body: ValueListenableBuilder<Widget?>(
+              valueListenable: slot,
+              builder: (_, child, _) => child ?? const SizedBox(),
+            ),
+          ),
+        ),
+      );
+      final home = Get.put<HomeController>(HomeController(homeRepository: repo));
+
+      const selected = MarketModel(
+        orderBook: 101,
+        shortName: 'MATINSPINN',
+        sector: 'Textile',
+        instrumentType: 'EQ',
+      );
+      const peerPublic = MarketModel(
+        orderBook: 202,
+        shortName: 'DOREENPWR',
+        sector: ' textile ', // case-insensitive + trimmed match
+        instrumentType: 'EQ',
+        marketType: 'PUBLIC',
+        last: 57.10,
+        reference: 58.10, // -1.00 BDT = -1.72%
+        chg: -1.00,
+        volume: 50000,
+      );
+      const peerBlockDuplicate = MarketModel(
+        orderBook: 203,
+        shortName: 'DOREENPWR',
+        sector: 'Textile',
+        instrumentType: 'EQ',
+        marketType: 'BLOCK',
+        last: 60.00,
+        reference: 58.00,
+        volume: 999999,
+      );
+      const peerUp = MarketModel(
+        orderBook: 204,
+        shortName: 'BEXGSUKUK',
+        sector: 'Textile',
+        instrumentType: 'EQ',
+        marketType: 'PUBLIC',
+        last: 86.00,
+        reference: 85.00, // +1.00 BDT = +1.18%
+        chg: 1.00,
+        volume: 80000,
+      );
+
+      home.marketData = selected;
+      final related = home.getRelatedAssets(selected, [
+        selected,
+        peerBlockDuplicate,
+        peerPublic,
+        peerUp,
+      ]);
+
+      // Must deduplicate by symbol preferring PUBLIC over BLOCK, sorted by volume.
+      expect(related.map((e) => e.orderBook).toList(), [204, 202]);
+
+      slot.value = RelatedItemWatchlist(
+        relatedMarketList: related,
+        controller: home,
+      );
+      await tester.pump();
+
+      expect(find.text('Trending Similar'), findsOneWidget);
+      expect(find.text('Textile'), findsOneWidget);
+      expect(find.text('BEXGSUKUK'), findsOneWidget);
+      expect(find.text('+1.18%'), findsOneWidget); // real %, NOT +1.00%
+      expect(find.text('DOREENPWR'), findsOneWidget);
+      expect(find.text('-1.72%'), findsOneWidget); // real %, NOT -1.00%
+      expect(find.textContaining('LTP: 86.00'), findsOneWidget);
+      expect(find.textContaining('LTP: 57.10'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      Get.delete<HomeController>(force: true);
+      Get.delete<WebSocketService>(force: true);
+      await tester.pump(const Duration(seconds: 6));
+    },
+  );
+
+  testWidgets(
+    'tapping Details fav icon while logged out shows login required dialog',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final ctx = await setup(tester);
+      ctx.show.value = true;
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('quote_fav_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('favourite_watchlist_sheet')), findsNothing);
+      expect(find.text('You must login first !'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      Get.back();
+      await tester.pumpAndSettle();
+      Get.delete<HomeController>(force: true);
+      Get.delete<WebSocketService>(force: true);
+      await tester.pump(const Duration(seconds: 6));
+    },
+  );
+
+  testWidgets(
+    'tapping Details fav icon while logged in opens pro Add to Watchlist sheet',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final ctx = await setup(tester);
+      ctx.show.value = true;
+      await tester.pump();
+      // Save token after HomeController.onReady so reloadHome() doesn't run
+      // unstubbed network calls on _FakeHomeRepository.
+      await StorageService.save(StorageConstants.token, 'test-token');
+      ctx.home.favCatList.addAll([
+        FavouriteModel(id: 10, name: 'Blue Chips'),
+        FavouriteModel(id: 20, name: 'Swing Trades'),
+      ]);
+
+      await tester.tap(find.byKey(const Key('quote_fav_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('favourite_watchlist_sheet')), findsOneWidget);
+      expect(find.text('Add to Watchlist'), findsOneWidget);
+      expect(find.text('Blue Chips'), findsOneWidget);
+      expect(find.text('Swing Trades'), findsOneWidget);
+
+      // Select the second watchlist
+      await tester.tap(find.byKey(const ValueKey('fav_cat_20')));
+      await tester.pump();
+      expect(ctx.home.selectFavCatId, 20);
+
+      // Tap "+ New List" inside Add to Watchlist sheet -> opens Create New Watchlist sheet
+      await tester.tap(find.byKey(const Key('favourite_new_watchlist_button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const Key('create_watchlist_sheet')), findsOneWidget);
+      expect(find.text('Create New Watchlist'), findsOneWidget);
+      expect(
+        find.byKey(const Key('create_watchlist_name_field')),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+
+      Get.back();
+      await tester.pumpAndSettle();
+      Get.back();
+      await tester.pumpAndSettle();
+      Get.delete<HomeController>(force: true);
+      Get.delete<WebSocketService>(force: true);
+      await tester.pump(const Duration(seconds: 6));
+    },
+  );
+
+  testWidgets(
+    'Details header formats 2-decimal activePrice and real percentageChange even when server sends d = 0',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final ctx = await setup(tester);
+      // Simulate CSE tick where server leaves `d == 0` even after `last` moved.
+      ctx.home.marketData = const MarketModel(
+        orderBook: 'CSE_101',
+        shortName: 'GP',
+        fullName: 'Grameenphone Ltd.',
+        reference: 312.0,
+        last: 315.4,
+        d: 0.0,
+        vwap: 314.25,
+      );
+      ctx.show.value = true;
+      await tester.pump();
+
+      final richTexts = tester
+          .widgetList<RichText>(find.byType(RichText))
+          .map((w) => w.text.toPlainText())
+          .join('\n');
+      expect(richTexts, contains('315.40'));
+      expect(richTexts, contains('(1.09%)'));
+      expect(richTexts, contains('Avg: 314.25'));
+      expect(tester.takeException(), isNull);
+
+      Get.delete<HomeController>(force: true);
+      Get.delete<WebSocketService>(force: true);
+      await tester.pump(const Duration(seconds: 6));
+    },
+  );
+
+  testWidgets(
+    'Pro card Live Order Book pressure bar updates live on market_depth ticks without marketList rebuild',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final ctx = await setup(tester);
+      // Zero buyPending/sellPending forces fallback to shownMarket.buys/sells.
+      ctx.home.marketData = const MarketModel(
+        orderBook: 101,
+        shortName: 'GP',
+        fullName: 'Grameenphone Ltd.',
+        reference: 312.0,
+        last: 315.4,
+        buyPending: 0,
+        sellPending: 0,
+      );
+      ctx.home.buys = [MarketDepthModel(p: 315.0, q: 750)];
+      ctx.home.sells = [MarketDepthModel(p: 315.5, q: 250)];
+      ctx.home.toggleDetailedStatsView();
+      ctx.show.value = true;
+      await tester.pump();
+
+      expect(find.text('Buyers 75%'), findsOneWidget);
+      expect(find.text('Sellers 25%'), findsOneWidget);
+
+      // Push a live market_depth tick only (no 'marketList' update).
+      ctx.home.buys = [MarketDepthModel(p: 315.0, q: 200)];
+      ctx.home.sells = [MarketDepthModel(p: 315.5, q: 800)];
+      ctx.home.update(['market_depth']);
+      await tester.pump();
+
+      expect(find.text('Buyers 20%'), findsOneWidget);
+      expect(find.text('Sellers 80%'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+
+      Get.delete<HomeController>(force: true);
+      Get.delete<WebSocketService>(force: true);
+      await tester.pump(const Duration(seconds: 6));
+    },
+  );
+
+  testWidgets(
+    'tapping Details fav icon when already favourited does NOT open Add to Watchlist bottom sheet',
+    (tester) async {
+      tester.view.physicalSize = const Size(390, 844);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      final ctx = await setup(tester);
+      ctx.show.value = true;
+      await tester.pump();
+      await StorageService.save(StorageConstants.token, 'test-token');
+
+      ctx.home.favCatList.addAll([
+        FavouriteModel(id: 10, name: 'Blue Chips'),
+        FavouriteModel(id: 20, name: 'Swing Trades'),
+      ]);
+      ctx.home.favAllMarketData = [
+        FavMarketResponse(
+          id: 999,
+          ticker: 'GP',
+          group: 'PUBLIC',
+          oderBook: '${ctx.home.marketData.orderBook}',
+          tableId: 10,
+        ),
+      ];
+      ctx.home.update(['fav_status']);
+      await tester.pump();
+
+      await tester.tap(find.byKey(const Key('quote_fav_button')));
+      await tester.pumpAndSettle();
+
+      expect(find.byKey(const Key('favourite_watchlist_sheet')), findsNothing);
+      expect(tester.takeException(), isNull);
+
+      Get.delete<HomeController>(force: true);
+      Get.delete<WebSocketService>(force: true);
+      await tester.pump(const Duration(seconds: 6));
+    },
+  );
 }

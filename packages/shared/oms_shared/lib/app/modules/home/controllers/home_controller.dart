@@ -5,6 +5,7 @@ import '../../../data/models/response/order_alert_model.dart';
 import '/app/modules/quote/controllers/historical_volume_controller.dart';
 
 import '/app/modules/portfolio/controllers/position_controller.dart';
+import '../../watchlist/data/fav_target_alert_service.dart';
 
 import 'package:broker_config/broker_config.dart' show StockExchange;
 import 'package:material_ui/material_ui.dart' hide Actions;

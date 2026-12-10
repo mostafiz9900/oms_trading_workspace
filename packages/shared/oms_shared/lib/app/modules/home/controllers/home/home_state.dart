@@ -518,6 +518,14 @@ abstract class HomeState extends SuperController {
       MarketListingMatcher.findSameListing(source, _marketTickStore.quotes) !=
       null;
 
+  /// Raw tick-store quotes of the currently shown Quote/Trade exchange so
+  /// post-switch re-selection can resolve immediately even before the 500ms
+  /// list flush runs.
+  Iterable<MarketModel> get _shownStoreQuotes =>
+      CseMarketService.isShown && Get.isRegistered<CseMarketService>()
+      ? Get.find<CseMarketService>().storeQuotes
+      : _marketTickStore.quotes;
+
   MarketFeedView get marketOverviewFeed => marketFeedFor(ExchangeScope.market);
   MarketFeedView get favoritesFeed => marketFeedFor(ExchangeScope.favorites);
   MarketFeedView get portfolioFeed => marketFeedFor(ExchangeScope.portfolio);

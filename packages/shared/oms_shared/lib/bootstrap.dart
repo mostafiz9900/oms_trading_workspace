@@ -18,6 +18,7 @@ import 'app/data/services/device_integrity.dart';
 import 'app/data/services/storage_service.dart';
 import 'app/di.dart';
 import 'app/data/services/notification_service.dart';
+import 'app/modules/watchlist/data/fav_target_alert_service.dart';
 
 final providerContainer = ProviderContainer();
 bool isDarkMode = false;
@@ -65,6 +66,7 @@ Future<void> runOmsApp({
   await NotificationService.initialize(
     backgroundHandler: firebaseBackgroundHandler,
   );
+  FavTargetAlertService.ensureLoaded();
   initScreen = await StorageService.read("initScreen") ?? 0;
   StorageService.save("initScreen", 1);
   outCreateErrorWidget();
