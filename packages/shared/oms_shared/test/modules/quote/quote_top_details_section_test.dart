@@ -135,6 +135,12 @@ void main() {
           q2Year: 2026,
           q3: 5.8,
           q3Year: 2026,
+          details: Details(
+            ann: Ann(diff: 1.66, val: 24.5, year: 2025),
+            q1: Ann(diff: 0.06, val: 6.2, year: 2026),
+            q2: Ann(diff: -0.56, val: -1.4, year: 2026),
+            q3: Ann(diff: 0.19, val: 5.8, year: 2026),
+          ),
         ),
         nocfps: Eps(
           ann: 31.2,
@@ -145,6 +151,10 @@ void main() {
           q2Year: 2026,
           q3: -2.1,
           q3Year: 2026,
+          details: Details(
+            ann: Ann(diff: -6.36, val: 31.2, year: 2025),
+            q1: Ann(diff: 2.6, val: 7.45, year: 2026),
+          ),
         ),
       ),
       shareHolding: ShareHolding(
@@ -154,6 +164,27 @@ void main() {
         institute: 4.2,
         foreign: 1.8,
         public: 4.0,
+        changes: Changes(
+          director: 0.0,
+          govt: 0.0,
+          institute: -0.67,
+          foreign: 0.0,
+          public: 0.67,
+        ),
+        sharesCount: Changes(
+          director: 1215270020,
+          govt: 0,
+          institute: 56712601,
+          foreign: 24305400,
+          public: 54012001,
+        ),
+        sharesCr: Changes(
+          director: 121.53,
+          govt: 0,
+          institute: 5.67,
+          foreign: 2.43,
+          public: 5.4,
+        ),
       ),
     );
     return (home: home, show: show);
@@ -170,19 +201,36 @@ void main() {
       ctx.show.value = true;
       await tester.pump();
 
-      // Default: classic view with fixed data accuracy, short years, smart units & shareholding bar.
+      // Default: classic view with fixed data accuracy, smart units, shared EPS/NOCFPS table & shareholding bar.
       expect(find.text('Open'), findsOneWidget);
+      // On standard 390px phone, 5 items (Open, High, Low, YCP, Vol) sit on row 1
+      // and the 6th item (52W High) wraps to row 2.
+      final openTop = tester.getTopLeft(find.text('Open')).dy;
+      final volTop = tester.getTopLeft(find.text('Vol')).dy;
+      final high52Top = tester.getTopLeft(find.text('52W High')).dy;
+      expect(volTop, openTop);
+      expect(high52Top, greaterThan(openTop));
       expect(find.text('Circuit Low'), findsOneWidget);
       expect(find.text('Circuit High'), findsOneWidget);
       expect(find.text('39.42 Cr'), findsOneWidget); // smartMarketFormat Value
-      expect(find.text("EPS Ann '25"), findsOneWidget);
-      expect(find.text("NOCFPS Q1 '26"), findsOneWidget);
+      expect(find.text('EPS & CASH FLOW (BDT)'), findsOneWidget);
+      expect(find.byKey(const Key('quote_eps_nocfps_table')), findsOneWidget);
+      expect(find.text("Ann '25"), findsOneWidget);
+      expect(find.text("Q1 '26"), findsOneWidget);
       expect(find.text("Div Yield '25"), findsOneWidget);
       expect(find.text('11.20'), findsOneWidget);
       expect(find.text('21.45'), findsOneWidget); // real epsTtm
       expect(find.text('7.45'), findsOneWidget); // real nocfps.q1
       expect(find.text('15% C, 5% S'), findsOneWidget);
       expect(find.text('4.12%'), findsOneWidget); // no '% csh'
+      expect(find.text('+1.66'), findsOneWidget); // EPS Ann YoY diff
+      expect(find.text('-6.36'), findsOneWidget); // NOCFPS Ann YoY diff
+      expect(find.text('▼0.67%'), findsOneWidget); // Institute monthly shift
+      expect(find.text('▲0.67%'), findsOneWidget); // Public monthly shift
+      expect(find.text('31 Oct 2026'), findsOneWidget); // formatted as_on_date
+      expect(find.textContaining('5.67 Cr'), findsOneWidget); // shares_cr
+      expect(find.textContaining('5,67,12,601 shares'), findsOneWidget); // shares_count
+      expect(find.text('Total Shares'), findsOneWidget);
       expect(find.byKey(const Key('shareholding_stacked_bar')), findsOneWidget);
       expect(find.text("TODAY'S TRADING"), findsNothing);
 
@@ -290,6 +338,38 @@ void main() {
     await tester.pump();
 
     expect(find.text("TODAY'S TRADING"), findsOneWidget);
+    expect(tester.takeException(), isNull);
+
+    Get.delete<HomeController>(force: true);
+    Get.delete<WebSocketService>(force: true);
+    await tester.pump(const Duration(seconds: 6));
+  });
+
+  testWidgets('flags NOCFPS fiscal year tag when it differs from EPS year', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(390, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    final ctx = await setup(tester);
+    ctx.home.company = CompaniesModel(
+      symbol: 'MATINSPINN',
+      fundamentals: Fundamentals(
+        epsTtm: 6.36,
+        eps: Eps(ann: 6.36, annYear: 2026),
+        nocfps: Eps(
+          ann: 5.31,
+          annYear: 2025,
+          details: Details(ann: Ann(diff: -6.36, val: 5.31, year: 2025)),
+        ),
+      ),
+    );
+    ctx.show.value = true;
+    await tester.pump();
+
+    expect(find.text("Ann '26"), findsOneWidget);
+    expect(find.textContaining("-6.36 '25"), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     Get.delete<HomeController>(force: true);

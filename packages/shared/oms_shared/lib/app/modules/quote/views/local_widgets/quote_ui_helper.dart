@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/helpers/formatter_helper.dart';
-import '../../../../core/utils/helpers/hex_color.dart';
 import '../../../../core/values/space.dart';
 
 // ==========================================
@@ -157,10 +156,15 @@ class QuoteUIHelper {
     String value,
     String value2, {
     Color? dotColor,
+    double? change,
   }) {
     final textTheme = Theme.of(context).textTheme;
+    final hasChange = change != null && change.isFinite && change != 0;
+    final changeColor = hasChange
+        ? (change > 0 ? positiveColor(context) : negativeColor(context))
+        : null;
     return SizedBox(
-      width: 62,
+      width: 64,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -185,7 +189,7 @@ class QuoteUIHelper {
                   overflow: TextOverflow.ellipsis,
                   style: textTheme.bodyMedium?.copyWith(
                     fontSize: 11,
-                    color: HexColor('#9C9FA4'),
+                    color: labelColor(context),
                   ),
                 ),
               ),
@@ -215,6 +219,21 @@ class QuoteUIHelper {
               fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
+          if (hasChange) ...[
+            const SizedBox(height: 1.5),
+            Text(
+              '${change > 0 ? '▲' : '▼'}${change.abs().toStringAsFixed(2)}%',
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: textTheme.labelSmall?.copyWith(
+                fontSize: 9.5,
+                fontWeight: FontWeight.w700,
+                color: changeColor,
+                height: 1.15,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
+            ),
+          ],
         ],
       ),
     );

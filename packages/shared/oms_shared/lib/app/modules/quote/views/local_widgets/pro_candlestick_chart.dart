@@ -7,9 +7,12 @@ import 'package:syncfusion_flutter_charts/charts.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/helpers/candle_builder.dart';
+import '../../../../data/models/market_identifier.dart';
 import '../../../../data/services/storage_service.dart';
+import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
 import '../../controllers/historical_volume_controller.dart';
+import 'quote_ui_helper.dart';
 
 /// Details → Chart: interactive OHLCV candlestick chart (candlesticks
 /// package): pinch / buttons to zoom, drag to scroll, long-press crosshair
@@ -61,6 +64,14 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
 
   /// The user scrolled back into history: offer a way back to now.
   bool _awayFromLatest = false;
+
+  /// Tracks the active instrument so switching stocks resets scroll & pill.
+  MarketIdentifier? _lastOrderBook;
+
+  /// Memoized candles so unrelated rebuilds (e.g. `_awayFromLatest` toggle) do
+  /// not re-parse or re-sort up to 2,500 trades on the UI thread.
+  Object? _cachedCandlesKey;
+  List<Candle> _cachedCandles = const [];
 
   /// Candle width the chart starts with (package default).
   static const _defaultCandleWidth = 6.0;
@@ -119,7 +130,11 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
   void _select(String timeframe) {
     if (timeframe == _timeframe) return;
     HapticFeedback.selectionClick();
-    setState(() => _timeframe = timeframe);
+    setState(() {
+      _timeframe = timeframe;
+      _awayFromLatest = false;
+      _cachedCandlesKey = null;
+    });
     StorageService.save(_timeframeKey, timeframe);
     if (_isDaily) {
       _ensureDailyHistoryLoaded();
@@ -128,6 +143,68 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _controller.jumpToCandle(0);
     });
+  }
+
+  void _syncInstrumentChange(MarketIdentifier? orderBook) {
+    if (_lastOrderBook == orderBook) return;
+    final hadPrevious = _lastOrderBook != null;
+    _lastOrderBook = orderBook;
+    if (!hadPrevious) return;
+    _awayFromLatest = false;
+    _cachedCandlesKey = null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (_isLine) {
+        _lineZoom.reset();
+      } else {
+        _controller.jumpToCandle(0);
+      }
+      if (_isDaily) {
+        _ensureDailyHistoryLoaded();
+      }
+    });
+  }
+
+  List<Candle> _memoizedCandles(
+    HomeController home,
+    HistoricalVolumeController? history,
+  ) {
+    final orderBook = home.marketData.orderBook;
+    if (_isDaily) {
+      final hist = history?.chartData ?? const <CandleData>[];
+      final key = (
+        _timeframe,
+        orderBook,
+        hist.length,
+        hist.isEmpty ? null : hist.first.x,
+        hist.isEmpty ? null : hist.last.x,
+        hist.isEmpty ? null : hist.last.close,
+      );
+      if (_cachedCandlesKey != key) {
+        _cachedCandles = CandleBuilder.daily(hist);
+        _cachedCandlesKey = key;
+      }
+      return _cachedCandles;
+    }
+
+    final trades = home.shownMarket.timeAndSales;
+    final key = (
+      _timeframe,
+      orderBook,
+      trades.length,
+      trades.isEmpty ? null : trades.first.tst,
+      trades.isEmpty ? null : trades.first.p,
+      trades.isEmpty ? null : trades.first.v,
+      trades.isEmpty ? null : trades.last.tst,
+    );
+    if (_cachedCandlesKey != key) {
+      _cachedCandles = CandleBuilder.intraday(
+        trades,
+        ProCandlestickChart.timeframes[_timeframe]!,
+      );
+      _cachedCandlesKey = key;
+    }
+    return _cachedCandles;
   }
 
   @override
@@ -158,19 +235,22 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
           onReset: _resetView,
         ),
         Expanded(
-          child: GetBuilder<HomeController>(
-            autoRemove: false,
+          child: VisibleGetBuilder<HomeController>(
             id: 'selectedInstrument',
-            builder: (_) => GetBuilder<HomeController>(
-              // Never delete the shared controllers when this tab is disposed
-              // (switching Depth / News / Chart disposes it).
-              autoRemove: false,
-              id: 'timeAndSales',
-              builder: (home) => GetBuilder<HistoricalVolumeController>(
-                autoRemove: false,
-                builder: (history) => _chart(context, home, history),
-              ),
-            ),
+            builder: (home) {
+              _syncInstrumentChange(home.marketData.orderBook);
+              // Split daily vs intraday subscriptions so 500ms intraday ticks
+              // never rebuild the 1D historical chart and offstage tabs stay idle.
+              if (_isDaily) {
+                return VisibleGetBuilder<HistoricalVolumeController>(
+                  builder: (history) => _chart(context, home, history),
+                );
+              }
+              return VisibleGetBuilder<HomeController>(
+                id: 'timeAndSales',
+                builder: (liveHome) => _chart(context, liveHome, null),
+              );
+            },
           ),
         ),
       ],
@@ -180,18 +260,19 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
   Widget _chart(
     BuildContext context,
     HomeController home,
-    HistoricalVolumeController history,
+    HistoricalVolumeController? history,
   ) {
-    final candles = _isDaily
-        ? CandleBuilder.daily(history.chartData)
-        : CandleBuilder.intraday(
-            home.shownMarket.timeAndSales,
-            ProCandlestickChart.timeframes[_timeframe]!,
-          );
+    final candles = _memoizedCandles(home, history);
 
     if (candles.isEmpty) {
-      if (_isDaily && history.isLoading) {
+      if (_isDaily && (history?.isLoading ?? false)) {
         return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+      }
+      if (_isDaily && (history?.errorMessage.isNotEmpty ?? false)) {
+        return _EmptyState(
+          message: 'Could not load price history.',
+          onRetry: () => history!.refreshData(),
+        );
       }
       return _EmptyState(
         message: _isDaily
@@ -200,17 +281,27 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
       );
     }
 
+    final double? intradayRef = !_isDaily ? home.marketData.reference : null;
+
     // The package needs at least 2 candles (asserts with 1): e.g. the first
     // trades of the day, or the first hour on 1H.
     if (_isLine && candles.length > 1) {
       return Column(
         children: [
-          _PriceHeader(candles: candles, timeframe: _timeframe, live: true),
+          _PriceHeader(
+            candles: candles,
+            timeframe: _timeframe,
+            live: true,
+            referencePrice: intradayRef,
+          ),
           Expanded(
-            child: _PriceLineChart(
-              key: ValueKey('price_line_${home.marketData.orderBook}'),
-              candles: candles,
-              zoom: _lineZoom,
+            child: RepaintBoundary(
+              child: _PriceLineChart(
+                key: ValueKey('price_line_${home.marketData.orderBook}'),
+                candles: candles,
+                zoom: _lineZoom,
+                referencePrice: intradayRef,
+              ),
             ),
           ),
         ],
@@ -230,16 +321,23 @@ class _ProCandlestickChartState extends State<ProCandlestickChart> {
 
     return Column(
       children: [
-        _PriceHeader(candles: candles, timeframe: _timeframe, live: !_isDaily),
+        _PriceHeader(
+          candles: candles,
+          timeframe: _timeframe,
+          live: !_isDaily,
+          referencePrice: intradayRef,
+        ),
         Expanded(
           child: Stack(
             children: [
               Positioned.fill(
-                child: Candlesticks(
-                  key: ValueKey('$_timeframe:${home.marketData.orderBook}'),
-                  candles: candles,
-                  controller: _controller,
-                  style: _style(context),
+                child: RepaintBoundary(
+                  child: Candlesticks(
+                    key: ValueKey('$_timeframe:${home.marketData.orderBook}'),
+                    candles: candles,
+                    controller: _controller,
+                    style: _style(context),
+                  ),
                 ),
               ),
               if (_awayFromLatest)
@@ -302,6 +400,7 @@ class _Toolbar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = context.buttonColor;
+    final iconColor = context.textColor.withValues(alpha: 0.78);
     return SizedBox(
       height: 48,
       child: Row(
@@ -340,12 +439,14 @@ class _Toolbar extends StatelessWidget {
           IconButton(
             tooltip: 'Zoom out',
             visualDensity: VisualDensity.compact,
+            color: iconColor,
             icon: const Icon(Icons.zoom_out, size: 20),
             onPressed: onZoomOut,
           ),
           IconButton(
             tooltip: 'Zoom in',
             visualDensity: VisualDensity.compact,
+            color: iconColor,
             icon: const Icon(Icons.zoom_in, size: 20),
             onPressed: onZoomIn,
           ),
@@ -353,6 +454,7 @@ class _Toolbar extends StatelessWidget {
             key: const ValueKey('chart_reset'),
             tooltip: 'Reset view',
             visualDensity: VisualDensity.compact,
+            color: iconColor,
             icon: const Icon(Icons.fit_screen, size: 20),
             onPressed: onReset,
           ),
@@ -363,29 +465,45 @@ class _Toolbar extends StatelessWidget {
 }
 
 class _EmptyState extends StatelessWidget {
-  const _EmptyState({required this.message});
+  const _EmptyState({required this.message, this.onRetry});
 
   final String message;
+  final VoidCallback? onRetry;
 
   @override
   Widget build(BuildContext context) => Center(
     child: Padding(
       padding: const EdgeInsets.all(24),
-      child: Text(
-        message,
-        textAlign: TextAlign.center,
-        style: TextStyle(color: context.textColor, fontSize: 13),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            message,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: context.textColor, fontSize: 13),
+          ),
+          if (onRetry != null) ...[
+            const SizedBox(height: 12),
+            OutlinedButton.icon(
+              key: const ValueKey('chart_retry'),
+              onPressed: onRetry,
+              icon: const Icon(Icons.refresh_rounded, size: 16),
+              label: const Text('Retry'),
+            ),
+          ],
+        ],
       ),
     ),
   );
 }
 
-/// Last price, change over the shown candles, and their high / low.
+/// Last price, change vs YCP (intraday) or chart period (1D), and range H / L.
 class _PriceHeader extends StatelessWidget {
   const _PriceHeader({
     required this.candles,
     required this.timeframe,
     this.live = false,
+    this.referencePrice,
   });
 
   /// Newest first.
@@ -395,6 +513,10 @@ class _PriceHeader extends StatelessWidget {
   /// Intraday: live from time & sales (shows the newest candle's time).
   final bool live;
 
+  /// Optional YCP / previous close used on intraday timeframes so the chart
+  /// header's change & color match the top Quote header.
+  final double? referencePrice;
+
   @override
   Widget build(BuildContext context) {
     final last = candles.first.close;
@@ -402,9 +524,12 @@ class _PriceHeader extends StatelessWidget {
     final time =
         '${at.hour.toString().padLeft(2, '0')}:'
         '${at.minute.toString().padLeft(2, '0')}';
-    final first = candles.last.open;
-    final change = last - first;
-    final percent = first == 0 ? 0.0 : change / first * 100;
+    final double baseline =
+        (referencePrice != null && referencePrice!.isFinite && referencePrice! > 0)
+        ? referencePrice!
+        : candles.last.open;
+    final change = last - baseline;
+    final percent = baseline == 0 ? 0.0 : change / baseline * 100;
     final up = change >= 0;
     final color = up
         ? ProCandlestickChart.bullColor
@@ -427,6 +552,7 @@ class _PriceHeader extends StatelessWidget {
               fontSize: 18,
               fontWeight: FontWeight.w700,
               color: context.textColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
           const SizedBox(width: 8),
@@ -441,6 +567,7 @@ class _PriceHeader extends StatelessWidget {
                 fontSize: 12,
                 fontWeight: FontWeight.w600,
                 color: color,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
             ),
           ),
@@ -453,7 +580,11 @@ class _PriceHeader extends StatelessWidget {
               textAlign: TextAlign.end,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: context.textColor),
+              style: TextStyle(
+                fontSize: 11,
+                color: QuoteUIHelper.labelColor(context),
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ],
@@ -525,48 +656,86 @@ class _LiveBadge extends StatelessWidget {
       const SizedBox(width: 4),
       Text(
         'LIVE $time',
-        style: TextStyle(fontSize: 10, color: context.textColor),
+        style: TextStyle(
+          fontSize: 10,
+          color: QuoteUIHelper.labelColor(context),
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
       ),
     ],
   );
 }
 
-/// 1m view: today's 1-minute closes as a filled line (green when the day is
-/// up, red when down), price axis on the right with 2 decimals, long-press
-/// trackball, pinch / pan.
-class _PriceLineChart extends StatelessWidget {
+/// 1m view: today's 1-minute closes as a filled line (green when up vs YCP /
+/// open, red when down), optional YCP dashed reference line, price axis on the
+/// right with 2 decimals, memoized single-tap trackball, pinch / pan.
+class _PriceLineChart extends StatefulWidget {
   const _PriceLineChart({
     super.key,
     required this.candles,
     required this.zoom,
+    this.referencePrice,
   });
 
   /// Newest first.
   final List<Candle> candles;
   final ZoomPanBehavior zoom;
+  final double? referencePrice;
+
+  @override
+  State<_PriceLineChart> createState() => _PriceLineChartState();
+}
+
+class _PriceLineChartState extends State<_PriceLineChart> {
+  late final TrackballBehavior _trackball;
+  late List<Candle> _points;
+
+  @override
+  void initState() {
+    super.initState();
+    _points = widget.candles.reversed.toList(growable: false);
+    _trackball = TrackballBehavior(
+      enable: true,
+      activationMode: ActivationMode.singleTap,
+      hideDelay: 2500,
+      lineDashArray: const <double>[3, 3],
+      tooltipSettings: const InteractiveTooltip(
+        format: 'point.x  ৳point.y',
+        decimalPlaces: 2,
+      ),
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _PriceLineChart oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(oldWidget.candles, widget.candles)) {
+      _points = widget.candles.reversed.toList(growable: false);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
-    final points = candles.reversed.toList(); // oldest first
-    final up = points.last.close >= points.first.open;
+    final ref = widget.referencePrice;
+    final hasRef = ref != null && ref.isFinite && ref > 0;
+    final baseline = hasRef ? ref : _points.first.open;
+    final up = _points.last.close >= baseline;
     final color = up
         ? ProCandlestickChart.bullColor
         : ProCandlestickChart.bearColor;
-    final axisText = TextStyle(fontSize: 10, color: context.textColor);
+    final labelColor = QuoteUIHelper.labelColor(context);
+    final axisText = TextStyle(
+      fontSize: 10,
+      color: labelColor,
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+
     return SfCartesianChart(
       key: const ValueKey('chart_line'),
       margin: const EdgeInsets.fromLTRB(4, 4, 0, 4),
       plotAreaBorderWidth: 0,
-      zoomPanBehavior: zoom,
-      trackballBehavior: TrackballBehavior(
-        enable: true,
-        activationMode: ActivationMode.longPress,
-        lineColor: context.dividerColor,
-        tooltipSettings: const InteractiveTooltip(
-          format: 'point.x  ৳point.y',
-          decimalPlaces: 2,
-        ),
-      ),
+      zoomPanBehavior: widget.zoom,
+      trackballBehavior: _trackball,
       primaryXAxis: DateTimeAxis(
         dateFormat: DateFormat.Hm(),
         intervalType: DateTimeIntervalType.minutes,
@@ -576,13 +745,36 @@ class _PriceLineChart extends StatelessWidget {
       primaryYAxis: NumericAxis(
         opposedPosition: true,
         numberFormat: NumberFormat('0.00'),
-        majorGridLines: MajorGridLines(width: 0.5, color: context.dividerColor),
+        majorGridLines: MajorGridLines(
+          width: 0.5,
+          color: context.dividerColor.withValues(alpha: 0.55),
+        ),
         labelStyle: axisText,
         rangePadding: ChartRangePadding.additional,
+        plotBands: hasRef
+            ? <PlotBand>[
+                PlotBand(
+                  start: ref,
+                  end: ref,
+                  borderWidth: 1,
+                  borderColor: labelColor.withValues(alpha: 0.8),
+                  dashArray: const <double>[4, 4],
+                  text: 'YCP ${ref.toStringAsFixed(2)}',
+                  horizontalTextAlignment: TextAnchor.start,
+                  verticalTextAlignment: TextAnchor.start,
+                  textStyle: TextStyle(
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w600,
+                    color: labelColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ]
+            : const <PlotBand>[],
       ),
       series: <CartesianSeries<Candle, DateTime>>[
         AreaSeries<Candle, DateTime>(
-          dataSource: points,
+          dataSource: _points,
           xValueMapper: (c, _) => c.date,
           yValueMapper: (c, _) => c.close,
           borderColor: color,

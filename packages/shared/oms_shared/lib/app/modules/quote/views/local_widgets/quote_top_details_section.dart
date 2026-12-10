@@ -440,9 +440,10 @@ class _DetailedStatsWrap extends StatelessWidget {
   }
 }
 
-/// Classic compact Open, High, Low, EPS, NOCFPS wrap — responsive across all
-/// screen sizes (2 cols @ 320px 1.5x, 3 cols @ 320px, 4 cols @ 360-430px,
-/// capped at 6 cols on tablets) with accurate fundamentals & units.
+/// Classic compact Open, High, Low wrap — scaled around 5 columns on standard
+/// phones (3 cols @ 320px 1.5x, 4 cols @ 320–358px, 5 cols @ 360–427px,
+/// 6 cols @ 428–496px, 7 cols @ landscape/foldable, capped at 8 cols on tablets)
+/// plus the shared collapsible EPS & Cash Flow table below.
 class _ClassicDetailedStatsWrap extends StatelessWidget {
   final HomeController homeCon;
   const _ClassicDetailedStatsWrap({required this.homeCon});
@@ -472,245 +473,165 @@ class _ClassicDetailedStatsWrap extends StatelessWidget {
     String fundamentalVal(String value) => isLoadingCompany ? '...' : value;
 
     final textScale = MediaQuery.textScalerOf(context).scale(1.0);
-    final responsiveMinWidth = (82.0 * textScale.clamp(1.0, 1.5)).clamp(
-      82.0,
-      120.0,
+    final responsiveMinWidth = (63.0 * textScale.clamp(1.0, 1.5)).clamp(
+      63.0,
+      96.0,
     );
 
-    return BetterResponsiveWrap(
-      minItemWidth: responsiveMinWidth,
-      maxColumns: 6,
-      spacing: 8,
-      runSpacing: 10,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
       children: [
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Open',
-          NumberFormatter.bdFormat(mData.open ?? 0.0),
-          width: null,
+        BetterResponsiveWrap(
+          minItemWidth: responsiveMinWidth,
+          maxColumns: 8,
+          spacing: 6,
+          runSpacing: 10,
+          children: [
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'Open',
+              NumberFormatter.bdFormat(mData.open ?? 0.0),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'High',
+              NumberFormatter.bdFormat(mData.high ?? 0.0),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'Low',
+              NumberFormatter.bdFormat(mData.low ?? 0.0),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItemWithTooltip(
+              context,
+              'YCP',
+              NumberFormatter.bdFormat(mData.reference ?? 0.0),
+              width: null,
+              formatAsCrore: false,
+              showInfo: true,
+              infoText: "Yesterday's Closing Price (Previous Close)",
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'Vol',
+              NumberFormatter.bdFormat(mData.volume ?? 0.0, decimalPlaces: 0),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              '52W High',
+              NumberFormatter.bdFormat('${mData.wk52High ?? 0.0}'),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              '52W Low',
+              NumberFormatter.bdFormat('${mData.wk52Low ?? 0.0}'),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'Circuit Low',
+              NumberFormatter.bdFormat(mData.dl ?? 0.0),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'Circuit High',
+              NumberFormatter.bdFormat(mData.dh ?? 0.0),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'Value',
+              NumberFormatter.smartMarketFormat(mData.val ?? 0),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItemWithTooltip(
+              context,
+              'P/E (TTM)',
+              fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.peTtm)),
+              width: null,
+              formatAsCrore: false,
+              showInfo: true,
+              infoText: isLoadingCompany
+                  ? 'Loading fundamentals...'
+                  : 'TTM P/E: ${QuoteFundamentalsFormat.formatFixed(f?.peTtm)}'
+                        '${f?.peAudited != null ? '\nAudited P/E: ${f!.peAudited!.toStringAsFixed(2)}' : ''}',
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'EPS (TTM)',
+              fundamentalVal(QuoteFundamentalsFormat.formatFixed(epsTtm)),
+              width: null,
+              valueColor: _negativeOnlyColor(
+                context,
+                epsTtm,
+                isLoading: isLoadingCompany,
+              ),
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'NAV',
+              fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nav)),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItemWithTooltip(
+              context,
+              'Total Share',
+              fundamentalVal(
+                QuoteFundamentalsFormat.formatCroreOrDash(f?.ttlShare),
+              ),
+              width: null,
+              formatAsCrore: false,
+              showInfo: true,
+              infoText: isLoadingCompany
+                  ? 'Loading fundamentals...'
+                  : 'Total no of Share : ${QuoteFundamentalsFormat.formatCroreOrDash(f?.ttlShare)}',
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'Trades',
+              NumberFormatter.bdFormat(mData.trades ?? 0, decimalPlaces: 0),
+              width: null,
+            ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'Yr End',
+              fundamentalVal(f?.yrEnd?.isNotEmpty == true ? f!.yrEnd! : '--'),
+              width: null,
+            ),
+            if (divTooltip != null)
+              QuoteUIHelper.buildPerformanceItemWithTooltip(
+                context,
+                'Div${QuoteFundamentalsFormat.shortYear(f?.divYear)}',
+                fundamentalVal(QuoteFundamentalsFormat.formatDividend(f)),
+                width: null,
+                formatAsCrore: false,
+                showInfo: true,
+                infoText: divTooltip,
+              )
+            else
+              QuoteUIHelper.buildPerformanceItem(
+                context,
+                'Div${QuoteFundamentalsFormat.shortYear(f?.divYear)}',
+                fundamentalVal(QuoteFundamentalsFormat.formatDividend(f)),
+                width: null,
+              ),
+            QuoteUIHelper.buildPerformanceItem(
+              context,
+              'Div Yield${QuoteFundamentalsFormat.shortYear(f?.divYear)}',
+              fundamentalVal(QuoteFundamentalsFormat.formatPercent(f?.divYield)),
+              width: null,
+            ),
+          ],
         ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'High',
-          NumberFormatter.bdFormat(mData.high ?? 0.0),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Low',
-          NumberFormatter.bdFormat(mData.low ?? 0.0),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItemWithTooltip(
-          context,
-          'YCP',
-          NumberFormatter.bdFormat(mData.reference ?? 0.0),
-          width: null,
-          formatAsCrore: false,
-          showInfo: true,
-          infoText: "Yesterday's Closing Price (Previous Close)",
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Vol',
-          NumberFormatter.bdFormat(mData.volume ?? 0.0, decimalPlaces: 0),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          '52W High',
-          NumberFormatter.bdFormat('${mData.wk52High ?? 0.0}'),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          '52W Low',
-          NumberFormatter.bdFormat('${mData.wk52Low ?? 0.0}'),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Circuit Low',
-          NumberFormatter.bdFormat(mData.dl ?? 0.0),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Circuit High',
-          NumberFormatter.bdFormat(mData.dh ?? 0.0),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Value',
-          NumberFormatter.smartMarketFormat(mData.val ?? 0),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItemWithTooltip(
-          context,
-          'P/E (TTM)',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.peTtm)),
-          width: null,
-          formatAsCrore: false,
-          showInfo: true,
-          infoText: isLoadingCompany
-              ? 'Loading fundamentals...'
-              : 'TTM P/E: ${QuoteFundamentalsFormat.formatFixed(f?.peTtm)}'
-                    '${f?.peAudited != null ? '\nAudited P/E: ${f!.peAudited!.toStringAsFixed(2)}' : ''}',
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'EPS (TTM)',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(epsTtm)),
-          width: null,
-          valueColor: _negativeOnlyColor(
-            context,
-            epsTtm,
-            isLoading: isLoadingCompany,
-          ),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'NAV',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nav)),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItemWithTooltip(
-          context,
-          'Total Share',
-          fundamentalVal(
-            QuoteFundamentalsFormat.formatCroreOrDash(f?.ttlShare),
-          ),
-          width: null,
-          formatAsCrore: false,
-          showInfo: true,
-          infoText: isLoadingCompany
-              ? 'Loading fundamentals...'
-              : 'Total no of Share : ${QuoteFundamentalsFormat.formatCroreOrDash(f?.ttlShare)}',
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Trades',
-          NumberFormatter.bdFormat(mData.trades ?? 0, decimalPlaces: 0),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Yr End',
-          fundamentalVal(f?.yrEnd?.isNotEmpty == true ? f!.yrEnd! : '--'),
-          width: null,
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'EPS Ann${QuoteFundamentalsFormat.shortYear(f?.eps?.annYear)}',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.eps?.ann)),
-          width: null,
-          valueColor: _negativeOnlyColor(
-            context,
-            f?.eps?.ann,
-            isLoading: isLoadingCompany,
-          ),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'EPS Q1${QuoteFundamentalsFormat.shortYear(f?.eps?.q1Year)}',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.eps?.q1)),
-          width: null,
-          valueColor: _negativeOnlyColor(
-            context,
-            f?.eps?.q1,
-            isLoading: isLoadingCompany,
-          ),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'EPS Q2${QuoteFundamentalsFormat.shortYear(f?.eps?.q2Year)}',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.eps?.q2)),
-          width: null,
-          valueColor: _negativeOnlyColor(
-            context,
-            f?.eps?.q2,
-            isLoading: isLoadingCompany,
-          ),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'EPS Q3${QuoteFundamentalsFormat.shortYear(f?.eps?.q3Year)}',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.eps?.q3)),
-          width: null,
-          valueColor: _negativeOnlyColor(
-            context,
-            f?.eps?.q3,
-            isLoading: isLoadingCompany,
-          ),
-        ),
-        if (divTooltip != null)
-          QuoteUIHelper.buildPerformanceItemWithTooltip(
-            context,
-            'Div${QuoteFundamentalsFormat.shortYear(f?.divYear)}',
-            fundamentalVal(QuoteFundamentalsFormat.formatDividend(f)),
-            width: null,
-            formatAsCrore: false,
-            showInfo: true,
-            infoText: divTooltip,
-          )
-        else
-          QuoteUIHelper.buildPerformanceItem(
-            context,
-            'Div${QuoteFundamentalsFormat.shortYear(f?.divYear)}',
-            fundamentalVal(QuoteFundamentalsFormat.formatDividend(f)),
-            width: null,
-          ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'NOCFPS Ann${QuoteFundamentalsFormat.shortYear(f?.nocfps?.annYear)}',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nocfps?.ann)),
-          width: null,
-          valueColor: _negativeOnlyColor(
-            context,
-            f?.nocfps?.ann,
-            isLoading: isLoadingCompany,
-          ),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'NOCFPS Q1${QuoteFundamentalsFormat.shortYear(f?.nocfps?.q1Year)}',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nocfps?.q1)),
-          width: null,
-          valueColor: _negativeOnlyColor(
-            context,
-            f?.nocfps?.q1,
-            isLoading: isLoadingCompany,
-          ),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'NOCFPS Q2${QuoteFundamentalsFormat.shortYear(f?.nocfps?.q2Year)}',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nocfps?.q2)),
-          width: null,
-          valueColor: _negativeOnlyColor(
-            context,
-            f?.nocfps?.q2,
-            isLoading: isLoadingCompany,
-          ),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'NOCFPS Q3${QuoteFundamentalsFormat.shortYear(f?.nocfps?.q3Year)}',
-          fundamentalVal(QuoteFundamentalsFormat.formatFixed(f?.nocfps?.q3)),
-          width: null,
-          valueColor: _negativeOnlyColor(
-            context,
-            f?.nocfps?.q3,
-            isLoading: isLoadingCompany,
-          ),
-        ),
-        QuoteUIHelper.buildPerformanceItem(
-          context,
-          'Div Yield${QuoteFundamentalsFormat.shortYear(f?.divYear)}',
-          fundamentalVal(QuoteFundamentalsFormat.formatPercent(f?.divYield)),
-          width: null,
-        ),
+        const SizedBox(height: 10),
+        QuoteEpsCashFlowCard(fundamentals: f, isLoading: isLoadingCompany),
       ],
     );
   }
@@ -773,100 +694,421 @@ class _DividendInfo extends StatelessWidget {
   }
 }
 
-/// শেয়ারহোল্ডিং সেকশন (with 5-segment stacked distribution bar)
+/// Pro Shareholding Pattern card displaying all `share_holding` fields:
+/// formatted `as_on_date`, 5-segment stacked bar, per-holder percentage,
+/// `shares_cr`, exact `shares_count`, monthly `changes` pill, and total shares.
 class _ShareholdingInfo extends StatelessWidget {
   final HomeController homeCon;
   const _ShareholdingInfo({required this.homeCon});
 
+  static const _months = [
+    'Jan',
+    'Feb',
+    'Mar',
+    'Apr',
+    'May',
+    'Jun',
+    'Jul',
+    'Aug',
+    'Sep',
+    'Oct',
+    'Nov',
+    'Dec',
+  ];
+
+  String _formatAsOnDate(String? raw) {
+    final trimmed = raw?.trim() ?? '';
+    if (trimmed.isEmpty) return 'N/A';
+    final dt = DateTime.tryParse(trimmed);
+    if (dt == null) return trimmed;
+    return '${dt.day.toString().padLeft(2, '0')} ${_months[dt.month - 1]} ${dt.year}';
+  }
+
+  String? _shareSubtitle({double? sharesCr, double? sharesCount}) {
+    final hasCount =
+        sharesCount != null && sharesCount.isFinite && sharesCount > 0;
+    final hasCr = sharesCr != null && sharesCr.isFinite && sharesCr > 0;
+    if (hasCr && hasCount) {
+      return '${sharesCr.toStringAsFixed(2)} Cr · '
+          '${NumberFormatter.bdFormat(sharesCount.round(), decimalPlaces: 0)} shares';
+    }
+    if (hasCount) {
+      return '${NumberFormatter.smartMarketFormat(sharesCount)} · '
+          '${NumberFormatter.bdFormat(sharesCount.round(), decimalPlaces: 0)} shares';
+    }
+    if (hasCr) {
+      return '${sharesCr.toStringAsFixed(2)} Cr shares';
+    }
+    return null;
+  }
+
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final isDark = theme.brightness == Brightness.dark;
     final sData = homeCon.company?.shareHolding;
+    final ttlShare = homeCon.company?.fundamentals?.ttlShare;
     final bool isLoadingCompany =
         homeCon.isCompanyLoading && homeCon.company == null;
-    String pct(double? value) =>
-        isLoadingCompany ? '...' : '${NumberFormatter.bdFormat(value ?? 0.0)}%';
-    String shares(double? value) =>
-        isLoadingCompany || value == null ? '' : '${value}cr';
+    final labelColor = QuoteUIHelper.labelColor(context);
+    final dividerColor = context.dividerColor.withValues(alpha: 0.45);
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Flexible(
-              child: Text(
-                'Share Holding as on (${isLoadingCompany ? '...' : (sData?.asOnDate ?? 'N/A')})',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                  color: HexColor('#A8A8AA'),
+    final holders =
+        <
+          ({
+            String name,
+            Color color,
+            double pct,
+            double? sharesCr,
+            double? sharesCount,
+            double? change,
+          })
+        >[
+          (
+            name: 'Sponsor / Director',
+            color: ShareholdingDistributionBar.directorColor,
+            pct: sData?.director ?? 0.0,
+            sharesCr: sData?.sharesCr?.director,
+            sharesCount: sData?.sharesCount?.director,
+            change: sData?.changes?.director,
+          ),
+          (
+            name: 'Institute',
+            color: ShareholdingDistributionBar.instituteColor,
+            pct: sData?.institute ?? 0.0,
+            sharesCr: sData?.sharesCr?.institute,
+            sharesCount: sData?.sharesCount?.institute,
+            change: sData?.changes?.institute,
+          ),
+          (
+            name: 'Public',
+            color: ShareholdingDistributionBar.publicColor,
+            pct: sData?.public ?? 0.0,
+            sharesCr: sData?.sharesCr?.public,
+            sharesCount: sData?.sharesCount?.public,
+            change: sData?.changes?.public,
+          ),
+          (
+            name: 'Foreign',
+            color: ShareholdingDistributionBar.foreignColor,
+            pct: sData?.foreign ?? 0.0,
+            sharesCr: sData?.sharesCr?.foreign,
+            sharesCount: sData?.sharesCount?.foreign,
+            change: sData?.changes?.foreign,
+          ),
+          (
+            name: 'Govt',
+            color: ShareholdingDistributionBar.govtColor,
+            pct: sData?.govt ?? 0.0,
+            sharesCr: sData?.sharesCr?.govt,
+            sharesCount: sData?.sharesCount?.govt,
+            change: sData?.changes?.govt,
+          ),
+        ];
+
+    final double countSum = holders.fold<double>(
+      0.0,
+      (sum, h) => sum + ((h.sharesCount ?? 0) > 0 ? h.sharesCount! : 0.0),
+    );
+    final double totalShares = countSum > 0 ? countSum : (ttlShare ?? 0.0);
+
+    return Container(
+      key: const Key('shareholding_pattern_card'),
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 9),
+      decoration: BoxDecoration(
+        color: isDark
+            ? theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.42)
+            : theme.colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          width: 0.8,
+          color: context.borderSideColor.withValues(alpha: 0.55),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          // ── Header: Title + As-on Date Pill ────────────────────────────────
+          Row(
+            children: [
+              Container(
+                width: 3,
+                height: 10,
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.primary,
+                  borderRadius: BorderRadius.circular(1.5),
                 ),
               ),
-            ),
-            if (isLoadingCompany) ...[
-              const SizedBox(width: 8),
-              const SizedBox(
-                key: Key('company_fundamentals_loader'),
-                width: 12,
-                height: 12,
-                child: CircularProgressIndicator(strokeWidth: 1.8),
+              const SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'SHAREHOLDING PATTERN',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.4,
+                    color: labelColor,
+                  ),
+                ),
               ),
+              if (isLoadingCompany)
+                const SizedBox(
+                  key: Key('company_fundamentals_loader'),
+                  width: 12,
+                  height: 12,
+                  child: CircularProgressIndicator(strokeWidth: 1.8),
+                )
+              else ...[
+                const SizedBox(width: 6),
+                Flexible(
+                  flex: 0,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 1.5,
+                    ),
+                    decoration: BoxDecoration(
+                      color: labelColor.withValues(alpha: 0.12),
+                      borderRadius: BorderRadius.circular(4),
+                    ),
+                    child: Text(
+                      _formatAsOnDate(sData?.asOnDate),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 9.8,
+                        fontWeight: FontWeight.w600,
+                        color: labelColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
             ],
-          ],
-        ),
-        if (!isLoadingCompany && sData != null) ...[
-          AppSpace.spaceH8,
-          ShareholdingDistributionBar(
-            director: sData.director ?? 0,
-            govt: sData.govt ?? 0,
-            institute: sData.institute ?? 0,
-            foreign: sData.foreign ?? 0,
-            public: sData.public ?? 0,
           ),
-        ],
-        AppSpace.spaceH10,
-        Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [
-            QuoteUIHelper.build4Item(
-              context,
-              'Director:',
-              pct(sData?.director),
-              shares(sData?.sharesCr?.director),
-              dotColor: ShareholdingDistributionBar.directorColor,
-            ),
-            QuoteUIHelper.build4Item(
-              context,
-              'Govt:',
-              pct(sData?.govt),
-              shares(sData?.sharesCr?.govt),
-              dotColor: ShareholdingDistributionBar.govtColor,
-            ),
-            QuoteUIHelper.build4Item(
-              context,
-              'Institute:',
-              pct(sData?.institute),
-              shares(sData?.sharesCr?.institute),
-              dotColor: ShareholdingDistributionBar.instituteColor,
-            ),
-            QuoteUIHelper.build4Item(
-              context,
-              'Foreign:',
-              pct(sData?.foreign),
-              shares(sData?.sharesCr?.foreign),
-              dotColor: ShareholdingDistributionBar.foreignColor,
-            ),
-            QuoteUIHelper.build4Item(
-              context,
-              'Public:',
-              pct(sData?.public),
-              shares(sData?.sharesCr?.public),
-              dotColor: ShareholdingDistributionBar.publicColor,
+
+          if (!isLoadingCompany && sData != null) ...[
+            const SizedBox(height: 8),
+            ShareholdingDistributionBar(
+              director: sData.director ?? 0,
+              govt: sData.govt ?? 0,
+              institute: sData.institute ?? 0,
+              foreign: sData.foreign ?? 0,
+              public: sData.public ?? 0,
             ),
           ],
+
+          const SizedBox(height: 8),
+
+          // ── Holder Rows ────────────────────────────────────────────────────
+          for (var i = 0; i < holders.length; i++) ...[
+            if (i > 0) Divider(height: 9, thickness: 0.5, color: dividerColor),
+            _ShareholderRow(
+              name: holders[i].name,
+              dotColor: holders[i].color,
+              percentage: holders[i].pct,
+              subtitle: isLoadingCompany
+                  ? null
+                  : _shareSubtitle(
+                      sharesCr: holders[i].sharesCr,
+                      sharesCount: holders[i].sharesCount,
+                    ),
+              change: isLoadingCompany ? null : holders[i].change,
+              isLoading: isLoadingCompany,
+            ),
+          ],
+
+          // ── Total Shares Footer ────────────────────────────────────────────
+          if (!isLoadingCompany && totalShares > 0) ...[
+            const SizedBox(height: 7),
+            Divider(height: 1, thickness: 0.6, color: dividerColor),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Text(
+                  'Total Shares',
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: labelColor,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    '${NumberFormatter.bdFormat(totalShares.round(), decimalPlaces: 0)} '
+                    '(${NumberFormatter.smartMarketFormat(totalShares)})',
+                    textAlign: TextAlign.end,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodySmall?.copyWith(
+                      fontSize: 11,
+                      fontWeight: FontWeight.w700,
+                      color: context.textColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ShareholderRow extends StatelessWidget {
+  const _ShareholderRow({
+    required this.name,
+    required this.dotColor,
+    required this.percentage,
+    required this.subtitle,
+    required this.change,
+    required this.isLoading,
+  });
+
+  final String name;
+  final Color dotColor;
+  final double percentage;
+  final String? subtitle;
+  final double? change;
+  final bool isLoading;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final labelColor = QuoteUIHelper.labelColor(context);
+    final hasChange = change != null && change!.isFinite && change != 0;
+    final isInactive =
+        !isLoading && percentage <= 0 && subtitle == null && !hasChange;
+
+    final Color nameColor = isInactive
+        ? labelColor
+        : context.textColor;
+    final Color pctColor = isInactive
+        ? labelColor
+        : context.textColor;
+
+    final Color? changeColor = hasChange
+        ? (change! > 0
+              ? QuoteUIHelper.positiveColor(context)
+              : QuoteUIHelper.negativeColor(context))
+        : null;
+
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
+      children: [
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: isInactive
+                          ? dotColor.withValues(alpha: 0.4)
+                          : dotColor,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                  Expanded(
+                    child: Text(
+                      name,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        fontSize: 11.5,
+                        fontWeight: isInactive
+                            ? FontWeight.w500
+                            : FontWeight.w600,
+                        color: nameColor,
+                        height: 1.15,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              if (subtitle != null) ...[
+                const SizedBox(height: 1.5),
+                Padding(
+                  padding: const EdgeInsets.only(left: 13),
+                  child: Text(
+                    subtitle!,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 9.8,
+                      fontWeight: FontWeight.w500,
+                      color: labelColor,
+                      height: 1.15,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
         ),
+        const SizedBox(width: 8),
+        if (isLoading)
+          Container(
+            width: 40,
+            height: 11,
+            decoration: BoxDecoration(
+              color: theme.colorScheme.onSurface.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(3),
+            ),
+          )
+        else
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                '${NumberFormatter.bdFormat(percentage)}%',
+                maxLines: 1,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  fontSize: 11.8,
+                  fontWeight: isInactive ? FontWeight.w500 : FontWeight.w700,
+                  color: pctColor,
+                  fontFeatures: const [FontFeature.tabularFigures()],
+                ),
+              ),
+              if (hasChange) ...[
+                const SizedBox(width: 5),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 4.5,
+                    vertical: 1,
+                  ),
+                  decoration: BoxDecoration(
+                    color: changeColor!.withValues(alpha: 0.12),
+                    borderRadius: BorderRadius.circular(4),
+                  ),
+                  child: Text(
+                    '${change! > 0 ? '▲' : '▼'}${change!.abs().toStringAsFixed(2)}%',
+                    maxLines: 1,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 9.5,
+                      fontWeight: FontWeight.w700,
+                      color: changeColor,
+                      height: 1.15,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ],
+          ),
       ],
     );
   }

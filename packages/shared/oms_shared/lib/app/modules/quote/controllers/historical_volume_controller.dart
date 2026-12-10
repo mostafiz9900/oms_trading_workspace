@@ -33,6 +33,7 @@ class HistoricalVolumeController extends GetxController {
   // Data
   List<HistoricalVolume> allData = [];
   List<HistoricalVolume> filteredData = [];
+  List<CandleData> _cachedChartData = const [];
 
   // Filter states
   String selectedFilter = 'All Time';
@@ -98,6 +99,7 @@ class HistoricalVolumeController extends GetxController {
     orderbook = 0;
     allData = [];
     filteredData = [];
+    _cachedChartData = const [];
     updateUI();
   }
 
@@ -135,6 +137,7 @@ class HistoricalVolumeController extends GetxController {
     if (instrumentChanged) {
       allData = [];
       filteredData = [];
+      _cachedChartData = const [];
       tickerName = '';
       orderbook = 0;
     }
@@ -153,6 +156,7 @@ class HistoricalVolumeController extends GetxController {
 
       if (response != null) {
         allData = response.data?.data ?? [];
+        _rebuildChartDataCache();
 
         // Apply days filter initially
         _applyDaysFilter();
@@ -175,6 +179,7 @@ class HistoricalVolumeController extends GetxController {
       } else {
         allData = [];
         filteredData = [];
+        _cachedChartData = const [];
         errorMessage = 'Failed to load data';
         isLoading = false;
         updateUI();
@@ -183,6 +188,7 @@ class HistoricalVolumeController extends GetxController {
       if (isClosed || seq != _loadSeq) return;
       allData = [];
       filteredData = [];
+      _cachedChartData = const [];
       errorMessage = 'Error: $e';
       isLoading = false;
       updateUI();
@@ -459,18 +465,37 @@ class HistoricalVolumeController extends GetxController {
     }
   }
 
-  // চার্টে দেখানোর জন্য ডাটা প্রিপারেশন
-  List<CandleData> get chartData {
-    return allData.reversed.map((item) {
-      return CandleData(
-        x: DateTime.parse(item.date),
-        open: item.open,
-        high: item.high,
-        low: item.low,
-        close: item.close,
-        volume: item.volume.toDouble(),
+  // চার্টে দেখানোর জন্য ডাটা প্রিপারেশন (cached & defensive against bad dates)
+  List<CandleData> get chartData => _cachedChartData;
+
+  void _rebuildChartDataCache() {
+    if (allData.isEmpty) {
+      _cachedChartData = const [];
+      return;
+    }
+    final result = <CandleData>[];
+    for (var i = allData.length - 1; i >= 0; i--) {
+      final item = allData[i];
+      final dt = DateTime.tryParse(item.date.trim());
+      if (dt == null) continue;
+      result.add(
+        CandleData(
+          x: dt,
+          open: item.open,
+          high: item.high,
+          low: item.low,
+          close: item.close,
+          volume: item.volume.toDouble(),
+        ),
       );
-    }).toList();
+    }
+    _cachedChartData = List<CandleData>.unmodifiable(result);
+  }
+
+  @override
+  void onClose() {
+    daysNotifier.dispose();
+    super.onClose();
   }
 
   double getMovingAverage(int index, List<CandleData> data) {

@@ -317,17 +317,8 @@ class _DesktopGestureHandlerState extends State<DesktopGestureHandler> {
             ),
           ),
         ),
-        if (widget.viewPort.scrollIndex > 10)
-          Positioned(
-            bottom: 150,
-            right: 150,
-            child: IconButton(
-              onPressed: () {
-                widget.controller.animateTo(-10);
-              },
-              icon: Icon(Icons.keyboard_double_arrow_right),
-            ),
-          ),
+        // OMS patch: removed built-in floating `>>` IconButton (scrollIndex > 10)
+        // because ProCandlestickChart renders its own styled "Latest" pill.
       ],
     );
   }

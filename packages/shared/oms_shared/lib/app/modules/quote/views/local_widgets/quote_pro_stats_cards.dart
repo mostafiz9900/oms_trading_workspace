@@ -104,8 +104,6 @@ class QuoteProStatsCards extends StatefulWidget {
 }
 
 class _QuoteProStatsCardsState extends State<QuoteProStatsCards> {
-  bool _quarterlyExpanded = true;
-
   Color? _signedColor(BuildContext context, double? value) {
     if (value == null || !value.isFinite) return null;
     if (value > 0) return QuoteUIHelper.positiveColor(context);
@@ -150,7 +148,6 @@ class _QuoteProStatsCardsState extends State<QuoteProStatsCards> {
     final bool isLoadingCompany = homeCon.isCompanyLoading && cData == null;
 
     final epsTtm = QuoteFundamentalsFormat.effectiveEpsTtm(f);
-    final epsAnn = f?.eps?.ann;
 
     final has1MAvg = mData.month1AvgVol != null && mData.month1AvgVol! > 0;
     final avgVol = has1MAvg ? mData.month1AvgVol : mData.wk1AvgVol;
@@ -423,62 +420,88 @@ class _QuoteProStatsCardsState extends State<QuoteProStatsCards> {
               items: valuationItems,
             ),
             const SizedBox(height: 8),
-            _StatsGroupCard(
-              title: 'EPS & CASH FLOW (BDT)',
-              columns: cols,
-              items: const [],
-              trailing: InkWell(
-                key: const Key('quote_pro_quarterly_toggle'),
-                borderRadius: BorderRadius.circular(4),
-                onTap: () => setState(() {
-                  _quarterlyExpanded = !_quarterlyExpanded;
-                }),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 4,
-                    vertical: 1,
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (!_quarterlyExpanded && !isLoadingCompany) ...[
-                        Text(
-                          'Ann EPS: ${QuoteFundamentalsFormat.formatFixed(epsAnn)}',
-                          style: Theme.of(context).textTheme.labelSmall
-                              ?.copyWith(
-                                fontSize: 10,
-                                fontWeight: FontWeight.w600,
-                                color:
-                                    _signedColor(context, epsAnn) ??
-                                    context.textColor,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                        ),
-                        const SizedBox(width: 4),
-                      ],
-                      Icon(
-                        _quarterlyExpanded
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        size: 16,
-                        color: QuoteUIHelper.labelColor(context),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              footer: _quarterlyExpanded
-                  ? _EarningsCashFlowTable(
-                      fundamentals: f,
-                      isLoading: isLoadingCompany,
-                    )
-                  : null,
+            QuoteEpsCashFlowCard(
+              fundamentals: f,
+              isLoading: isLoadingCompany,
             ),
           ],
         );
       },
+    );
+  }
+}
+
+/// Shared collapsible 5-column EPS & NOCFPS comparison card used by both
+/// the Classic wrap view and the Pro cards view.
+class QuoteEpsCashFlowCard extends StatefulWidget {
+  const QuoteEpsCashFlowCard({
+    super.key,
+    required this.fundamentals,
+    required this.isLoading,
+  });
+
+  final Fundamentals? fundamentals;
+  final bool isLoading;
+
+  @override
+  State<QuoteEpsCashFlowCard> createState() => _QuoteEpsCashFlowCardState();
+}
+
+class _QuoteEpsCashFlowCardState extends State<QuoteEpsCashFlowCard> {
+  bool _expanded = true;
+
+  Color? _signedColor(BuildContext context, double? value) {
+    if (value == null || !value.isFinite) return null;
+    if (value > 0) return QuoteUIHelper.positiveColor(context);
+    if (value < 0) return QuoteUIHelper.negativeColor(context);
+    return null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final epsAnn = widget.fundamentals?.eps?.ann;
+    return _StatsGroupCard(
+      title: 'EPS & CASH FLOW (BDT)',
+      columns: 4,
+      items: const [],
+      trailing: InkWell(
+        key: const Key('quote_pro_quarterly_toggle'),
+        borderRadius: BorderRadius.circular(4),
+        onTap: () => setState(() => _expanded = !_expanded),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 1),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (!_expanded && !widget.isLoading) ...[
+                Text(
+                  'Ann EPS: ${QuoteFundamentalsFormat.formatFixed(epsAnn)}',
+                  style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w600,
+                    color: _signedColor(context, epsAnn) ?? context.textColor,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+                const SizedBox(width: 4),
+              ],
+              Icon(
+                _expanded
+                    ? Icons.keyboard_arrow_up_rounded
+                    : Icons.keyboard_arrow_down_rounded,
+                size: 16,
+                color: QuoteUIHelper.labelColor(context),
+              ),
+            ],
+          ),
+        ),
+      ),
+      footer: _expanded
+          ? _EarningsCashFlowTable(
+              fundamentals: widget.fundamentals,
+              isLoading: widget.isLoading,
+            )
+          : null,
     );
   }
 }
@@ -509,10 +532,41 @@ class _EarningsCashFlowTable extends StatelessWidget {
     final eps = fundamentals?.eps;
     final nocfps = fundamentals?.nocfps;
 
-    final annYear = eps?.annYear ?? nocfps?.annYear;
-    final q1Year = eps?.q1Year ?? nocfps?.q1Year;
-    final q2Year = eps?.q2Year ?? nocfps?.q2Year;
-    final q3Year = eps?.q3Year ?? nocfps?.q3Year;
+    final epsAnnYear =
+        eps?.annYear ??
+        eps?.details?.ann?.year ??
+        fundamentals?.annYear ??
+        fundamentals?.years?.ann ??
+        fundamentals?.epsYear;
+    final epsQ1Year =
+        eps?.q1Year ??
+        eps?.details?.q1?.year ??
+        fundamentals?.q1Year ??
+        fundamentals?.years?.q1;
+    final epsQ2Year =
+        eps?.q2Year ??
+        eps?.details?.q2?.year ??
+        fundamentals?.q2Year ??
+        fundamentals?.years?.q2;
+    final epsQ3Year =
+        eps?.q3Year ??
+        eps?.details?.q3?.year ??
+        fundamentals?.q3Year ??
+        fundamentals?.years?.q3;
+
+    final nocAnnYear =
+        nocfps?.annYear ??
+        nocfps?.details?.ann?.year ??
+        fundamentals?.years?.nocfpsAnn ??
+        fundamentals?.nocfpsYear;
+    final nocQ1Year = nocfps?.q1Year ?? nocfps?.details?.q1?.year;
+    final nocQ2Year = nocfps?.q2Year ?? nocfps?.details?.q2?.year;
+    final nocQ3Year = nocfps?.q3Year ?? nocfps?.details?.q3?.year;
+
+    final annYear = epsAnnYear ?? nocAnnYear;
+    final q1Year = epsQ1Year ?? nocQ1Year;
+    final q2Year = epsQ2Year ?? nocQ2Year;
+    final q3Year = epsQ3Year ?? nocQ3Year;
 
     Widget headerCell(String text, {bool left = false}) => Text(
       text,
@@ -526,7 +580,12 @@ class _EarningsCashFlowTable extends StatelessWidget {
       ),
     );
 
-    Widget valueCell(double? val) {
+    Widget valueCell(
+      double? val,
+      double? diff, {
+      int? cellYear,
+      int? columnYear,
+    }) {
       if (isLoading) {
         return Align(
           alignment: Alignment.centerRight,
@@ -540,21 +599,75 @@ class _EarningsCashFlowTable extends StatelessWidget {
           ),
         );
       }
-      return Text(
-        QuoteFundamentalsFormat.formatFixed(val),
-        textAlign: TextAlign.right,
-        maxLines: 1,
-        overflow: TextOverflow.ellipsis,
-        style: theme.textTheme.bodySmall?.copyWith(
-          fontSize: 11.8,
-          fontWeight: FontWeight.w700,
-          color: _signedColor(context, val) ?? context.textColor,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
+      final hasDiff = diff != null && diff.isFinite && diff != 0;
+      final diffColor = hasDiff
+          ? (diff > 0
+                ? QuoteUIHelper.positiveColor(context)
+                : QuoteUIHelper.negativeColor(context))
+          : null;
+      final String? yearMismatch =
+          (cellYear != null && columnYear != null && cellYear != columnYear)
+          ? QuoteFundamentalsFormat.shortYear(cellYear).trim()
+          : null;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            QuoteFundamentalsFormat.formatFixed(val),
+            textAlign: TextAlign.right,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.bodySmall?.copyWith(
+              fontSize: 11.8,
+              fontWeight: FontWeight.w700,
+              color: _signedColor(context, val) ?? context.textColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+          if (hasDiff || yearMismatch != null)
+            Text.rich(
+              TextSpan(
+                children: [
+                  if (hasDiff)
+                    TextSpan(
+                      text: '${diff > 0 ? '+' : ''}${diff.toStringAsFixed(2)}',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 9.2,
+                        fontWeight: FontWeight.w600,
+                        height: 1.15,
+                        color: diffColor?.withValues(alpha: 0.85),
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  if (hasDiff && yearMismatch != null) const TextSpan(text: ' '),
+                  if (yearMismatch != null)
+                    TextSpan(
+                      text: yearMismatch,
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 8.8,
+                        fontWeight: FontWeight.w600,
+                        height: 1.15,
+                        color: muted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                ],
+              ),
+              textAlign: TextAlign.right,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+        ],
       );
     }
 
-    Widget metricRow(String label, List<double?> values, {String? info}) => Row(
+    Widget metricRow(
+      String label,
+      List<({double? val, double? diff, int? cellYear, int? colYear})> entries, {
+      String? info,
+    }) => Row(
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           flex: 24,
@@ -584,7 +697,16 @@ class _EarningsCashFlowTable extends StatelessWidget {
             ],
           ),
         ),
-        for (final v in values) Expanded(flex: 19, child: valueCell(v)),
+        for (final e in entries)
+          Expanded(
+            flex: 19,
+            child: valueCell(
+              e.val,
+              e.diff,
+              cellYear: e.cellYear,
+              columnYear: e.colYear,
+            ),
+          ),
       ],
     );
 
@@ -618,16 +740,67 @@ class _EarningsCashFlowTable extends StatelessWidget {
         const SizedBox(height: 6),
         metricRow(
           'EPS',
-          [eps?.ann, eps?.q1, eps?.q2, eps?.q3],
-          info: 'Earnings Per Share (BDT)',
+          [
+            (
+              val: eps?.ann ?? eps?.details?.ann?.val,
+              diff: eps?.details?.ann?.diff,
+              cellYear: epsAnnYear,
+              colYear: annYear,
+            ),
+            (
+              val: eps?.q1 ?? eps?.details?.q1?.val,
+              diff: eps?.details?.q1?.diff,
+              cellYear: epsQ1Year,
+              colYear: q1Year,
+            ),
+            (
+              val: eps?.q2 ?? eps?.details?.q2?.val,
+              diff: eps?.details?.q2?.diff,
+              cellYear: epsQ2Year,
+              colYear: q2Year,
+            ),
+            (
+              val: eps?.q3 ?? eps?.details?.q3?.val,
+              diff: eps?.details?.q3?.diff,
+              cellYear: epsQ3Year,
+              colYear: q3Year,
+            ),
+          ],
+          info: 'Earnings Per Share (BDT)\nSub-value shows YoY change',
         ),
         const SizedBox(height: 6),
         Divider(height: 1, thickness: 0.6, color: dividerColor),
         const SizedBox(height: 6),
         metricRow(
           'NOCFPS',
-          [nocfps?.ann, nocfps?.q1, nocfps?.q2, nocfps?.q3],
-          info: 'Net Operating Cash Flow Per Share (BDT)',
+          [
+            (
+              val: nocfps?.ann ?? nocfps?.details?.ann?.val,
+              diff: nocfps?.details?.ann?.diff,
+              cellYear: nocAnnYear,
+              colYear: annYear,
+            ),
+            (
+              val: nocfps?.q1 ?? nocfps?.details?.q1?.val,
+              diff: nocfps?.details?.q1?.diff,
+              cellYear: nocQ1Year,
+              colYear: q1Year,
+            ),
+            (
+              val: nocfps?.q2 ?? nocfps?.details?.q2?.val,
+              diff: nocfps?.details?.q2?.diff,
+              cellYear: nocQ2Year,
+              colYear: q2Year,
+            ),
+            (
+              val: nocfps?.q3 ?? nocfps?.details?.q3?.val,
+              diff: nocfps?.details?.q3?.diff,
+              cellYear: nocQ3Year,
+              colYear: q3Year,
+            ),
+          ],
+          info:
+              'Net Operating Cash Flow Per Share (BDT)\nSub-value shows YoY change',
         ),
       ],
     );
@@ -893,10 +1066,10 @@ class ShareholdingDistributionBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final segments = <(double, Color)>[
       (director, directorColor),
-      (govt, govtColor),
       (institute, instituteColor),
-      (foreign, foreignColor),
       (public, publicColor),
+      (foreign, foreignColor),
+      (govt, govtColor),
     ].where((s) => s.$1 > 0).toList();
 
     if (segments.isEmpty) return const SizedBox.shrink();

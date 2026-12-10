@@ -17,8 +17,11 @@ class CandleBuilder {
   }) {
     final today = now ?? DateTime.now();
     final buckets = <int, _Bucket>{};
-    final ordered = <(DateTime, TimeAndSalesModel)>[];
-    for (final trade in trades) {
+    // Keep original index alongside timestamp so equal-millisecond trades stay
+    // deterministic across Dart's non-stable List.sort().
+    final ordered = <(DateTime, int, TimeAndSalesModel)>[];
+    for (var i = 0; i < trades.length; i++) {
+      final trade = trades[i];
       final price = trade.p;
       if (price == null || price <= 0) continue;
       final time = parseTradeTime(trade.tst, today);
@@ -28,11 +31,14 @@ class CandleBuilder {
           time.day != today.day) {
         continue;
       }
-      ordered.add((time, trade));
+      ordered.add((time, i, trade));
     }
-    ordered.sort((a, b) => a.$1.compareTo(b.$1));
+    ordered.sort((a, b) {
+      final cmp = a.$1.compareTo(b.$1);
+      return cmp != 0 ? cmp : a.$2.compareTo(b.$2);
+    });
 
-    for (final (time, trade) in ordered) {
+    for (final (time, _, trade) in ordered) {
       final start = bucketStart(time, minutes);
       final key = start.millisecondsSinceEpoch;
       final price = trade.p!;
@@ -69,12 +75,23 @@ class CandleBuilder {
     if (value.contains('-') || value.contains('T')) {
       return DateTime.tryParse(value)?.toLocal();
     }
-    final parts = value.split('.').first.split(':');
+    final dotParts = value.split('.');
+    final parts = dotParts.first.split(':');
     final h = int.tryParse(parts[0]);
     if (h == null) return null;
     final m = parts.length > 1 ? int.tryParse(parts[1]) ?? 0 : 0;
     final s = parts.length > 2 ? int.tryParse(parts[2]) ?? 0 : 0;
-    return DateTime(today.year, today.month, today.day, h, m, s);
+    var ms = 0;
+    if (dotParts.length > 1) {
+      final frac = dotParts[1].replaceAll(RegExp(r'[^0-9]'), '');
+      if (frac.isNotEmpty) {
+        final normalized = frac.length >= 3
+            ? frac.substring(0, 3)
+            : frac.padRight(3, '0');
+        ms = int.tryParse(normalized) ?? 0;
+      }
+    }
+    return DateTime(today.year, today.month, today.day, h, m, s, ms);
   }
 
   static DateTime bucketStart(DateTime time, int minutes) {

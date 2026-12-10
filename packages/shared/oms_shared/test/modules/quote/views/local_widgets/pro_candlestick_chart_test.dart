@@ -317,6 +317,9 @@ void main() {
     await tester.drag(find.byType(Candlesticks), const Offset(300, 0));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('chart_latest')), findsOne);
+    // Only the Latest pill renders `>>`; the built-in floating candlesticks
+    // jump IconButton must not appear as a duplicate inside the chart.
+    expect(find.byIcon(Icons.keyboard_double_arrow_right), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('chart_latest')));
     await tester.pumpAndSettle();
@@ -498,6 +501,96 @@ void main() {
       await history.ensureLoadedFor('NEWCO', 303);
       expect(history.allData, isEmpty);
       expect(history.filteredData, isEmpty);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    '1D error state offers Retry button and malformed dates never crash chartData',
+    (tester) async {
+      final repo = Get.find<HomeRepository>() as _Repo;
+      var attempts = 0;
+      repo.onHistoricalVolume = (ticker, ob) async {
+        attempts++;
+        if (attempts == 1) return null; // simulate network/API failure
+        return ApiResponse.success(
+          PriceTableResponse(
+            data: [
+              HistoricalVolume(
+                date: '2026-12-06',
+                open: 205,
+                high: 215,
+                low: 200,
+                close: 210,
+                volume: 1000,
+              ),
+              HistoricalVolume(
+                date: 'not-a-date', // malformed row must be skipped safely
+                open: 99,
+                high: 99,
+                low: 99,
+                close: 99,
+                volume: 10,
+              ),
+              HistoricalVolume(
+                date: '2026-12-05',
+                open: 195,
+                high: 205,
+                low: 190,
+                close: 200,
+                volume: 900,
+              ),
+            ],
+            orderbook: ob,
+            success: true,
+            tickerName: ticker,
+          ),
+        );
+      };
+
+      home.marketData = const MarketModel(
+        orderBook: 101,
+        shortName: 'GP',
+        filterName: 'GP',
+      );
+
+      await pump(tester);
+      await tapTimeframe(tester, '1D');
+      await tester.pumpAndSettle();
+
+      expect(find.text('Could not load price history.'), findsOne);
+      expect(find.byKey(const ValueKey('chart_retry')), findsOne);
+
+      await tester.tap(find.byKey(const ValueKey('chart_retry')));
+      await tester.pumpAndSettle();
+
+      expect(attempts, 2);
+      expect(find.text('210.00'), findsWidgets);
+      expect(tester.takeException(), isNull);
+      await finish(tester);
+    },
+  );
+
+  testWidgets(
+    'intraday header compares against YCP reference when available',
+    (tester) async {
+      home.marketData = const MarketModel(
+        orderBook: 101,
+        shortName: 'GP',
+        reference: 100.0,
+      );
+      home.timeAndSales.addAll([
+        TimeAndSalesModel(tst: now(1), p: 108, v: 5),
+        TimeAndSalesModel(tst: now(2), p: 105, v: 5),
+      ]);
+
+      await pump(tester);
+
+      // Even though intraday trades went 108 -> 105, stock is +5.00 (+5.00%)
+      // vs YCP 100.00 — matching the Details header.
+      expect(find.text('105.00'), findsWidgets);
+      expect(find.text('+5.00 (+5.00%)'), findsOne);
+      expect(tester.takeException(), isNull);
       await finish(tester);
     },
   );

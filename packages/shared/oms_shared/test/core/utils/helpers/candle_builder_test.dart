@@ -100,4 +100,23 @@ void main() {
     ]);
     expect(candles, isEmpty);
   });
+
+  test('same-second trades preserve millisecond order for accurate OHLC', () {
+    final candles = CandleBuilder.intraday(
+      [
+        _t('10:01:00.900', 105, 3),
+        _t('10:01:00.100', 100, 2),
+        _t('10:01:00.500', 108, 4),
+      ],
+      1,
+      now: today,
+    );
+    expect(candles, hasLength(1));
+    final c = candles.single;
+    expect(c.open, 100);
+    expect(c.close, 105);
+    expect(c.high, 108);
+    expect(c.low, 100);
+    expect(c.volume, 9);
+  });
 }

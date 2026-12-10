@@ -308,17 +308,8 @@ class _MobileGestureHandlerState extends State<MobileGestureHandler> {
           ),
         ),
 
-        if (widget.viewPort.scrollIndex > 10)
-          Positioned(
-            bottom: 100,
-            right: 100,
-            child: IconButton(
-              onPressed: () {
-                widget.controller.animateTo(-10);
-              },
-              icon: const Icon(Icons.keyboard_double_arrow_right),
-            ),
-          ),
+        // OMS patch: removed built-in floating `>>` IconButton (scrollIndex > 10)
+        // because ProCandlestickChart renders its own styled "Latest" pill.
       ],
     );
   }
