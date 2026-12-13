@@ -168,3 +168,11 @@ Branch `perf/phase1-runtime-optimizations`.
 2. **IBM Plex Sans bundled**: `oms_shared/assets/fonts/IBMPlexSans-{Light,Regular,Medium,SemiBold,Bold,Italic,MediumItalic}.ttf` + OFL.txt (same files google_fonts downloads, SHA-256 checked); `- assets/fonts/` in pubspec. google_fonts finds them by file name, so no network fetch; other weights still fetch at runtime as before. Verified with `allowRuntimeFetching = false` (loads with the asset, hangs without it).
 3. **Market depth redraw throttled (DSE + CSE)**: `_marketDepthThrottle` (250 ms leading + trailing) in HomeState; `HomeController.refreshMarketDepth()` used by the DSE depth handler and `CseMarketService.onDepthMessage`. `UpdateThrottle.clear()` added; called on stock change (`manageMarketDepth`, quote reset) so a new stock's first tick draws at once. Cancelled in onClose. Toggle / reset updates stay immediate.
 Tests: `market_depth_throttle_test.dart` (dseOnly, dseAndCse, cseOnly on Home depth socket; dseAndCse CSE feed; new stock immediate) + throttle `clear` test; mutation-checked. `make check`: 0 analyzer issues, 26 + 600 tests pass, validate OK.
+
+## 2026-12-13 — Details page live update + scroll tests (no app code change)
+`test/modules/quote/details_page_live_scroll_test.dart` (14 tests) renders the whole Details tab (`QuoteTabWidget`) on fake sockets for dseOnly, cseOnly (Home sockets on CSE URLs), dseAndCse on DSE and dseAndCse on CSE (CseMarketService feed):
+- live tick updates LTP in the header; depth panel shows the book
+- scrolled down: Market Depth/News/Chart tab bar pinned; a burst of price + depth ticks does not move the page; scrolling back shows the latest price
+- depth list scroll kept across live depth ticks and News → Market Depth round trip (PageStorageKey); depth that arrived while on News is drawn
+- 320px @1.5x text and 800px tablet: scroll + live ticks, no overflow
+Mutation-checked (pinned:false, PageStorageKey → ValueKey both fail). Gotcha: a depth book that fits the screen has max scroll 0 — use ≥30 levels to test depth scrolling.
