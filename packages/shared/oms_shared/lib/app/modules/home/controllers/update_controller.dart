@@ -15,6 +15,9 @@ class UpdateController extends GetxController {
   bool forceUpdate = false;
   String updateUrl = "";
 
+  /// This app's version as the checker read it (shown in the dialog).
+  String? currentVersion;
+
   // Latest versions
   String androidLatestVersion = "1.0.8";
   String iosLatestVersion = "1.0.3";
@@ -67,6 +70,7 @@ class UpdateController extends GetxController {
   }) {
     if (latest == null || !isLower(current, latest)) return;
     forceUpdate = true;
+    currentVersion = current;
     updateUrl = (storeUrl != null && storeUrl.isNotEmpty)
         ? storeUrl
         : (GetPlatform.isIOS ? iosUrl : androidUrl);

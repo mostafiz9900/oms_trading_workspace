@@ -9,11 +9,12 @@ import 'package:url_launcher/url_launcher.dart';
 import '../../../core/utils/extensions/app_context.dart';
 import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/utils/helpers/log_helper.dart';
+import '../../../core/values/app_config.dart';
 import '../../../core/values/assets.dart';
 import '../../../core/values/colors.dart';
-import '../../../global_widgets/custom_button.dart';
 import '../controllers/home_controller.dart';
 import '../controllers/update_controller.dart';
+import 'local_widgets/force_update_dialog.dart';
 import '../../watchlist/views/fav_market_view.dart';
 import '../../market/views/market_widget.dart';
 import '../../portfolio/views/portfolio_widget.dart';
@@ -42,26 +43,22 @@ class HomeView extends StatelessWidget {
               Get.dialog(
                 PopScope(
                   canPop: false, // disable back gesture
-                  child: AlertDialog(
-                    title: const Text("Update Required"),
-                    content: Text(
-                      "Please update to the latest version:\n"
-                      "${GetPlatform.isIOS ? updateController.iosLatestVersion : updateController.androidLatestVersion}",
-                    ),
-                    actions: [
-                      CustomButton(
-                        onPressed: () async {
-                          final url = Uri.parse(updateController.updateUrl);
-                          if (await canLaunchUrl(url)) {
-                            await launchUrl(
-                              url,
-                              mode: LaunchMode.externalApplication,
-                            );
-                          }
-                        },
-                        title: "Update Now",
-                      ),
-                    ],
+                  child: ForceUpdateDialog(
+                    houseName: AppConfig.houseName,
+                    currentVersion: updateController.currentVersion,
+                    latestVersion: GetPlatform.isIOS
+                        ? updateController.iosLatestVersion
+                        : updateController.androidLatestVersion,
+                    isIOS: GetPlatform.isIOS,
+                    onUpdate: () async {
+                      final url = Uri.parse(updateController.updateUrl);
+                      if (await canLaunchUrl(url)) {
+                        await launchUrl(
+                          url,
+                          mode: LaunchMode.externalApplication,
+                        );
+                      }
+                    },
                   ),
                 ),
                 barrierDismissible: false, // cannot dismiss

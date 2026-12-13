@@ -34,6 +34,7 @@ void main() {
     expect(c.forceUpdate, isTrue);
     expect(c.updateUrl, 'https://play.example/app');
     expect(c.androidLatestVersion, '1.0.9');
+    expect(c.currentVersion, '1.0.8', reason: 'shown in the dialog');
   });
 
   test('same or older store version: no force update', () {
