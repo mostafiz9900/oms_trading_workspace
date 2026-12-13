@@ -1,6 +1,6 @@
 name: fakhrul
 description: Fakhrul Securities trading application.
-version: 1.0.0+1
+version: 1.0.2+3
 publish_to: none
 
 environment:
