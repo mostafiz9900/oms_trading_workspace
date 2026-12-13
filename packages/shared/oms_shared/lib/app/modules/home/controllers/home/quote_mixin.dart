@@ -163,6 +163,7 @@ mixin QuoteMixin on HomeState {
     epsData.clear();
     buys.clear();
     sells.clear();
+    _marketDepthThrottle.clear();
     timeAndSales.clear();
     timeAndSalesHistory.clear();
     newsSingleItem.clear();

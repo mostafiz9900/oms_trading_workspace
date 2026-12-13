@@ -398,7 +398,7 @@ class CseMarketService extends GetxService implements MarketFeedView {
       }
     });
     if (changed && isShown && Get.isRegistered<HomeController>()) {
-      Get.find<HomeController>().update(['market_depth']);
+      Get.find<HomeController>().refreshMarketDepth();
     }
   }
 

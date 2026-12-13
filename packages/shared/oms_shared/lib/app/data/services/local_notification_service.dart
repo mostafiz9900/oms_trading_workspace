@@ -42,7 +42,19 @@ class LocalNotificationService {
         presentList: true,
       );
 
-  static Future<void> initialize() async {
+  static Future<void>? _initializing;
+
+  /// Safe to call from several places at once (startup runs it in the
+  /// background while a notification may already be shown): they all share
+  /// one setup; a failed setup is tried again on the next call.
+  static Future<void> initialize() {
+    if (_initialized) return Future.value();
+    return _initializing ??= _initialize().whenComplete(
+      () => _initializing = null,
+    );
+  }
+
+  static Future<void> _initialize() async {
     if (_initialized) return;
 
     const AndroidInitializationSettings androidSettings =

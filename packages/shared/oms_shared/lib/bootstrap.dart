@@ -63,8 +63,12 @@ Future<void> runOmsApp({
   // Session tokens live in the Keystore / Keychain; load them before any read.
   await StorageService.initSecure();
 
-  await NotificationService.initialize(
-    backgroundHandler: firebaseBackgroundHandler,
+  // Handlers now; permission prompt + FCM token finish in the background
+  // (they used to hold the first frame, on iOS up to ~5 s for APNS).
+  unawaited(
+    NotificationService.initialize(
+      backgroundHandler: firebaseBackgroundHandler,
+    ),
   );
   FavTargetAlertService.ensureLoaded();
   initScreen = await StorageService.read("initScreen") ?? 0;

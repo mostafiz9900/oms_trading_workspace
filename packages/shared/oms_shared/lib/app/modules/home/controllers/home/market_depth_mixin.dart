@@ -26,12 +26,18 @@ mixin MarketDepthMixin on HomeState {
             }
           }
         });
-        update(["market_depth"]);
+        refreshMarketDepth();
       }
     } catch (e) {
       debugLog(() => '❌ Error parsing market depth data: $e');
     }
   }
+
+  /// Throttled redraw of the depth panel for live depth ticks (DSE and CSE).
+  /// buys/sells are already updated, so the trailing run draws the latest.
+  void refreshMarketDepth() => _marketDepthThrottle.run(() {
+    if (!isClosed) update(['market_depth']);
+  });
 
   void toggleMarketDepth() {
     isMarketDepthExpanded = !isMarketDepthExpanded;
@@ -74,6 +80,8 @@ mixin MarketDepthMixin on HomeState {
         await StorageService.read(_selectedOrderBookKey) ?? 0;
     printLog('old order book id:: $oldOrderBookId');
     if (oldOrderBookId != newOrderBookId) {
+      // New stock: its first depth tick is drawn at once.
+      _marketDepthThrottle.clear();
       _sendMarketDepthPayload(AppConstants.unsubscribe, oldOrderBookId);
       _sendMarketDepthPayload(AppConstants.subscribe, newOrderBookId);
       await StorageService.save(_selectedOrderBookKey, newOrderBookId);

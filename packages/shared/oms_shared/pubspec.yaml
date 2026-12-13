@@ -81,3 +81,4 @@ flutter:
   uses-material-design: true
   assets:
     - assets/svg_image/
+    - assets/fonts/

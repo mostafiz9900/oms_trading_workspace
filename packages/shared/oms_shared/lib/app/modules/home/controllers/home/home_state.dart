@@ -280,6 +280,11 @@ abstract class HomeState extends SuperController {
   final Set<String> _inFlightOrderActions = <String>{};
 
   final _timeSalesThrottle = UpdateThrottle();
+  // Depth can tick many times a second; redraw at most ~4×/s (the latest
+  // book is always drawn by the trailing run). DSE and CSE share it.
+  final _marketDepthThrottle = UpdateThrottle(
+    interval: const Duration(milliseconds: 250),
+  );
 
   void _endOrderConfirmLoading() {
     _orderResponseTimer?.cancel();

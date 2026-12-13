@@ -15,21 +15,15 @@ class NotificationService {
   /// [backgroundHandler] must be a top-level `@pragma('vm:entry-point')`
   /// function in the app that calls [handleBackgroundMessage] with the app's
   /// own Firebase options (background isolates cannot see injected state).
+  ///
+  /// Only the message handlers are set up before this returns; the
+  /// permission prompt, local-notification setup and FCM token (on iOS up to
+  /// ~5 s waiting for APNS) run in the background so they never hold the
+  /// first frame. The returned future is the one of that background work,
+  /// for tests; startup does not await it.
   static Future<void> initialize({
     required BackgroundMessageHandler backgroundHandler,
-  }) async {
-    // Initialize local notifications
-    await LocalNotificationService.initialize();
-
-    // Request permissions
-    await _requestPermissions();
-
-    // Get FCM token
-    final token = await _getToken();
-    if (token != null) {
-      await _saveToken(token);
-    }
-
+  }) {
     // Setup message handlers
     _setupForegroundHandler();
     _setupBackgroundHandler(backgroundHandler);
@@ -40,6 +34,26 @@ class NotificationService {
       printLog('🔄 Token refreshed: $token');
       _saveToken(token);
     });
+
+    return _finishSetup();
+  }
+
+  static Future<void> _finishSetup() async {
+    try {
+      // Initialize local notifications
+      await LocalNotificationService.initialize();
+
+      // Request permissions
+      await _requestPermissions();
+
+      // Get FCM token
+      final token = await _getToken();
+      if (token != null) {
+        await _saveToken(token);
+      }
+    } catch (e) {
+      printLog('Notification setup failed: $e');
+    }
   }
 
   static Future<void> _requestPermissions() async {
