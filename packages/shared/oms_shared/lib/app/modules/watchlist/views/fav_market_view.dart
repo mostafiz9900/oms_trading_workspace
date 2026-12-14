@@ -2,7 +2,8 @@ import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/colors.dart';
 import '../../../core/values/storage.dart';
-import '../../../global_widgets/common_market_logic.dart';
+// Only for the long-press Buy/Sell dialog (turned off); restore with it.
+// import '../../../global_widgets/common_market_logic.dart';
 import '../../../global_widgets/common_widget.dart';
 import '../../../global_widgets/custom_app_bar.dart';
 import '../../../global_widgets/custom_drawer.dart';
@@ -432,15 +433,16 @@ class _FavMarketViewState extends State<FavMarketView> {
                                             liveCon,
                                             item,
                                           ),
-                                          onLongPress: () =>
-                                              MarketDialogHelper.showBuySellDialog(
-                                                context: context,
-                                                orderBookId: item.orderBook!,
-                                                shortName: item.shortName ?? "",
-                                                sourceScope:
-                                                    ExchangeScope.favorites,
-                                                selectedMarket: item,
-                                              ),
+                                          // Long-press Buy/Sell dialog turned off (2026-12-14); swipe and Trade stay.
+                                          // onLongPress: () =>
+                                          //     MarketDialogHelper.showBuySellDialog(
+                                          //       context: context,
+                                          //       orderBookId: item.orderBook!,
+                                          //       shortName: item.shortName ?? "",
+                                          //       sourceScope:
+                                          //           ExchangeScope.favorites,
+                                          //       selectedMarket: item,
+                                          //     ),
                                           onFavoriteTap: () {
                                             // 🚀 এখানে ফেভারিট রিমুভ করার লজিক
                                             Helpers.openCustomAlertDialog(() {

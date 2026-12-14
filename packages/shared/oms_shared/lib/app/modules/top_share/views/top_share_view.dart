@@ -109,15 +109,16 @@ class TopShareView extends GetView<TopShareController> {
                             );
                             Get.back();
                           },
-                          onLongPress: () {
-                            MarketDialogHelper.showBuySellDialog(
-                              context: context,
-                              orderBookId: latestModel.orderBook!,
-                              shortName: latestModel.shortName ?? "",
-                              sourceScope: ExchangeScope.topShare,
-                              selectedMarket: latestModel,
-                            );
-                          },
+                          // Long-press Buy/Sell dialog turned off (2026-12-14); swipe and Trade stay.
+                          // onLongPress: () {
+                          //   MarketDialogHelper.showBuySellDialog(
+                          //     context: context,
+                          //     orderBookId: latestModel.orderBook!,
+                          //     shortName: latestModel.shortName ?? "",
+                          //     sourceScope: ExchangeScope.topShare,
+                          //     selectedMarket: latestModel,
+                          //   );
+                          // },
                           onFavoriteTap: () {
                             MarketDialogHelper.showFavouriteBottomSheet(
                               context,
