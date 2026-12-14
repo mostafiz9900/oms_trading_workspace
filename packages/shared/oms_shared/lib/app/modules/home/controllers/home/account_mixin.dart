@@ -232,6 +232,11 @@ mixin AccountMixin on HomeState {
     StorageService.remove(SessionTimeoutConfig.backgroundedAtStorageKey);
 
     // ২. অন্যান্য কন্ট্রোলার ডিলিট করা
+    // Positions outlive the Home route (put by the tab views): close the
+    // socket and drop this account's holdings, as on session expiry.
+    if (Get.isRegistered<PositionController>()) {
+      Get.find<PositionController>().clearForLogout();
+    }
     if (Get.isRegistered<TokenController>()) {
       Get.find<TokenController>().cancelRefresh();
       Get.delete<TokenController>();

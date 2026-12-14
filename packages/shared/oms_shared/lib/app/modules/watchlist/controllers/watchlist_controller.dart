@@ -16,7 +16,11 @@ class WatchListController extends GetxController {
   static final RegExp _filterValueSeparators = RegExp(r'[^a-z0-9]');
   static const Duration searchDebounceDuration = Duration(milliseconds: 180);
 
-  final HomeController homeCon = Get.find<HomeController>();
+  HomeController _homeCon = Get.find<HomeController>();
+
+  /// Follows the live HomeController: logout deletes it and login puts a new
+  /// one, while this controller can outlive it.
+  HomeController get homeCon => _homeCon = HomeController.live ?? _homeCon;
 
   // --- UI State ---
   bool isGridView = false;

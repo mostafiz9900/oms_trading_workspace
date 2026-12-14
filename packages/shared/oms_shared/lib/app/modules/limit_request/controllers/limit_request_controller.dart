@@ -32,7 +32,12 @@ class LimitRequestController extends GetxController {
     ),
   );
   final ScrollController scrollController = ScrollController();
-  final homeController = Get.find<HomeController>();
+  HomeController _homeController = Get.find<HomeController>();
+
+  /// Follows the live HomeController: logout deletes it and login puts a new
+  /// one, while this controller can outlive it.
+  HomeController get homeController =>
+      _homeController = HomeController.live ?? _homeController;
 
   bool isLoading = false;
   bool isMoreLoading = false;

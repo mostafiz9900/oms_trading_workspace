@@ -145,6 +145,18 @@ class HomeController extends HomeState
         AccountMixin {
   HomeController({required super.homeRepository});
 
+  /// The HomeController in use, or null while none is alive (after logout,
+  /// before login builds the next one). Never creates one, so a controller
+  /// that outlives Home cannot start a Home (and its sockets) on Login.
+  static HomeController? get live {
+    if (!Get.isRegistered<HomeController>() ||
+        Get.isPrepared<HomeController>()) {
+      return null;
+    }
+    final home = Get.find<HomeController>();
+    return home.isClosed ? null : home;
+  }
+
   @override
   void onInit() async {
     super.onInit();

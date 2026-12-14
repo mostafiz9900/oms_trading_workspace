@@ -62,7 +62,12 @@ class HistoricalVolumeController extends GetxController {
     300,
   ];
 
-  final homeController = Get.find<HomeController>();
+  HomeController _homeController = Get.find<HomeController>();
+
+  /// Follows the live HomeController: logout deletes it and login puts a new
+  /// one, while this controller can outlive it.
+  HomeController get homeController =>
+      _homeController = HomeController.live ?? _homeController;
 
   String get _currentHomeTicket {
     final fln = homeController.marketData.filterName?.trim();
@@ -76,7 +81,10 @@ class HistoricalVolumeController extends GetxController {
     printLog(
       'init history volume controller:::::${homeController.marketData.shortName}',
     );
-    ensureLoadedFor(_currentHomeTicket, homeController.marketData.orderBook ?? 0);
+    ensureLoadedFor(
+      _currentHomeTicket,
+      homeController.marketData.orderBook ?? 0,
+    );
   }
 
   void updateUI() {

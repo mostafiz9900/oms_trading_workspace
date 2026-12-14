@@ -20,7 +20,11 @@ class PositionController extends GetxController {
   /// or snapshot loading state change (never on 500ms market price ticks).
   static const String saleableUpdateId = 'position_saleable';
 
-  final homeCont = Get.find<HomeController>();
+  HomeController _homeCont = Get.find<HomeController>();
+
+  /// Follows the live HomeController: logout deletes it and login puts a new
+  /// one, while this controller can outlive it.
+  HomeController get homeCont => _homeCont = HomeController.live ?? _homeCont;
   final webSocketService = Get.find<WebSocketService>();
   final RxInt selectedViewMode = 1.obs;
   var positions = PositionResponse();
@@ -445,6 +449,13 @@ class PositionController extends GetxController {
   }) {
     if (reference == null || reference == 0.0 || last <= 0.0) return 0.0;
     return ((last - reference) / reference) * 100;
+  }
+
+  /// Logout: close the socket and drop this account's holdings, so the next
+  /// login (maybe another account) never sees them and loads its own.
+  void clearForLogout() {
+    positions = PositionResponse();
+    closeWebSocket();
   }
 
   void closeWebSocket() {

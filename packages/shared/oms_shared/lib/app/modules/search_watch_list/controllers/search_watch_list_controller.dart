@@ -7,7 +7,12 @@ import '../../home/controllers/home_controller.dart';
 import 'package:getxify/getxify.dart';
 
 class SearchWatchListController extends GetxController {
-  final homeController = Get.find<HomeController>();
+  HomeController _homeController = Get.find<HomeController>();
+
+  /// Follows the live HomeController: logout deletes it and login puts a new
+  /// one, while this controller can outlive it.
+  HomeController get homeController =>
+      _homeController = HomeController.live ?? _homeController;
   final TextEditingController textController = TextEditingController();
 
   List<MarketModel> allItems = [];

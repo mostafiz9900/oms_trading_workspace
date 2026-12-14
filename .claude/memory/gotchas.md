@@ -156,3 +156,12 @@
 - **Why**:
 - **How to Avoid**:
 - **Discovered**:
+
+## Controllers put by views outlive logout (2026-12-14)
+getxify deletes only what a route's binding registered. Controllers put from a
+view's `build` / `initState` (WatchListController, PositionController, ...) stay
+after logout, while HomeController (HomeBinding) is deleted and login builds a
+new one. Never cache `Get.find<HomeController>()` in a field of such a
+controller: use `HomeController.live` (never creates one) with the last one as
+fallback. PositionController must be cleared on logout (`clearForLogout()`), or
+the next account could see the old holdings.

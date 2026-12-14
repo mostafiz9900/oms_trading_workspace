@@ -18,6 +18,10 @@ class _RecordingHome extends Fake implements HomeController {
   @override
   List<MarketModel> marketList;
 
+  /// Live (HomeController.live checks it).
+  @override
+  bool get isClosed => false;
+
   @override
   List<String> get filtersSectorList => const ['All'];
 

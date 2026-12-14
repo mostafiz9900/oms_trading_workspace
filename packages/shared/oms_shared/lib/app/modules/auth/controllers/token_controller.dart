@@ -166,7 +166,7 @@ class TokenController extends GetxController {
   void _clearSession() {
     cancelRefresh();
     if (Get.isRegistered<PositionController>()) {
-      Get.find<PositionController>().closeWebSocket();
+      Get.find<PositionController>().clearForLogout();
     }
     if (Get.isRegistered<WebSocketService>()) {
       Get.find<WebSocketService>().disconnectAll();
