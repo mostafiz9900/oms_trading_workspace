@@ -3,6 +3,7 @@ import 'dart:math';
 import '../core/theme/theme_service.dart';
 import '../core/utils/extensions/app_context.dart';
 import '../core/utils/helpers/app_helper.dart';
+import '../core/utils/helpers/formatter_helper.dart';
 import '../core/utils/helpers/log_helper.dart';
 import '../core/values/assets.dart';
 import '../core/values/biometric_config.dart';
@@ -58,15 +59,84 @@ class CustomDrawer extends StatelessWidget {
                 Column(
                   children: [
                     if (homeCon.userInfo.userDetail?.investorName != null) ...[
-                      Text(
-                        homeCon.userInfo.userDetail?.investorName ?? "",
-                        textAlign: TextAlign.center,
-                        style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          color: context.textColor,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          homeCon.userInfo.userDetail?.investorName ?? "",
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                color: context.textColor,
+                              ),
                         ),
                       ),
+                      if ((homeCon.userInfo.userDetail?.investorCode ?? '')
+                              .isNotEmpty ||
+                          homeCon.userBalanceData != null) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            if ((homeCon.userInfo.userDetail?.investorCode ??
+                                    '')
+                                .isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: ColorConstants.secondaryColorLight
+                                      .withValues(alpha: isDark ? 0.2 : 0.1),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'ID: ${homeCon.userInfo.userDetail!.investorCode}',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color:
+                                            ColorConstants.secondaryColorLight,
+                                      ),
+                                ),
+                              ),
+                            if (homeCon.userBalanceData?.amount != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.green.withValues(
+                                    alpha: isDark ? 0.2 : 0.1,
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'Cash: ${NumberFormatter.bdFormat(homeCon.userBalanceData!.amount!)}',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? Colors.greenAccent.shade400
+                                            : Colors.green.shade700,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                       AppSpace.spaceH6,
                       customDivider,
                     ],
@@ -207,6 +277,16 @@ class CustomDrawer extends StatelessWidget {
                       ),
                       customDrawerItem(
                         context,
+                        image: Assets.svgImageOrderList,
+                        title: 'Order Summary',
+                        onTap: () {
+                          Get.back();
+                          homeCon.changeTabPortfolio(3);
+                          homeCon.changeCurrentIndex(4);
+                        },
+                      ),
+                      customDrawerItem(
+                        context,
                         image: Assets.svgImageTradeIcon,
                         title: 'Trade',
                         onTap: () {
@@ -216,16 +296,12 @@ class CustomDrawer extends StatelessWidget {
                       ),
                       customDrawerItem(
                         context,
-                        image: Assets.svgImageMarketLine,
-                        title: 'News',
+                        image: Assets.svgImageOrderList,
+                        title: 'Order Alerts',
+                        isLogin: true,
                         onTap: () {
                           Get.back();
-                          int uniqueId = Random().nextInt(1000000);
-                          Get.find<HomeController>().subscribeTimeAndSalesNews(
-                            'news',
-                            '$uniqueId',
-                          );
-                          Get.to(() => NotificationView());
+                          Get.toNamed(Routes.ORDER_ALERT);
                         },
                       ),
                       customDrawerItem(
@@ -299,11 +375,12 @@ class CustomDrawer extends StatelessWidget {
                           ),
                           title: Text(
                             isDark ? "Switch to Light" : "Switch to Dark",
-                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              color: context.textColor,
-                            ),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w400,
+                                  color: context.textColor,
+                                ),
                           ),
                           trailing: Switch(
                             value: isDark,

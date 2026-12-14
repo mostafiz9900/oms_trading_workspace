@@ -1,4 +1,5 @@
 import '../../../../core/utils/extensions/app_context.dart';
+import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
 import '../../../../core/utils/helpers/single_open_guard.dart';
 import '../../../../core/values/app_config.dart';
@@ -11,6 +12,9 @@ import '../../../../global_widgets/custom_app_bar.dart';
 import '../../../../global_widgets/custom_button.dart';
 import '../../../../global_widgets/secure_screen.dart';
 import '../../../home/controllers/home_controller.dart';
+import '../../../portfolio/controllers/position_controller.dart';
+import '../../../quote/views/local_widgets/quote_ui_helper.dart';
+import '../../data/trade_execution_helper.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
@@ -208,6 +212,21 @@ class TradeConfirmOrders extends StatelessWidget {
                       title: "Validity",
                       value: orderConfirm.validity ?? "",
                     ),
+                    if ((orderConfirm.type ?? '').trim().isNotEmpty) ...[
+                      AppSpace.spaceH10,
+                      _TitleAndValueRowWidget(
+                        title: "Market Type",
+                        value: orderConfirm.type!.trim(),
+                      ),
+                    ],
+                    if ((int.tryParse(orderConfirm.minQty?.trim() ?? '') ?? 0) >
+                        0) ...[
+                      AppSpace.spaceH10,
+                      _TitleAndValueRowWidget(
+                        title: "Min Qty",
+                        value: orderConfirm.minQty!.trim(),
+                      ),
+                    ],
                     AppSpace.spaceH10,
                     _TitleAndValueRowWidget(
                       title: "Estimated Amount",
@@ -217,6 +236,7 @@ class TradeConfirmOrders extends StatelessWidget {
                                       0))
                               .toStringAsFixed(2),
                     ),
+                    _PostOrderImpactCard(orderConfirm: orderConfirm),
                     AppSpace.spaceH10,
                     Padding(
                       padding: const EdgeInsets.symmetric(
@@ -268,6 +288,128 @@ class TradeConfirmOrders extends StatelessWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+}
+
+/// Compact post-order cash / holding impact summary shown on the Confirm screen.
+class _PostOrderImpactCard extends StatelessWidget {
+  const _PostOrderImpactCard({required this.orderConfirm});
+
+  final OrderConfirmHolder orderConfirm;
+
+  @override
+  Widget build(BuildContext context) {
+    final isBuy = orderConfirm.sideType == SideType2.BUY;
+    final isSell = orderConfirm.sideType == SideType2.SELL;
+    if (!isBuy && !isSell) return const SizedBox.shrink();
+
+    final qty = int.tryParse(orderConfirm.qty?.trim() ?? '') ?? 0;
+    final price = orderConfirm.price ?? 0.0;
+    final estAmount = price * qty;
+    final theme = Theme.of(context);
+    final isDark = context.isDark;
+    final posColor = QuoteUIHelper.positiveColor(context);
+    final negColor = QuoteUIHelper.negativeColor(context);
+
+    final rows = <({String label, String value, Color? valueColor})>[];
+
+    if (isBuy && Get.isRegistered<HomeController>()) {
+      final balance = Get.find<HomeController>().userBalanceData?.amount;
+      if (balance != null) {
+        final remaining = balance - estAmount;
+        rows.add((
+          label: 'Est. Remaining Cash',
+          value: 'BDT ${NumberFormatter.bdFormat(remaining)}',
+          valueColor: remaining < 0 ? negColor : null,
+        ));
+      }
+    }
+
+    if (isSell &&
+        orderConfirm.marketData != null &&
+        Get.isRegistered<PositionController>()) {
+      final posCon = Get.find<PositionController>();
+      final market = orderConfirm.marketData!;
+      final saleable = posCon.saleableQtyFor(market);
+      if (saleable > 0) {
+        final remainingPos = (saleable - qty).clamp(0, saleable);
+        rows.add((
+          label: 'Est. Remaining Pos',
+          value:
+              '${NumberFormatter.bdFormat(remainingPos, decimalPlaces: 0)} shares',
+          valueColor: null,
+        ));
+      }
+      final pos = posCon.positionFor(market);
+      final pnl = TradeExecutionHelper.computeSellPnlPreview(
+        sellPrice: price,
+        sellQty: qty,
+        avgCost: pos?.avgPrice ?? 0.0,
+      );
+      if (pnl != null) {
+        final isProfit = pnl.pnlAmount >= 0;
+        final sign = isProfit ? '+' : '';
+        rows.add((
+          label: 'Est. Realized P&L',
+          value:
+              '$sign${NumberFormatter.bdFormat(pnl.pnlAmount)} ($sign${pnl.pnlPercent.toStringAsFixed(2)}%)',
+          valueColor: isProfit ? posColor : negColor,
+        ));
+      }
+    }
+
+    if (rows.isEmpty) return const SizedBox.shrink();
+
+    return Container(
+      key: const Key('trade_confirm_impact_card'),
+      margin: const EdgeInsets.fromLTRB(AppDimens.space15, 10, AppDimens.space15, 2),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      decoration: BoxDecoration(
+        color: isDark
+            ? theme.colorScheme.surfaceContainerHigh.withValues(alpha: 0.45)
+            : theme.colorScheme.surfaceContainerLowest,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: context.borderSideColor.withValues(alpha: 0.55),
+          width: 0.8,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const SizedBox(height: 5),
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  rows[i].label,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 11.5,
+                    color: QuoteUIHelper.labelColor(context),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Flexible(
+                  child: Text(
+                    rows[i].value,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.end,
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w700,
+                      color: rows[i].valueColor ?? context.textColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
       ),
     );
   }

@@ -86,28 +86,32 @@ class TopShareView extends GetView<TopShareController> {
                           initialModel,
                         );
 
+                        final durationKey = controller
+                            .mapDurationToExtensionFormat(
+                              controller.activeDurationFilter,
+                            );
+
                         return SharedMarketListItem(
                           model: latestModel,
                           index: index,
                           viewMode: controller.currentViewMode,
-                          //  2. Controller theke public function call kora holo
+                          customAbsoluteChange: latestModel
+                              .getAbsoluteChangeByDuration(durationKey),
                           customPercentChange: latestModel.getChangeByDuration(
-                            controller.mapDurationToExtensionFormat(
-                              controller.activeDurationFilter,
-                            ),
+                            durationKey,
                           ),
                           onTap: () {
-                            // print("Top Share Tapped: ${latestModel.toJson()} ");
-                            Get.find<HomeController>().goBottomNabBarPage(
+                            final homeCon = Get.find<HomeController>();
+                            Get.back();
+                            homeCon.goBottomNabBarPage(
                               1,
                               latestModel.orderBook!,
                               sourceScope: ExchangeScope.topShare,
                               selectedMarket: latestModel,
                             );
-                            Get.find<HomeController>().loadComanyDividentEPS(
+                            homeCon.loadComanyDividentEPS(
                               '${latestModel.shortName}',
                             );
-                            Get.back();
                           },
                           // Long-press Buy/Sell dialog turned off (2026-12-14); swipe and Trade stay.
                           // onLongPress: () {

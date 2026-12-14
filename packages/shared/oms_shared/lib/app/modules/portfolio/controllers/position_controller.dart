@@ -39,6 +39,8 @@ class PositionController extends GetxController {
   List<PositionModel>? _indexedPositionsRef;
   Map<String, int> _saleableByIsin = const {};
   Map<String, int> _saleableByCode = const {};
+  Map<String, PositionModel> _positionByIsin = const {};
+  Map<String, PositionModel> _positionByCode = const {};
 
   /// True while waiting for the first position snapshot from the socket.
   bool get isPositionSnapshotPending => isLoading && positions.data == null;
@@ -56,23 +58,50 @@ class PositionController extends GetxController {
     if (data == null || data.isEmpty) {
       _saleableByIsin = const {};
       _saleableByCode = const {};
+      _positionByIsin = const {};
+      _positionByCode = const {};
       return;
     }
     final byIsin = <String, int>{};
     final byCode = <String, int>{};
+    final posByIsin = <String, PositionModel>{};
+    final posByCode = <String, PositionModel>{};
     for (final item in data) {
       final qty = item.sellablePosition ?? 0;
       final isin = _normalizeIsin(item.isin);
       if (isin.isNotEmpty) {
         byIsin[isin] = (byIsin[isin] ?? 0) + qty;
+        posByIsin.putIfAbsent(isin, () => item);
       }
       final code = _normalizeCode(item.securityCode);
       if (code.isNotEmpty) {
         byCode[code] = (byCode[code] ?? 0) + qty;
+        posByCode.putIfAbsent(code, () => item);
       }
     }
     _saleableByIsin = byIsin;
     _saleableByCode = byCode;
+    _positionByIsin = posByIsin;
+    _positionByCode = posByCode;
+  }
+
+  /// O(1) holding [PositionModel] for [market] (avgPrice, totalQty,
+  /// sellablePosition, realizedPnl), matched by normalized ISIN then symbol.
+  PositionModel? positionFor(MarketModel market) {
+    _ensurePositionIndexes();
+    final isin = _normalizeIsin(market.isinCode);
+    if (isin.isNotEmpty) {
+      final matched = _positionByIsin[isin];
+      if (matched != null) return matched;
+    }
+    for (final raw in [market.shortName, market.filterName, market.ticker]) {
+      final code = _normalizeCode(raw);
+      if (code.isNotEmpty) {
+        final matched = _positionByCode[code];
+        if (matched != null) return matched;
+      }
+    }
+    return null;
   }
 
   /// O(1) saleable quantity (`sellable_position`) for [market].

@@ -141,8 +141,8 @@ class _CustomTabWidgetState extends State<_CustomTabWidget>
             tabs: const [
               Tab(icon: Text("Position")),
               Tab(icon: Text("Order List")),
-              Tab(icon: Text("Account Summery")),
-              Tab(icon: Text("Order Summery")),
+              Tab(icon: Text("Account Summary")),
+              Tab(icon: Text("Order Summary")),
             ],
           ),
         ),

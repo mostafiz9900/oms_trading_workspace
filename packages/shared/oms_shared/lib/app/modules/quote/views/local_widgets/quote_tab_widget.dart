@@ -12,14 +12,52 @@ import 'market_depth_single_widget.dart';
 import 'quote_top_details_section.dart';
 import 'news_item_widget.dart';
 
-class QuoteTabWidget extends StatelessWidget {
+class QuoteTabWidget extends StatefulWidget {
   const QuoteTabWidget({super.key});
+
+  @override
+  State<QuoteTabWidget> createState() => _QuoteTabWidgetState();
+}
+
+class _QuoteTabWidgetState extends State<QuoteTabWidget> {
+  final ScrollController _nestedScrollController = ScrollController();
+  VoidCallback? _instrumentListenerDisposer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Get.isRegistered<HomeController>()) {
+      _instrumentListenerDisposer = Get.find<HomeController>().addListenerId(
+        'selectedInstrument',
+        _resetScrollOnInstrumentChange,
+      );
+    }
+  }
+
+  void _resetScrollOnInstrumentChange() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_nestedScrollController.hasClients) return;
+      final pos = _nestedScrollController.position;
+      if (pos.pixels > 0) {
+        _nestedScrollController.jumpTo(0);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _instrumentListenerDisposer?.call();
+    _nestedScrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
       child: NestedScrollView(
+        controller: _nestedScrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
         headerSliverBuilder: (context, innerBoxIsScrolled) {
           return [
             // ১. Top Header Section
@@ -113,33 +151,31 @@ class _NewsWidget extends StatelessWidget {
       builder: (homeCon) {
         // 👈 FIX: যদি লিস্ট খালি থাকে, তাহলে লোডারের বদলে মেসেজ দেখাবে
         if (homeCon.shownMarket.newsSingleItem.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.article_outlined,
-                    size: 40,
-                    color: Colors.grey.withAlpha(128),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "No news available at the moment",
-                    style: Get.context!.textTheme.bodyMedium?.copyWith(
-                      color: Colors.grey,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(20.0),
+            children: [
+              const SizedBox(height: 48),
+              Icon(
+                Icons.article_outlined,
+                size: 40,
+                color: Colors.grey.withAlpha(128),
               ),
-            ),
+              const SizedBox(height: 8),
+              Text(
+                "No news available at the moment",
+                style: Get.context!.textTheme.bodyMedium?.copyWith(
+                  color: Colors.grey,
+                ),
+                textAlign: TextAlign.center,
+              ),
+            ],
           );
         }
 
         // 👈 ডেটা থাকলে নরমালি লিস্ট দেখাবে
         return ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
           itemCount: homeCon.shownMarket.newsSingleItem.length,
           separatorBuilder: (_, _) => dividerWidget,

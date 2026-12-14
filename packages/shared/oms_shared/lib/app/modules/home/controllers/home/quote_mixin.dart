@@ -135,6 +135,7 @@ mixin QuoteMixin on HomeState {
     marketData = selected;
 
     if (instrumentChanged) {
+      clearOrderQtyFields();
       timeAndSales.clear();
       timeAndSalesHistory.clear();
       newsSingleItem.clear();
@@ -156,6 +157,7 @@ mixin QuoteMixin on HomeState {
   }
 
   void _clearSelectedInstrument() {
+    clearOrderQtyFields();
     marketData = MarketModel();
     company = null;
     isCompanyLoading = false;

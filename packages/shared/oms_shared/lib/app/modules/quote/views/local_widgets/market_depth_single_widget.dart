@@ -42,7 +42,7 @@ class MarketDepthSingleWidget extends StatelessWidget {
 
         return CustomScrollView(
           key: const PageStorageKey<String>('market_depth_scroll'),
-          physics: const BouncingScrollPhysics(),
+          physics: const AlwaysScrollableScrollPhysics(),
           slivers: [
             SliverToBoxAdapter(
               child: Column(

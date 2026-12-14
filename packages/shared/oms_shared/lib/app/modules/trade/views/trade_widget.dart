@@ -17,6 +17,7 @@ import '../../../data/services/exchange_service.dart';
 import 'local_widgets/trade_client_code_widget.dart';
 import 'local_widgets/bank_percentage_widget.dart';
 import 'local_widgets/market_depth_sticky_delegate.dart';
+import 'local_widgets/trade_guide_sheet.dart';
 import 'local_widgets/trade_order_bar.dart';
 import 'local_widgets/trade_order_form.dart';
 
@@ -74,6 +75,23 @@ class _TradeWidgetState extends State<TradeWidget> {
               children: [
                 // DSE | CSE; shows only for houses on both exchanges.
                 const ExchangeSwitcher(scope: ExchangeScope.quoteTrade),
+                const SizedBox(width: 2),
+                Tooltip(
+                  message: 'How to trade',
+                  child: InkWell(
+                    key: const Key('trade_appbar_guide_button'),
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: TradeGuideSheet.open,
+                    child: Padding(
+                      padding: const EdgeInsets.all(6),
+                      child: Icon(
+                        Icons.help_outline_rounded,
+                        size: 19,
+                        color: Theme.of(context).iconTheme.color,
+                      ),
+                    ),
+                  ),
+                ),
                 // Search icon: the picked stock opens in Details. Tapping the
                 // stock name (BankPercentageWidget) searches and stays here.
                 const AppbarRightSearchTapWidget(targetIndex: 1),

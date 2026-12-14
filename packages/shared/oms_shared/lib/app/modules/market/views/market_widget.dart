@@ -6,10 +6,12 @@ import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/app_config.dart';
 import '../../../core/values/assets.dart';
 import '../../../core/values/colors.dart';
+import '../../../core/values/constants.dart';
 import '../../../core/values/space.dart';
 import '../../../data/models/response/index_model.dart';
 import '../../../global_widgets/custom_app_bar.dart';
 import '../../../global_widgets/custom_drawer.dart';
+import '../../../global_widgets/visible_get_builder.dart';
 import '../../../global_widgets/exchange/exchange_switcher.dart';
 import '../../../data/services/exchange_service.dart';
 import '../../global_search/controllers/global_search_controller.dart';
@@ -74,11 +76,14 @@ class _MarketWidgetState extends State<MarketWidget> {
                   children: [
                     // DSE | CSE; shows only for houses on both exchanges.
                     const ExchangeSwitcher(scope: ExchangeScope.market),
-                    NotificationIcon(
-                      notificationCount: 0,
-                      onTap: () {
-                        Get.toNamed(Routes.ORDER_ALERT);
-                      },
+                    VisibleGetBuilder<HomeController>(
+                      id: AppConstants.orderAlertsUpdate,
+                      builder: (homeCon) => NotificationIcon(
+                        notificationCount: homeCon.orderAlertsList.length,
+                        onTap: () {
+                          Get.toNamed(Routes.ORDER_ALERT);
+                        },
+                      ),
                     ),
                     IconButton(
                       onPressed: () async {

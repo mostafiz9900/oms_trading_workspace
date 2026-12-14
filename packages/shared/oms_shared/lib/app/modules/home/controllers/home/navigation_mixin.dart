@@ -245,6 +245,7 @@ mixin HomeNavigationMixin on HomeState {
           final instrumentChanged =
               marketData.orderBook != selectedMarket.orderBook;
           if (instrumentChanged) {
+            clearOrderQtyFields();
             company = null;
             isCompanyLoading = (selectedMarket.shortName ?? '').trim().isNotEmpty;
             timeAndSales.clear();
@@ -304,6 +305,7 @@ mixin HomeNavigationMixin on HomeState {
             final instrumentChanged =
                 marketData.orderBook != selectedMarket.orderBook;
             if (instrumentChanged) {
+              clearOrderQtyFields();
               company = null;
               isCompanyLoading = (selectedMarket.shortName ?? '')
                   .trim()

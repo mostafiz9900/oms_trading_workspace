@@ -29,11 +29,13 @@ class GlobalSearchController extends GetxController {
   // 🚀 Service-কে কল করার শর্টকাট
   RecentSearchService get recentService => RecentSearchService.to;
 
-  // মেইন লাইভ ডাটা (stocks of the shown exchange; on DSE: marketList)
+  // মেইন লাইভ ডাটা (stocks of the shown exchange; includes Main PUBLIC + SME SPUBLIC)
   List<MarketModel> get _validHomeData {
     final rawList = Get.find<HomeController>().searchFeed.quotes
         .cast<MarketModel>();
-    return rawList.where((m) => m.group == "PUBLIC").toList();
+    return rawList
+        .where((m) => m.group == "PUBLIC" || m.group == "SPUBLIC")
+        .toList();
   }
 
   Worker? _exchangeWorker;
@@ -117,11 +119,14 @@ class GlobalSearchController extends GetxController {
     currentSearchQuery = query;
 
     final valid = _validHomeData;
-    final q = query.toLowerCase();
+    final q = query.trim().toLowerCase();
     filteredItems = valid.where((item) {
-      bool matchesSearch =
-          query.isEmpty || item.displayName.toLowerCase().contains(q);
-      return matchesSearch;
+      if (q.isEmpty) return true;
+      return item.displayName.toLowerCase().contains(q) ||
+          (item.fullName?.toLowerCase().contains(q) ?? false) ||
+          (item.sector?.toLowerCase().contains(q) ?? false) ||
+          (item.ticker?.toLowerCase().contains(q) ?? false) ||
+          (item.isinCode?.toLowerCase().contains(q) ?? false);
     }).toList();
     recentSearches = _liveRecent(valid);
 
@@ -155,16 +160,17 @@ class GlobalSearchController extends GetxController {
       return currentSortOrder == 'ASC' ? result : -result;
     });
 
-    if (query.isNotEmpty && currentSortCategory == 'A-Z') {
-      filteredItems.sort((a, b) {
-        final String nameA = a.displayName.toLowerCase();
-        final String nameB = b.displayName.toLowerCase();
-        final String q = query.toLowerCase();
+    if (q.isNotEmpty && currentSortCategory == 'A-Z') {
+      int rank(MarketModel m) {
+        final name = m.displayName.toLowerCase();
+        if (name == q) return 0;
+        if (name.startsWith(q)) return 1;
+        if (name.contains(q)) return 2;
+        if (m.fullName?.toLowerCase().contains(q) ?? false) return 3;
+        return 4;
+      }
 
-        if (nameA.startsWith(q) && !nameB.startsWith(q)) return -1;
-        if (!nameA.startsWith(q) && nameB.startsWith(q)) return 1;
-        return 0;
-      });
+      filteredItems.sort((a, b) => rank(a).compareTo(rank(b)));
     }
 
     update([

@@ -34,7 +34,7 @@ class TopShareController extends GetxController {
   static List<MarketModel> _topShareRows(List<MarketModel> all) => all
       .where(
         (m) =>
-            m.group == "PUBLIC" &&
+            (m.group == "PUBLIC" || m.group == "SPUBLIC") &&
             (m.board == "Main Board" || m.board == "Small Cap Board"),
       )
       .toList();

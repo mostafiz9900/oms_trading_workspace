@@ -4,13 +4,18 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:getxify/getxify.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
+import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
 import '../../../../core/utils/helpers/zero_price_input_formatter.dart';
 import '../../../../core/values/colors.dart';
 import '../../../../data/enums/app_enum.dart';
+import '../../../../data/models/response/position_response.dart';
 import '../../../../global_provider.dart';
+import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
+import '../../../portfolio/controllers/position_controller.dart';
 import '../../../quote/views/local_widgets/quote_ui_helper.dart';
+import '../../data/trade_execution_helper.dart';
 import 'trade_guide_content.dart';
 import 'trade_info_icon.dart';
 
@@ -157,6 +162,13 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
                 ),
             ],
           ),
+          const SizedBox(height: 5),
+
+          // Smart % allocation chips (Buy: % of Cash, Sell: % of Saleable Pos)
+          _AllocationPercentRow(con: _con),
+
+          // Live Sell P&L / Buy Avg-Down preview (0px height when idle or unheld)
+          _TradePositionImpactStrip(con: _con),
           const SizedBox(height: 7),
 
           // Advanced options: validity, type, min qty
@@ -685,6 +697,476 @@ class _AdvancedOptions extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Compact 1-tap `%` allocation chips (`25%`, `50%`, `75%`, `Max`) with a
+/// clear live capacity readout:
+/// - **BUY**: allocates `%` of available cash (`Bal`) at the entered (or live)
+///   unit price; shows `By Balance` and `Max: <N> sh` (or `qty / max sh (pct%)`).
+/// - **SELL**: allocates `%` of live saleable position (`Pos`); shows
+///   `By Saleable Pos` and `Max: <N> sh` (or `qty / max sh (pct%)`).
+///
+/// Subscribes only to `buy_sell_tab`, `selectedInstrument`, `user_balance_update`,
+/// `PositionController.saleableUpdateId`, and price/qty fields — never 500ms ticks.
+class _AllocationPercentRow extends StatelessWidget {
+  const _AllocationPercentRow({required this.con});
+
+  final HomeController con;
+
+  static const _presets = <({String label, String keyTag, double fraction})>[
+    (label: '25%', keyTag: '25', fraction: 0.25),
+    (label: '50%', keyTag: '50', fraction: 0.50),
+    (label: '75%', keyTag: '75', fraction: 0.75),
+    (label: 'Max', keyTag: '100', fraction: 1.0),
+  ];
+
+  void _applyAllocation({
+    required bool isBuy,
+    required double? enteredPrice,
+    required double unitPrice,
+    required int qty,
+  }) {
+    if (qty <= 0) return;
+
+    // On Buy, if the user cleared/zeroed price and we fell back to live LTP,
+    // populate the price field too so Order Value & Submit stay consistent.
+    if (isBuy &&
+        (enteredPrice == null || enteredPrice <= 0) &&
+        unitPrice > 0) {
+      con.onRowTapUpdatePrice(unitPrice);
+    }
+
+    final nextText = qty.toString();
+    con.qtyTextEditField.value = con.qtyTextEditField.value.copyWith(
+      text: nextText,
+      selection: TextSelection.collapsed(offset: nextText.length),
+      composing: TextRange.empty,
+    );
+    HapticFeedback.selectionClick();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return VisibleGetBuilder<HomeController>(
+      id: 'buy_sell_tab',
+      builder: (_) => VisibleGetBuilder<HomeController>(
+        id: 'selectedInstrument',
+        builder: (_) => VisibleGetBuilder<HomeController>(
+          id: 'user_balance_update',
+          builder: (_) {
+            if (!Get.isRegistered<PositionController>()) {
+              return _buildReactiveContent(context, saleableQty: 0);
+            }
+            return VisibleGetBuilder<PositionController>(
+              id: PositionController.saleableUpdateId,
+              builder: (posCon) => _buildReactiveContent(
+                context,
+                saleableQty: posCon.saleableQtyFor(con.marketData),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildReactiveContent(
+    BuildContext context, {
+    required int saleableQty,
+  }) {
+    return AnimatedBuilder(
+      animation: Listenable.merge([
+        con.tradPriceTextEditField,
+        con.qtyTextEditField,
+      ]),
+      builder: (context, _) {
+        final isDark = context.isDark;
+        final textTheme = Theme.of(context).textTheme;
+        final isBuy = con.buySellTabActive == SideType2.BUY;
+        final tint = isBuy ? TradeOrderForm.buyColor : TradeOrderForm.sellColor;
+        final negColor = QuoteUIHelper.negativeColor(context);
+        final mutedColor = _muted(context);
+
+        final enteredPrice = double.tryParse(
+          con.tradPriceTextEditField.text.trim().replaceAll(',', ''),
+        );
+        final unitPrice = TradeExecutionHelper.effectivePrice(
+          enteredPrice: enteredPrice,
+          market: con.marketData,
+        );
+        final availableCash = con.userBalanceData?.amount ?? 0.0;
+        final currentQty = int.tryParse(con.qtyTextEditField.text.trim()) ?? 0;
+
+        final maxAllocQty = TradeExecutionHelper.computeAllocationQty(
+          isBuy: isBuy,
+          fraction: 1.0,
+          availableCash: availableCash,
+          saleableQty: saleableQty,
+          unitPrice: unitPrice,
+          maxQty: TradeMixin.maxOrderQty,
+        );
+        final matchedFraction = TradeExecutionHelper.matchedAllocationFraction(
+          currentQty: currentQty,
+          isBuy: isBuy,
+          availableCash: availableCash,
+          saleableQty: saleableQty,
+          unitPrice: unitPrice,
+          maxQty: TradeMixin.maxOrderQty,
+        );
+        final usedPct = TradeExecutionHelper.allocationUsedPercent(
+          currentQty: currentQty,
+          maxAllocQty: maxAllocQty,
+        );
+
+        final sourceLabel = isBuy ? 'By Balance' : 'By Saleable Pos';
+        final String statusText;
+        final Color statusColor;
+        if (isBuy && unitPrice <= 0) {
+          statusText = 'Enter price';
+          statusColor = mutedColor;
+        } else if (isBuy && availableCash <= 0) {
+          statusText = 'No balance';
+          statusColor = mutedColor;
+        } else if (!isBuy && saleableQty <= 0) {
+          statusText = 'No saleable shares';
+          statusColor = mutedColor;
+        } else if (maxAllocQty <= 0) {
+          statusText = 'Max: 0 sh';
+          statusColor = mutedColor;
+        } else if (currentQty > maxAllocQty) {
+          final maxFmt = NumberFormatter.bdFormat(maxAllocQty, decimalPlaces: 0);
+          final curFmt = NumberFormatter.bdFormat(currentQty, decimalPlaces: 0);
+          statusText = '$curFmt / $maxFmt sh (${isBuy ? '> Bal' : '> Pos'})';
+          statusColor = negColor;
+        } else if (currentQty > 0 && usedPct != null) {
+          final maxFmt = NumberFormatter.bdFormat(maxAllocQty, decimalPlaces: 0);
+          final curFmt = NumberFormatter.bdFormat(currentQty, decimalPlaces: 0);
+          final pctLabel = usedPct >= 99.5
+              ? '100%'
+              : '${usedPct.round()}%';
+          statusText = '$curFmt / $maxFmt sh ($pctLabel)';
+          statusColor = tint;
+        } else {
+          final maxFmt = NumberFormatter.bdFormat(maxAllocQty, decimalPlaces: 0);
+          statusText = 'Max: $maxFmt sh';
+          statusColor = mutedColor;
+        }
+
+        final idleBg = tint.withValues(alpha: isDark ? 0.14 : 0.08);
+        final idleBorder = tint.withValues(alpha: isDark ? 0.35 : 0.28);
+        final disabledBg = context.tapBg.withValues(alpha: isDark ? 0.45 : 0.65);
+        final disabledBorder = context.borderColor.withValues(alpha: 0.45);
+        final disabledText = mutedColor.withValues(alpha: 0.45);
+
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Text(
+                  sourceLabel,
+                  key: const Key('trade_alloc_source_label'),
+                  maxLines: 1,
+                  style: textTheme.labelSmall?.copyWith(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w600,
+                    color: mutedColor,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    statusText,
+                    key: const Key('trade_alloc_status_text'),
+                    maxLines: 1,
+                    textAlign: TextAlign.end,
+                    overflow: TextOverflow.ellipsis,
+                    style: textTheme.labelSmall?.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: statusColor,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 3),
+            Row(
+              spacing: 5,
+              children: [
+                for (final preset in _presets)
+                  Expanded(
+                    child: Builder(
+                      builder: (context) {
+                        final presetQty =
+                            TradeExecutionHelper.computeAllocationQty(
+                              isBuy: isBuy,
+                              fraction: preset.fraction,
+                              availableCash: availableCash,
+                              saleableQty: saleableQty,
+                              unitPrice: unitPrice,
+                              maxQty: TradeMixin.maxOrderQty,
+                            );
+                        final enabled = presetQty > 0;
+                        final selected =
+                            enabled && matchedFraction == preset.fraction;
+
+                        return Semantics(
+                          button: true,
+                          enabled: enabled,
+                          selected: selected,
+                          label:
+                              '${preset.label} ($presetQty shares)',
+                          child: Material(
+                            color: !enabled
+                                ? disabledBg
+                                : selected
+                                    ? tint
+                                    : idleBg,
+                            shape: RoundedRectangleBorder(
+                              borderRadius: BorderRadius.circular(7),
+                              side: BorderSide(
+                                color: !enabled
+                                    ? disabledBorder
+                                    : selected
+                                        ? tint
+                                        : idleBorder,
+                                width: selected ? 1.1 : 0.8,
+                              ),
+                            ),
+                            clipBehavior: Clip.antiAlias,
+                            child: InkWell(
+                              key: ValueKey('trade_alloc_${preset.keyTag}'),
+                              onTap: enabled
+                                  ? () => _applyAllocation(
+                                        isBuy: isBuy,
+                                        enteredPrice: enteredPrice,
+                                        unitPrice: unitPrice,
+                                        qty: presetQty,
+                                      )
+                                  : null,
+                              child: Container(
+                                height: 26,
+                                alignment: Alignment.center,
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 4,
+                                ),
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    preset.label,
+                                    maxLines: 1,
+                                    style: textTheme.labelSmall?.copyWith(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w700,
+                                      color: !enabled
+                                          ? disabledText
+                                          : selected
+                                              ? Colors.white
+                                              : tint,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Zero-height-when-idle compact preview under Qty for held stocks:
+/// - SELL: shows `Avg <cost> • Est. P&L <+/-BDT> (<+/-%>)`
+/// - BUY: shows `Avg <current> → New Avg <projected>` (avg-down/up calculator)
+class _TradePositionImpactStrip extends StatelessWidget {
+  const _TradePositionImpactStrip({required this.con});
+
+  final HomeController con;
+
+  @override
+  Widget build(BuildContext context) {
+    return VisibleGetBuilder<HomeController>(
+      id: 'selectedInstrument',
+      builder: (home) {
+        return VisibleGetBuilder<HomeController>(
+          id: 'buy_sell_tab',
+          builder: (_) {
+            Widget buildPreview(PositionModel? pos) {
+              if (pos == null) return const SizedBox.shrink();
+              final avgCost = pos.avgPrice ?? 0.0;
+              final currentQty = pos.totalQty ?? pos.sellablePosition ?? 0;
+              if (avgCost <= 0) return const SizedBox.shrink();
+
+              return AnimatedBuilder(
+                animation: Listenable.merge([
+                  con.tradPriceTextEditField,
+                  con.qtyTextEditField,
+                ]),
+                builder: (context, _) {
+                  final qty =
+                      int.tryParse(con.qtyTextEditField.text.trim()) ?? 0;
+                  if (qty <= 0) return const SizedBox.shrink();
+
+                  final enteredPrice = double.tryParse(
+                    con.tradPriceTextEditField.text.trim(),
+                  );
+                  final unitPrice = TradeExecutionHelper.effectivePrice(
+                    enteredPrice: enteredPrice,
+                    market: con.marketData,
+                  );
+                  if (unitPrice <= 0) return const SizedBox.shrink();
+
+                  final isBuy = con.buySellTabActive == SideType2.BUY;
+                  final theme = Theme.of(context);
+                  final isDark = context.isDark;
+                  final posColor = QuoteUIHelper.positiveColor(context);
+                  final negColor = QuoteUIHelper.negativeColor(context);
+
+                  if (!isBuy) {
+                    final preview = TradeExecutionHelper.computeSellPnlPreview(
+                      sellPrice: unitPrice,
+                      sellQty: qty,
+                      avgCost: avgCost,
+                    );
+                    if (preview == null) return const SizedBox.shrink();
+                    final isProfit = preview.pnlAmount >= 0;
+                    final accent = isProfit ? posColor : negColor;
+                    final sign = isProfit ? '+' : '';
+                    return Padding(
+                      padding: const EdgeInsets.only(top: 5),
+                      child: Container(
+                        key: const Key('trade_sell_pnl_preview'),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: accent.withValues(alpha: isDark ? 0.16 : 0.08),
+                          borderRadius: BorderRadius.circular(7),
+                          border: Border.all(
+                            color: accent.withValues(alpha: 0.35),
+                            width: 0.7,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              isProfit
+                                  ? Icons.trending_up_rounded
+                                  : Icons.trending_down_rounded,
+                              size: 13.5,
+                              color: accent,
+                            ),
+                            const SizedBox(width: 5),
+                            Expanded(
+                              child: Text(
+                                'Avg ${NumberFormatter.bdFormat(avgCost)} • '
+                                'Est. P&L $sign${NumberFormatter.bdFormat(preview.pnlAmount)} '
+                                '($sign${preview.pnlPercent.toStringAsFixed(2)}%)',
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w700,
+                                  color: accent,
+                                  fontFeatures: const [
+                                    FontFeature.tabularFigures(),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
+
+                  final avgPreview = TradeExecutionHelper.computeBuyAvgPreview(
+                    buyPrice: unitPrice,
+                    buyQty: qty,
+                    currentQty: currentQty,
+                    currentAvg: avgCost,
+                  );
+                  if (avgPreview == null) return const SizedBox.shrink();
+                  final isAvgDown = avgPreview.delta <= 0;
+                  final accent = isAvgDown ? posColor : _accent(context);
+                  final deltaSign = avgPreview.delta > 0 ? '+' : '';
+
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 5),
+                    child: Container(
+                      key: const Key('trade_buy_avg_preview'),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 4,
+                      ),
+                      decoration: BoxDecoration(
+                        color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+                        borderRadius: BorderRadius.circular(7),
+                        border: Border.all(
+                          color: accent.withValues(alpha: 0.35),
+                          width: 0.7,
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.calculate_outlined,
+                            size: 13.5,
+                            color: accent,
+                          ),
+                          const SizedBox(width: 5),
+                          Expanded(
+                            child: Text(
+                              'Avg ${NumberFormatter.bdFormat(avgPreview.currentAvg)} → '
+                              'New Avg ${NumberFormatter.bdFormat(avgPreview.newAvg)} '
+                              '($deltaSign${avgPreview.delta.toStringAsFixed(2)})',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w700,
+                                color: accent,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              );
+            }
+
+            if (!Get.isRegistered<PositionController>()) {
+              return const SizedBox.shrink();
+            }
+            return VisibleGetBuilder<PositionController>(
+              id: PositionController.saleableUpdateId,
+              builder: (posCon) =>
+                  buildPreview(posCon.positionFor(home.marketData)),
+            );
+          },
+        );
+      },
     );
   }
 }

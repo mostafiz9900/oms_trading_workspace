@@ -479,6 +479,7 @@ abstract class HomeState extends SuperController {
   int? _parseNullableInt(String value);
   void setInitialPrice(double? reference);
   void clearAllFields();
+  void clearOrderQtyFields();
 
   /// A house on both exchanges with the CSE feed in its own service: this
   /// controller's feed is always DSE and is never cleared for CSE.

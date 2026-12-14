@@ -57,6 +57,8 @@ class CustomAppBar extends StatelessWidget implements PreferredSizeWidget {
       title: titleText != null
           ? Text(
               titleText!,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: Get.context!.textTheme.titleMedium?.copyWith(
                 fontSize: titleFontSize,
               ),

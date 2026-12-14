@@ -399,4 +399,25 @@ mixin TradeMixin on HomeState {
     qtyTextEditField.clear();
     minQtyTextEditField.clear();
   }
+
+  /// Resets quantity-related fields whenever the selected Trade instrument
+  /// changes so a quantity chosen for one stock never leaks onto another.
+  @override
+  void clearOrderQtyFields() {
+    try {
+      if (qtyTextEditField.text.isNotEmpty) {
+        qtyTextEditField.clear();
+      }
+      if (disclosedQtyTextEditField.text.isNotEmpty) {
+        disclosedQtyTextEditField.clear();
+      }
+      if (minQtyTextEditField.text.isNotEmpty) {
+        minQtyTextEditField.clear();
+      }
+      totalAmount = 0.0;
+      update(['total_amount_update']);
+    } catch (_) {
+      // Lightweight test doubles may leave late TextEditingControllers unset.
+    }
+  }
 }

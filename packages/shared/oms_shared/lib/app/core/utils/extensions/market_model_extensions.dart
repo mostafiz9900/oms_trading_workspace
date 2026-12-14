@@ -52,6 +52,25 @@ extension MarketModelExtensions on MarketModel {
   double get distanceTo52WeekHigh => _quote.distanceTo52WeekHigh;
   double getChangeByDuration(String duration) =>
       _quote.getChangeByDuration(duration);
+
+  /// Absolute price change for [duration] (`1D`, `1W`, `2W`, `1M`, `6M`, `1Y`).
+  double getAbsoluteChangeByDuration(String duration) {
+    switch (duration) {
+      case '1W':
+        return ch1w ?? 0.0;
+      case '2W':
+        return ch2w ?? 0.0;
+      case '1M':
+        return ch1m ?? 0.0;
+      case '6M':
+        return ch6m ?? 0.0;
+      case '1Y':
+        return ch1y ?? 0.0;
+      case '1D':
+      default:
+        return absoluteChange;
+    }
+  }
   String get displayName => _quote.displayName;
   double calculatePercentageChange() => _quote.calculatePercentageChange();
   double getVolumeByDuration(String duration) =>

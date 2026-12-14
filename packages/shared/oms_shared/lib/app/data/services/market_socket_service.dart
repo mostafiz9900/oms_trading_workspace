@@ -43,7 +43,7 @@ class MarketSocketService extends GetxService {
           final filtered = _marketMap.values
               .where(
                 (m) =>
-                    m.group == "PUBLIC" &&
+                    (m.group == "PUBLIC" || m.group == "SPUBLIC") &&
                     (m.board == "Main Board" || m.board == "Small Cap Board"),
               )
               .toList();

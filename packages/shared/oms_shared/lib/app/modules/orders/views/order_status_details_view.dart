@@ -63,8 +63,8 @@ class OrderStatusDetailsView extends StatelessWidget {
                     dividerWidget,
                     AppSpace.spaceH10,
                     _TitleAndValueRowWidget(
-                      title: 'Exec Qty',
-                      value: '${order.sentQty ?? 0.0}',
+                      title: 'Sent Qty',
+                      value: '${order.sentQty ?? 0}',
                     ),
                     AppSpace.spaceH10,
                     dividerWidget,
@@ -77,8 +77,22 @@ class OrderStatusDetailsView extends StatelessWidget {
                     dividerWidget,
                     AppSpace.spaceH10,
                     _TitleAndValueRowWidget(
-                      title: 'Cum Qty',
-                      value: '${order.cumQty ?? 0.0}',
+                      title: 'Exec / Cum Qty',
+                      value: '${order.cumQty ?? 0}',
+                    ),
+                    AppSpace.spaceH10,
+                    dividerWidget,
+                    AppSpace.spaceH10,
+                    _TitleAndValueRowWidget(
+                      title: 'Leaves Qty',
+                      value: '${order.leavesQty ?? 0}',
+                    ),
+                    AppSpace.spaceH10,
+                    dividerWidget,
+                    AppSpace.spaceH10,
+                    _TitleAndValueRowWidget(
+                      title: 'Avg Price',
+                      value: '${order.avgPx ?? 0.0}',
                     ),
                     AppSpace.spaceH10,
                     dividerWidget,
@@ -115,6 +129,16 @@ class OrderStatusDetailsView extends StatelessWidget {
                       title: 'Status',
                       value: order.status ?? "",
                     ),
+                    if ((order.rejectionReason?.toString().trim() ?? '')
+                        .isNotEmpty) ...[
+                      AppSpace.spaceH10,
+                      dividerWidget,
+                      AppSpace.spaceH10,
+                      _TitleAndValueRowWidget(
+                        title: 'Rejection Reason',
+                        value: order.rejectionReason.toString().trim(),
+                      ),
+                    ],
                     AppSpace.spaceH10,
                     dividerWidget,
                     AppSpace.spaceH10,
