@@ -1,5 +1,6 @@
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/helpers/formatter_helper.dart';
+import '../../../../core/values/colors.dart';
 import '../../../../core/values/storage.dart';
 import '../../../../data/services/socket_db_service.dart';
 import '../../../../data/services/storage_service.dart';
@@ -7,6 +8,7 @@ import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
 import '../../../portfolio/controllers/position_controller.dart';
 import '../../../quote/views/local_widgets/quote_ui_helper.dart';
+import 'trade_guide_sheet.dart';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
@@ -16,6 +18,9 @@ class TradeClientCodeWidget extends StatelessWidget {
 
   /// Stable key for widget tests verifying the live saleable position text.
   static const Key saleableQtyKey = Key('trade_saleable_qty');
+
+  /// Opens the "How to trade" guide (key for tests).
+  static const Key guideButtonKey = Key('trade_guide_button');
 
   String _formatBalance(dynamic rawAmount) {
     final value = double.tryParse('$rawAmount') ?? 0.0;
@@ -39,7 +44,13 @@ class TradeClientCodeWidget extends StatelessWidget {
     return GetBuilder<HomeController>(
       id: 'user_balance_update',
       builder: (homeConBalance) {
-        if (homeConBalance.userBalanceData == null) return const SizedBox();
+        // No balance yet: the card stays hidden, the guide stays reachable.
+        if (homeConBalance.userBalanceData == null) {
+          return const Align(
+            alignment: Alignment.centerRight,
+            child: _GuideButton(compact: true),
+          );
+        }
 
         final clientCode =
             homeConBalance.userInfo.userDetail?.investorCode
@@ -152,12 +163,75 @@ class TradeClientCodeWidget extends StatelessWidget {
                       ],
                     ),
                   ),
+                  // Container(
+                  //   width: 1,
+                  //   margin: const EdgeInsets.only(
+                  //     left: 8,
+                  //     right: 4,
+                  //     top: 2,
+                  //     bottom: 2,
+                  //   ),
+                  //   color: context.borderSideColor.withValues(alpha: 0.6),
+                  // ),
+                  // const _GuideButton(),
                 ],
               ),
             ),
           ),
         );
       },
+    );
+  }
+}
+
+/// "Guide": opens the step-by-step "How to trade" manual.
+class _GuideButton extends StatelessWidget {
+  const _GuideButton({this.compact = false});
+
+  /// One line ("How to trade"), used while the account card is hidden.
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) {
+    final accent = ColorConstants.secondaryColorLight;
+    final label = Theme.of(context).textTheme.labelSmall
+        ?.copyWith(fontSize: 10.5, fontWeight: FontWeight.w700, color: accent);
+    return Semantics(
+      button: true,
+      label: 'How to trade guide',
+      child: InkWell(
+        key: TradeClientCodeWidget.guideButtonKey,
+        borderRadius: BorderRadius.circular(8),
+        onTap: TradeGuideSheet.open,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+          child: compact
+              ? Row(
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 4,
+                  children: [
+                    Icon(Icons.menu_book_rounded, size: 15, color: accent),
+                    Text('How to trade', style: label),
+                  ],
+                )
+              : Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  mainAxisSize: MainAxisSize.min,
+                  spacing: 2,
+                  children: [
+                    Icon(Icons.menu_book_rounded, size: 18, color: accent),
+                    // At most 48 px wide: a large phone font shrinks the label.
+                    ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 48),
+                      child: FittedBox(
+                        fit: BoxFit.scaleDown,
+                        child: Text('Guide', maxLines: 1, style: label),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
     );
   }
 }
@@ -210,11 +284,7 @@ class _SaleablePositionRow extends StatelessWidget {
             }
             final qty = posCon.saleableQtyFor(homeCon.marketData);
             final formatted = NumberFormatter.bdFormat(qty, decimalPlaces: 0);
-            return _buildRow(
-              theme,
-              valueText: formatted,
-              hasHoldings: qty > 0,
-            );
+            return _buildRow(theme, valueText: formatted, hasHoldings: qty > 0);
           },
         );
       },
@@ -231,11 +301,7 @@ class _SaleablePositionRow extends StatelessWidget {
         : theme.textTheme.bodySmall?.color?.withValues(alpha: 0.7);
     return Row(
       children: [
-        Icon(
-          Icons.inventory_2_outlined,
-          size: 13.5,
-          color: accentColor,
-        ),
+        Icon(Icons.inventory_2_outlined, size: 13.5, color: accentColor),
         const SizedBox(width: 5),
         Text('Pos:', style: mutedLabelStyle),
         const SizedBox(width: 4),

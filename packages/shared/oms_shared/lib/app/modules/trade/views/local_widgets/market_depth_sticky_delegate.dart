@@ -10,6 +10,8 @@ import '../../../../data/models/response/market_depth_model.dart'
     show MarketDepthModel;
 
 import '../../../quote/views/local_widgets/market_depth_single_widget.dart';
+import 'trade_guide_content.dart';
+import 'trade_info_icon.dart';
 
 // 🟢 Delegate এবং Table আগের মতোই থাকবে
 class MarketDepthStickyDelegate extends SliverPersistentHeaderDelegate {
@@ -142,9 +144,8 @@ class _QytPriceTableWidget extends StatelessWidget {
                       ? BidRowItem(
                           model: buys[index],
                           maxQty: maxBuyQty,
-                          onTap: () => homeController.onRowTapUpdatePrice(
-                            buys[index].p,
-                          ),
+                          onTap: () =>
+                              homeController.onRowTapUpdatePrice(buys[index].p),
                         )
                       : const SizedBox.shrink(),
                 ),
@@ -220,13 +221,22 @@ class _QytPriceTableWidget extends StatelessWidget {
                               fontSize: 11.5,
                             ),
                           ),
-                          Text(
-                            "Bid",
-                            style: TextStyle(
-                              color: ColorConstants.blueColor,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 11.5,
-                            ),
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              const TradeInfoIcon(
+                                topic: TradeGuideTopic.depth,
+                                size: 13,
+                              ),
+                              Text(
+                                "Bid",
+                                style: TextStyle(
+                                  color: ColorConstants.blueColor,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 11.5,
+                                ),
+                              ),
+                            ],
                           ),
                         ],
                       ),

@@ -11,6 +11,8 @@ import '../../../../data/enums/app_enum.dart';
 import '../../../../global_provider.dart';
 import '../../../home/controllers/home_controller.dart';
 import '../../../quote/views/local_widgets/quote_ui_helper.dart';
+import 'trade_guide_content.dart';
+import 'trade_info_icon.dart';
 
 /// Trade order form: side, order type, price, quantity,
 /// disclosed qty and advanced options (validity, type, min qty). Order value
@@ -92,6 +94,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
             id: 'trade_dropdowns',
             builder: (con) => _Labeled(
               label: 'Order type',
+              info: TradeGuideTopic.orderType,
               child: _ChoiceSegment(
                 options: _options(orderTypeProvider),
                 selected: con.selectOrderType,
@@ -104,6 +107,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
           // Price
           _Labeled(
             label: 'Price (BDT)',
+            info: TradeGuideTopic.price,
             child: _PriceStepper(con: _con),
           ),
           const SizedBox(height: 6),
@@ -116,6 +120,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
               Expanded(
                 child: _Labeled(
                   label: 'Quantity',
+                  info: TradeGuideTopic.quantity,
                   child: _NumberField(
                     key: TradeOrderForm.qtyFieldKey,
                     controller: _con.qtyTextEditField,
@@ -126,6 +131,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
               Expanded(
                 child: _Labeled(
                   label: 'Disclosed qty',
+                  info: TradeGuideTopic.quantity,
                   optional: true,
                   child: _NumberField(
                     key: TradeOrderForm.disclosedQtyFieldKey,
@@ -172,6 +178,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
                 children: [
                   _Labeled(
                     label: 'Validity',
+                    info: TradeGuideTopic.advanced,
                     child: _ChoiceSegment(
                       options: _options(validityProvider),
                       selected: con.selectValidity,
@@ -180,6 +187,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
                   ),
                   _Labeled(
                     label: 'Type',
+                    info: TradeGuideTopic.advanced,
                     child: _ChoiceSegment(
                       options: _options(typeProvider),
                       selected: con.selectType,
@@ -188,6 +196,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
                   ),
                   _Labeled(
                     label: 'Min qty',
+                    info: TradeGuideTopic.advanced,
                     optional: true,
                     child: _NumberField(
                       key: TradeOrderForm.minQtyFieldKey,
@@ -225,11 +234,15 @@ class _Labeled extends StatelessWidget {
     required this.label,
     required this.child,
     this.optional = false,
+    this.info,
   });
 
   final String label;
   final Widget child;
   final bool optional;
+
+  /// Topic of the ⓘ after the label (none when null).
+  final TradeGuideTopic? info;
 
   @override
   Widget build(BuildContext context) {
@@ -238,30 +251,39 @@ class _Labeled extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       spacing: 2.5,
       children: [
-        Text.rich(
-          TextSpan(
-            text: label,
-            style: style?.copyWith(
-              fontSize: 11,
-              fontWeight: FontWeight.w600,
-              color: _muted(context),
-            ),
-            children: [
-              if (optional)
-                TextSpan(
-                  text: '  optional',
-                  style: style?.copyWith(
-                    fontSize: 10.5,
-                    color: context.textColor.withValues(alpha: 0.4),
-                  ),
-                ),
-            ],
-          ),
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
+        Row(
+          children: [
+            Flexible(child: _labelText(context, style)),
+            if (info != null) TradeInfoIcon(topic: info!, size: 13),
+          ],
         ),
         child,
       ],
+    );
+  }
+
+  Widget _labelText(BuildContext context, TextStyle? style) {
+    return Text.rich(
+      TextSpan(
+        text: label,
+        style: style?.copyWith(
+          fontSize: 11,
+          fontWeight: FontWeight.w600,
+          color: _muted(context),
+        ),
+        children: [
+          if (optional)
+            TextSpan(
+              text: '  optional',
+              style: style?.copyWith(
+                fontSize: 10.5,
+                color: context.textColor.withValues(alpha: 0.4),
+              ),
+            ),
+        ],
+      ),
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
     );
   }
 }

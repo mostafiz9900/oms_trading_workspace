@@ -11,6 +11,8 @@ import '../../../../global_widgets/custom_button.dart';
 import '../../../home/controllers/home_controller.dart';
 import '../../../quote/views/local_widgets/quote_ui_helper.dart';
 import 'trade_confirm_order.dart';
+import 'trade_guide_content.dart';
+import 'trade_info_icon.dart';
 import 'trade_order_form.dart';
 
 /// Bottom bar of the Trade page, always visible: order value and the
@@ -70,13 +72,24 @@ class TradeOrderBar extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 spacing: 1,
                 children: [
-                  Text(
-                    'Order value',
-                    maxLines: 1,
-                    style: textTheme.bodySmall?.copyWith(
-                      fontSize: 10.5,
-                      color: QuoteUIHelper.labelColor(context),
-                    ),
+                  Row(
+                    children: [
+                      Flexible(
+                        child: Text(
+                          'Order value',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: textTheme.bodySmall?.copyWith(
+                            fontSize: 10.5,
+                            color: QuoteUIHelper.labelColor(context),
+                          ),
+                        ),
+                      ),
+                      const TradeInfoIcon(
+                        topic: TradeGuideTopic.review,
+                        size: 12.5,
+                      ),
+                    ],
                   ),
                   FittedBox(
                     fit: BoxFit.scaleDown,

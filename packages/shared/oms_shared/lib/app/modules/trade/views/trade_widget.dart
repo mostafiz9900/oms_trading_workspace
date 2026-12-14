@@ -126,9 +126,8 @@ class _TradeWidgetState extends State<TradeWidget> {
                               pinned: true,
                               delegate: MarketDepthStickyDelegate(
                                 homeController: depthCon,
-                                backgroundColor: Theme.of(
-                                  context,
-                                ).scaffoldBackgroundColor,
+                                backgroundColor: Theme.of(context)
+                                    .scaffoldBackgroundColor,
                               ),
                             );
                           },

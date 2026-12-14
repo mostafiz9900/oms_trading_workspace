@@ -124,11 +124,11 @@ class BankPercentageWidget extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Expanded(
-                      flex: 6,
+                      flex: 12,
                       child: Row(
                         children: [
                           Flexible(
-                            flex: 3,
+                            flex: 8,
                             child: Text(
                               titleText,
                               maxLines: 1,
