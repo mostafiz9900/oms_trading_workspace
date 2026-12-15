@@ -202,7 +202,7 @@ void main() {
         );
         await tester.pumpAndSettle();
 
-        expect(find.text('Holdings (2)'), findsOneWidget);
+        expect(find.byKey(const Key('position_search_field')), findsOneWidget);
         expect(find.text('GP'), findsOneWidget);
         expect(find.text('ROBI'), findsOneWidget);
         // Compact view renders via SliverList directly inside CustomScrollView

@@ -1,14 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:getxify/getxify.dart';
+import 'package:broker_config/broker_config.dart' show StockExchange;
 import 'package:intl/intl.dart';
 
 import '../../../core/utils/extensions/app_context.dart';
+import '../../../core/values/app_config.dart';
 import '../../../core/values/constants.dart';
 import '../../../data/models/response/market_model.dart';
 import '../../../data/models/response/order_alert_model.dart';
 import '../../../data/services/cse_market_service.dart';
-import '../../../data/services/exchange_service.dart';
 import '../../../global_widgets/custom_app_bar.dart';
 import '../../../global_widgets/empty_widget.dart';
 import '../../home/controllers/home_controller.dart';
@@ -311,8 +312,10 @@ class OrderAlertView extends HookWidget {
     final sym = alert.symbol?.trim().toUpperCase() ?? '';
     if (sym.isEmpty) return;
 
+    // The stock's own exchange: the DSE list first, then the CSE feed. Quote
+    // and Trade switch to it, so an order is never sent to the other one.
     MarketModel? match;
-    var scope = ExchangeScope.market;
+    var exchange = StockExchange.dse;
     for (final m in homeCon.marketList) {
       if ((m.shortName ?? '').trim().toUpperCase() == sym &&
           m.orderBook != null) {
@@ -325,7 +328,7 @@ class OrderAlertView extends HookWidget {
         if ((m.shortName ?? '').trim().toUpperCase() == sym &&
             m.orderBook != null) {
           match = m;
-          scope = ExchangeScope.quoteTrade;
+          exchange = StockExchange.cse;
           break;
         }
       }
@@ -337,8 +340,9 @@ class OrderAlertView extends HookWidget {
     homeCon.goBottomNabBarPage(
       1,
       match.orderBook!,
-      sourceScope: scope,
       selectedMarket: match,
+      // Single-exchange houses keep the only exchange they have.
+      targetExchange: AppConfig.hasBothExchanges ? exchange : null,
     );
     homeCon.loadComanyDividentEPS(match.shortName ?? sym);
   }
@@ -365,7 +369,9 @@ class OrderAlertView extends HookWidget {
 
   Color _getStatusColor(String? status, {required bool isDark}) {
     final st = status?.toUpperCase() ?? '';
-    if (st == 'NEW') return isDark ? Colors.lightBlueAccent : Colors.blue.shade700;
+    if (st == 'NEW') {
+      return isDark ? Colors.lightBlueAccent : Colors.blue.shade700;
+    }
     if (st == 'FILLED' || st == 'TRADE') {
       return isDark ? Colors.greenAccent.shade400 : Colors.green.shade700;
     }

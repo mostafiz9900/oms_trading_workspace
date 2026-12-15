@@ -46,6 +46,19 @@ class _TradeWidgetState extends State<TradeWidget> {
       if (!posCon.isInitialized) {
         posCon.initializePosition();
       }
+      if (Get.isRegistered<HomeController>()) {
+        final homeCon = Get.find<HomeController>();
+        if (!homeCon.isOrderConfirmConnected &&
+            !homeCon.isLoadingUserOrder &&
+            (homeCon.userOrder.data?.isEmpty ?? true) &&
+            homeCon.userOrderList.isEmpty) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!homeCon.isClosed && !homeCon.isOrderConfirmConnected) {
+              homeCon.getUserOrder();
+            }
+          });
+        }
+      }
     }
   }
 

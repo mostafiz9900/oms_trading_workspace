@@ -74,3 +74,14 @@
 - **Decision** (user, 2026-12-06): CA root pinning in Dart (`SecurityContext(withTrustedRoots: false)` + roots in `broker_config/lib/src/tls_pinning.dart`) for every Dio client and WebSocket (`TlsPinning` in `oms_shared/lib/app/data/api/`). Per house + env via `OMS_TLS_PINNING` (off default / enforce) and `OMS_TLS_PINNED_CAS` (default `isrg,gts`). Off = byte-for-byte old path (Dio adapter untouched, `WebSocketChannel.connect`).
 - **Reason**: survives the 90-day renewals; pins are Dart, so a Shorebird patch can change them; UAT first, prod after `make check-pins` + a device test.
 - **Tradeoffs**: trusts any certificate from Let's Encrypt / Google Trust Services (not only ours); a server moved to another CA goes dark for that house until a patch → server team must warn first.
+
+## Trade order price & open items (2026-12-15, user)
+- Market / Market At Based (final, 2026-12-15): no price input and no price shown on the Trade
+  page; BUY sends the best buy price (lowest ask), SELL the best sell price (highest bid) from the
+  depth, 0 when none; reference-price code kept commented. Limit unchanged.
+- Trade tab entry resets the price to the live price: keep as is (intended).
+- Order alert opens the stock on its own exchange (DSE/CSE): fixed.
+- On hold: Validity/Type not sent (`timeInForce: "0"` hard-coded); session right after a
+  DSE→CSE switch; CSE trader code on cseOnly; TradeWidget `getUserOrder` loading flag.
+- DSE depth showing the previous stock: proven by test, fix proposed, waiting for OK.
+- `bestBuyPrice`/`bestSellPrice` are printed in `orderConfirmSubmitted`.

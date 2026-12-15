@@ -146,7 +146,10 @@ class TradeOrderBar extends StatelessWidget {
     final disclosedText = con.disclosedQtyTextEditField.text.trim();
     final minQtyText = con.minQtyTextEditField.text.trim();
     final qty = int.tryParse(qtyText) ?? 0;
-    final price = double.tryParse(priceText) ?? 0.0;
+    // Not a Limit order: no price input (hidden); the best price from the
+    // depth is used, 0 when the depth has none.
+    final auto = con.autoOrderPrice;
+    final price = auto ?? (double.tryParse(priceText) ?? 0.0);
     final disclosedQty = int.tryParse(disclosedText) ?? 0;
     final minQty = int.tryParse(minQtyText) ?? 0;
 
@@ -163,7 +166,7 @@ class TradeOrderBar extends StatelessWidget {
     } else if (qty <= 0) {
       // Empty, 0 or not a number.
       Helpers.snackbarForErorr2(bodyText: 'Input qty');
-    } else if (price <= 0) {
+    } else if (auto == null && price <= 0) {
       // Empty, 0 / 0.0 / 0.00 or not a number.
       Helpers.snackbarForErorr2(bodyText: 'Input price');
     } else if (disclosedQty > 0 && qty < disclosedQty) {

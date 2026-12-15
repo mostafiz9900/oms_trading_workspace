@@ -109,13 +109,24 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
           ),
           const SizedBox(height: 6),
 
-          // Price
-          _Labeled(
-            label: 'Price (BDT)',
-            info: TradeGuideTopic.price,
-            child: _PriceStepper(con: _con),
+          // Price: only for a Limit order (BUY or SELL). Other order types
+          // need no price input (the best price from the depth is sent).
+          GetBuilder<HomeController>(
+            id: 'buy_sell_tab',
+            builder: (_) => GetBuilder<HomeController>(
+              id: 'trade_dropdowns',
+              builder: (con) => con.autoOrderPrice != null
+                  ? const SizedBox.shrink()
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 6),
+                      child: _Labeled(
+                        label: 'Price (BDT)',
+                        info: TradeGuideTopic.price,
+                        child: _PriceStepper(con: con),
+                      ),
+                    ),
+            ),
           ),
-          const SizedBox(height: 6),
 
           // Quantity + disclosed quantity
           Row(
@@ -732,9 +743,7 @@ class _AllocationPercentRow extends StatelessWidget {
 
     // On Buy, if the user cleared/zeroed price and we fell back to live LTP,
     // populate the price field too so Order Value & Submit stay consistent.
-    if (isBuy &&
-        (enteredPrice == null || enteredPrice <= 0) &&
-        unitPrice > 0) {
+    if (isBuy && (enteredPrice == null || enteredPrice <= 0) && unitPrice > 0) {
       con.onRowTapUpdatePrice(unitPrice);
     }
 
@@ -796,6 +805,8 @@ class _AllocationPercentRow extends StatelessWidget {
           enteredPrice: enteredPrice,
           market: con.marketData,
         );
+        // Backend already includes intraday buying power in `amount` when
+        // enabled — never add `intradayAmount` on top.
         final availableCash = con.userBalanceData?.amount ?? 0.0;
         final currentQty = int.tryParse(con.qtyTextEditField.text.trim()) ?? 0;
 
@@ -836,27 +847,36 @@ class _AllocationPercentRow extends StatelessWidget {
           statusText = 'Max: 0 sh';
           statusColor = mutedColor;
         } else if (currentQty > maxAllocQty) {
-          final maxFmt = NumberFormatter.bdFormat(maxAllocQty, decimalPlaces: 0);
+          final maxFmt = NumberFormatter.bdFormat(
+            maxAllocQty,
+            decimalPlaces: 0,
+          );
           final curFmt = NumberFormatter.bdFormat(currentQty, decimalPlaces: 0);
           statusText = '$curFmt / $maxFmt sh (${isBuy ? '> Bal' : '> Pos'})';
           statusColor = negColor;
         } else if (currentQty > 0 && usedPct != null) {
-          final maxFmt = NumberFormatter.bdFormat(maxAllocQty, decimalPlaces: 0);
+          final maxFmt = NumberFormatter.bdFormat(
+            maxAllocQty,
+            decimalPlaces: 0,
+          );
           final curFmt = NumberFormatter.bdFormat(currentQty, decimalPlaces: 0);
-          final pctLabel = usedPct >= 99.5
-              ? '100%'
-              : '${usedPct.round()}%';
+          final pctLabel = usedPct >= 99.5 ? '100%' : '${usedPct.round()}%';
           statusText = '$curFmt / $maxFmt sh ($pctLabel)';
           statusColor = tint;
         } else {
-          final maxFmt = NumberFormatter.bdFormat(maxAllocQty, decimalPlaces: 0);
+          final maxFmt = NumberFormatter.bdFormat(
+            maxAllocQty,
+            decimalPlaces: 0,
+          );
           statusText = 'Max: $maxFmt sh';
           statusColor = mutedColor;
         }
 
         final idleBg = tint.withValues(alpha: isDark ? 0.14 : 0.08);
         final idleBorder = tint.withValues(alpha: isDark ? 0.35 : 0.28);
-        final disabledBg = context.tapBg.withValues(alpha: isDark ? 0.45 : 0.65);
+        final disabledBg = context.tapBg.withValues(
+          alpha: isDark ? 0.45 : 0.65,
+        );
         final disabledBorder = context.borderColor.withValues(alpha: 0.45);
         final disabledText = mutedColor.withValues(alpha: 0.45);
 
@@ -919,22 +939,21 @@ class _AllocationPercentRow extends StatelessWidget {
                           button: true,
                           enabled: enabled,
                           selected: selected,
-                          label:
-                              '${preset.label} ($presetQty shares)',
+                          label: '${preset.label} ($presetQty shares)',
                           child: Material(
                             color: !enabled
                                 ? disabledBg
                                 : selected
-                                    ? tint
-                                    : idleBg,
+                                ? tint
+                                : idleBg,
                             shape: RoundedRectangleBorder(
                               borderRadius: BorderRadius.circular(7),
                               side: BorderSide(
                                 color: !enabled
                                     ? disabledBorder
                                     : selected
-                                        ? tint
-                                        : idleBorder,
+                                    ? tint
+                                    : idleBorder,
                                 width: selected ? 1.1 : 0.8,
                               ),
                             ),
@@ -943,11 +962,11 @@ class _AllocationPercentRow extends StatelessWidget {
                               key: ValueKey('trade_alloc_${preset.keyTag}'),
                               onTap: enabled
                                   ? () => _applyAllocation(
-                                        isBuy: isBuy,
-                                        enteredPrice: enteredPrice,
-                                        unitPrice: unitPrice,
-                                        qty: presetQty,
-                                      )
+                                      isBuy: isBuy,
+                                      enteredPrice: enteredPrice,
+                                      unitPrice: unitPrice,
+                                      qty: presetQty,
+                                    )
                                   : null,
                               child: Container(
                                 height: 26,
@@ -966,8 +985,8 @@ class _AllocationPercentRow extends StatelessWidget {
                                       color: !enabled
                                           ? disabledText
                                           : selected
-                                              ? Colors.white
-                                              : tint,
+                                          ? Colors.white
+                                          : tint,
                                       fontFeatures: const [
                                         FontFeature.tabularFigures(),
                                       ],

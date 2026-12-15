@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
+import 'package:oms_shared/app/data/models/response/market_model.dart';
 import 'package:oms_shared/app/data/models/response/order_summary_model.dart';
 import 'package:oms_shared/app/data/repositories/home_repository.dart';
 import 'package:oms_shared/app/data/services/market_socket_service.dart';
@@ -279,6 +280,67 @@ void main() {
     await tester.pump();
 
     expect(find.text('No executions today'), findsOneWidget);
+    await finish(tester);
+  });
+
+  testWidgets('search, sort toggle, and tap row navigates to stock details', (
+    tester,
+  ) async {
+    await pump(tester);
+    final home = Get.find<HomeController>();
+    home.marketList.assignAll([
+      const MarketModel(
+        orderBook: 505,
+        shortName: 'BEXIMCO',
+        group: 'PUBLIC',
+        last: 115.0,
+      ),
+    ]);
+    final uat = _uatData();
+    showData(
+      OrderSummaryData(
+        summary: uat.summary,
+        clientOrders: [
+          uat.clientOrders![1],
+          ClientOrder(
+            clientCode: '00007',
+            symbol: 'BEXIMCO',
+            buyExecQty: 10,
+            sellExecQty: 0,
+            buyExecVal: 1149,
+            sellExecVal: 0,
+            buyAvgPx: 114.9,
+            sellAvgPx: 0,
+            netExecVal: -1149,
+          ),
+        ],
+      ),
+    );
+    await tester.pump();
+
+    expect(find.byKey(const Key('order_summary_search_field')), findsOneWidget);
+    expect(find.byKey(const Key('order_summary_sort_toggle')), findsOneWidget);
+
+    await tester.enterText(
+      find.byKey(const Key('order_summary_search_field')),
+      'bex',
+    );
+    await tester.pump();
+    expect(find.text('BEXIMCO'), findsOneWidget);
+    expect(find.text('00001'), findsNothing);
+
+    await tester.tap(find.byKey(const Key('order_summary_sort_toggle')));
+    await tester.pump();
+    expect(find.text('Value'), findsOneWidget);
+
+    await tester.ensureVisible(
+      find.byKey(const ValueKey('order_summary_row_BEXIMCO')),
+    );
+    await tester.tap(find.byKey(const ValueKey('order_summary_row_BEXIMCO')));
+    await tester.pump();
+    expect(home.currentIndex, 1);
+    expect(home.marketData.shortName, 'BEXIMCO');
+
     await finish(tester);
   });
 }

@@ -161,20 +161,21 @@ class TradeClientCodeWidget extends StatelessWidget {
                               labelStyle: mutedLabelStyle,
                               valueStyle: valueTextStyle,
                             ),
-                            if (intradayAmount > 0) ...[
-                              const SizedBox(height: 3),
-                              _BalanceMetricRow(
-                                valueKey: const Key('trade_intraday_balance'),
-                                icon: Icons.bolt_rounded,
-                                iconColor: hasWib
-                                    ? const Color(0xFF16A34A)
-                                    : ColorConstants.secondaryColorLight,
-                                label: 'Intra:',
-                                value: _formatBalance(intradayAmount),
-                                labelStyle: mutedLabelStyle,
-                                valueStyle: valueTextStyle,
-                              ),
-                            ],
+
+                            const SizedBox(height: 3),
+                            _BalanceMetricRow(
+                              valueKey: const Key('trade_intraday_balance'),
+                              icon: Icons.bolt_rounded,
+                              iconColor: hasWib
+                                  ? const Color(0xFF16A34A)
+                                  : ColorConstants.secondaryColorLight,
+                              label: 'Intra:',
+                              value: intradayAmount > 0
+                                  ? _formatBalance(intradayAmount)
+                                  : "0",
+                              labelStyle: mutedLabelStyle,
+                              valueStyle: valueTextStyle,
+                            ),
                           ],
                         ),
                       ),
@@ -182,7 +183,8 @@ class TradeClientCodeWidget extends StatelessWidget {
                   ),
                 ),
               ),
-              const _OpenOrdersForStockStrip(),
+              // Open orders (Buy / Sell) for this share: kept for later use.
+              // const _OpenOrdersForStockStrip(),
             ],
           ),
         );
@@ -384,6 +386,8 @@ class _SaleablePositionRow extends StatelessWidget {
 /// Compact 1-line warning strip shown ONLY when the user already has working
 /// open order(s) for the currently selected instrument — helps prevent
 /// accidental duplicate orders. Tapping opens Portfolio -> Order List.
+// Not shown for now (see the commented line in the card); kept for later.
+// ignore: unused_element
 class _OpenOrdersForStockStrip extends StatelessWidget {
   const _OpenOrdersForStockStrip();
 
@@ -400,10 +404,9 @@ class _OpenOrdersForStockStrip extends StatelessWidget {
           id: AppConstants.orderList,
           builder: (orderCon) {
             Widget buildStrip() {
-              final rawOrders =
-                  (orderCon.userOrder.data?.isNotEmpty == true)
-                      ? orderCon.userOrder.data!
-                      : orderCon.userOrderList;
+              final rawOrders = (orderCon.userOrder.data?.isNotEmpty == true)
+                  ? orderCon.userOrder.data!
+                  : orderCon.userOrderList;
               final openOrders = TradeExecutionHelper.openOrdersForInstrument(
                 rawOrders,
                 home.marketData,
@@ -412,13 +415,91 @@ class _OpenOrdersForStockStrip extends StatelessWidget {
               );
               if (openOrders.isEmpty) return const SizedBox.shrink();
 
-              final first = openOrders.first;
-              final side = (first.side ?? '').trim().toUpperCase();
-              final qty = first.leavesQty ?? first.sentQty ?? 0;
-              final limit = first.limit ?? 0.0;
-              final summary = openOrders.length == 1
-                  ? 'Open: $side $qty${limit > 0 ? ' @ ${NumberFormatter.bdFormat(limit)}' : ''}'
-                  : '${openOrders.length} Open Orders (${openOrders.map((o) => '${(o.side ?? '').toUpperCase()} ${o.leavesQty ?? o.sentQty ?? 0}').take(2).join(', ')})';
+              final stats = TradeExecutionHelper.summarizeOpenOrders(
+                openOrders,
+              );
+              final buyColor = QuoteUIHelper.positiveColor(context);
+              final sellColor = QuoteUIHelper.negativeColor(context);
+              final labelColor = isDark ? Colors.amber.shade300 : accent;
+
+              Widget buildSummaryContent() {
+                if (openOrders.length == 1) {
+                  final first = openOrders.first;
+                  final side = (first.side ?? '').trim().toUpperCase();
+                  final qty = TradeExecutionHelper.openOrderRemainingQty(first);
+                  final limit = first.limit ?? 0.0;
+                  final sideColor = side == 'BUY'
+                      ? buyColor
+                      : (side == 'SELL' ? sellColor : labelColor);
+                  final qtyFormatted = NumberFormatter.bdFormat(
+                    qty,
+                    decimalPlaces: 0,
+                  );
+                  return Text.rich(
+                    TextSpan(
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w700,
+                        color: labelColor,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                      children: [
+                        const TextSpan(text: 'Open: '),
+                        TextSpan(
+                          text: '$side $qtyFormatted',
+                          style: TextStyle(color: sideColor),
+                        ),
+                        if (limit > 0)
+                          TextSpan(
+                            text: ' @ ${NumberFormatter.bdFormat(limit)}',
+                          ),
+                      ],
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  );
+                }
+
+                return FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerLeft,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        '${stats.totalCount} Open',
+                        maxLines: 1,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 11,
+                          fontWeight: FontWeight.w700,
+                          color: labelColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                      if (stats.buyCount > 0) ...[
+                        const SizedBox(width: 6),
+                        _OpenSideChip(
+                          key: const Key('trade_open_buy_chip'),
+                          text:
+                              'BUY ${stats.buyCount} (${NumberFormatter.bdFormat(stats.buyQty, decimalPlaces: 0)})',
+                          color: buyColor,
+                          isDark: isDark,
+                        ),
+                      ],
+                      if (stats.sellCount > 0) ...[
+                        const SizedBox(width: 5),
+                        _OpenSideChip(
+                          key: const Key('trade_open_sell_chip'),
+                          text:
+                              'SELL ${stats.sellCount} (${NumberFormatter.bdFormat(stats.sellQty, decimalPlaces: 0)})',
+                          color: sellColor,
+                          isDark: isDark,
+                        ),
+                      ],
+                    ],
+                  ),
+                );
+              }
 
               return Padding(
                 padding: const EdgeInsets.only(top: 4),
@@ -460,34 +541,20 @@ class _OpenOrdersForStockStrip extends StatelessWidget {
                             color: accent,
                           ),
                           const SizedBox(width: 5),
-                          Expanded(
-                            child: Text(
-                              summary,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w700,
-                                color: isDark ? Colors.amber.shade300 : accent,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                          ),
+                          Expanded(child: buildSummaryContent()),
                           const SizedBox(width: 4),
                           Text(
                             'Orders',
                             style: theme.textTheme.labelSmall?.copyWith(
                               fontSize: 10.5,
                               fontWeight: FontWeight.w700,
-                              color: isDark ? Colors.amber.shade300 : accent,
+                              color: labelColor,
                             ),
                           ),
                           Icon(
                             Icons.chevron_right_rounded,
                             size: 14,
-                            color: isDark ? Colors.amber.shade300 : accent,
+                            color: labelColor,
                           ),
                         ],
                       ),
@@ -510,6 +577,41 @@ class _OpenOrdersForStockStrip extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+class _OpenSideChip extends StatelessWidget {
+  const _OpenSideChip({
+    super.key,
+    required this.text,
+    required this.color,
+    required this.isDark,
+  });
+
+  final String text;
+  final Color color;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1.5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: isDark ? 0.22 : 0.12),
+        borderRadius: BorderRadius.circular(4),
+        border: Border.all(color: color.withValues(alpha: 0.4), width: 0.6),
+      ),
+      child: Text(
+        text,
+        maxLines: 1,
+        style: TextStyle(
+          fontSize: 10,
+          fontWeight: FontWeight.w700,
+          color: color,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      ),
     );
   }
 }

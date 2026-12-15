@@ -32,7 +32,6 @@ mixin HomeNavigationMixin on HomeState {
 
     var isToken = await StorageService.read(StorageConstants.token);
 
-
     if (isToken != null) {
       timerCont.startTokenCountdown('$isToken');
     }
@@ -209,6 +208,7 @@ mixin HomeNavigationMixin on HomeState {
     MarketIdentifier orderBookId, {
     ExchangeScope sourceScope = ExchangeScope.quoteTrade,
     MarketModel? selectedMarket,
+    StockExchange? targetExchange,
   }) async {
     FocusManager.instance.primaryFocus?.unfocus();
     printLog('index nab bar :: $index');
@@ -217,16 +217,21 @@ mixin HomeNavigationMixin on HomeState {
     try {
       if (index == 1 || index == 5) {
         final hasExchangeService = Get.isRegistered<ExchangeService>();
-        final targetExchange =
-            sourceScope != ExchangeScope.quoteTrade && hasExchangeService
-            ? Get.find<ExchangeService>().exchangeFor(sourceScope)
-            : ExchangeService.current;
+        // An explicit [targetExchange] (the stock's own exchange) wins over
+        // the exchange selected on the source page.
+        final exchange =
+            targetExchange ??
+            (sourceScope != ExchangeScope.quoteTrade && hasExchangeService
+                ? Get.find<ExchangeService>().exchangeFor(sourceScope)
+                : ExchangeService.current);
         // Mark the explicit pick BEFORE select() so a synchronous exchange
         // worker never clears the tapped stock or queues the previous stock.
-        _markExplicitQuoteSelection(targetExchange: targetExchange);
-        if (sourceScope != ExchangeScope.quoteTrade && hasExchangeService) {
+        _markExplicitQuoteSelection(targetExchange: exchange);
+        if ((targetExchange != null ||
+                sourceScope != ExchangeScope.quoteTrade) &&
+            hasExchangeService) {
           Get.find<ExchangeService>().select(
-            targetExchange,
+            exchange,
             scope: ExchangeScope.quoteTrade,
           );
         }
@@ -247,7 +252,9 @@ mixin HomeNavigationMixin on HomeState {
           if (instrumentChanged) {
             clearOrderQtyFields();
             company = null;
-            isCompanyLoading = (selectedMarket.shortName ?? '').trim().isNotEmpty;
+            isCompanyLoading = (selectedMarket.shortName ?? '')
+                .trim()
+                .isNotEmpty;
             timeAndSales.clear();
             timeAndSalesHistory.clear();
             newsSingleItem.clear();

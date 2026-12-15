@@ -462,6 +462,7 @@ abstract class HomeState extends SuperController {
     MarketIdentifier orderBookId, {
     ExchangeScope sourceScope = ExchangeScope.quoteTrade,
     MarketModel? selectedMarket,
+    StockExchange? targetExchange,
   });
   Future<void> markerInfo({MarketModel? selectedMarket});
   Future<void> restoreSelectedInstrumentIfAvailable();
@@ -478,6 +479,8 @@ abstract class HomeState extends SuperController {
   Future<void> getUserOrder();
   int? _parseNullableInt(String value);
   void setInitialPrice(double? reference);
+  void calculateTotal();
+  double? get autoOrderPrice;
   void clearAllFields();
   void clearOrderQtyFields();
 

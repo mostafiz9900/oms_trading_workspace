@@ -180,11 +180,13 @@ abstract final class TradeGuideContent {
         'Type the price in BDT, or tap − or + to lower or raise it by one step.',
         'Or tap a row in the market depth to use that price.',
         'Keep the price between Min and Max shown in the price card.',
+        'Market or Market At Based: no price to type. Buy is sent at the best buy price (lowest sell in the market depth), Sell at the best sell price (highest buy).',
       ],
       pointsBn: [
         'টাকায় দাম লিখুন, অথবা − বা + ট্যাপ করে এক ধাপ করে কমান বা বাড়ান।',
         'অথবা মার্কেট ডেপথের কোনো সারিতে ট্যাপ করে সেই দাম নিন।',
         'দাম প্রাইস কার্ডে দেখানো Min ও Max-এর মধ্যে রাখুন।',
+        'Market বা Market At Based-এ দাম লিখতে হবে না। কেনার অর্ডার মার্কেট ডেপথের সবচেয়ে কম বিক্রির দামে, বিক্রির অর্ডার সবচেয়ে বেশি কেনার দামে পাঠানো হবে।',
       ],
     ),
     TradeGuideStep(

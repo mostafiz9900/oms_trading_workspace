@@ -36,7 +36,10 @@ mixin MarketDepthMixin on HomeState {
   /// Throttled redraw of the depth panel for live depth ticks (DSE and CSE).
   /// buys/sells are already updated, so the trailing run draws the latest.
   void refreshMarketDepth() => _marketDepthThrottle.run(() {
-    if (!isClosed) update(['market_depth']);
+    if (isClosed) return;
+    update(['market_depth']);
+    // A market BUY's order value follows the best buy price.
+    if (autoOrderPrice != null) calculateTotal();
   });
 
   void toggleMarketDepth() {

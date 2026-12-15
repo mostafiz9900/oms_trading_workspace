@@ -5,6 +5,7 @@ import 'package:broker_config/broker_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oms_shared/app/data/models/response/market_depth_model.dart';
 import 'package:oms_shared/app/core/values/storage.dart';
 import 'package:oms_shared/app/data/enums/app_enum.dart';
 import 'package:oms_shared/app/data/models/order_confirm_holder.dart';
@@ -141,7 +142,8 @@ void main() {
         expect(
           opened.length,
           2,
-          reason: 'active socket must be refreshed after >= 15s background pause',
+          reason:
+              'active socket must be refreshed after >= 15s background pause',
         );
       },
     );
@@ -231,7 +233,7 @@ void main() {
     );
 
     testWidgets(
-      'Market BUY order sends reference marketPrice (not 0.0) in _buildReqBody',
+      'Market BUY order sends the best buy price shown on the confirm screen',
       (tester) async {
         final sockets = <FakeChannel>[];
         final repo = _FakeHomeRepository();
@@ -282,6 +284,8 @@ void main() {
           last: 260.0,
         );
         home.marketData = gp;
+        // The depth moved after Buy was tapped (best buy then: 256.2).
+        home.sells = [MarketDepthModel(p: 258.0, q: 10)];
 
         home.orderConfirmSubmitted(
           SideType2.BUY,
@@ -290,7 +294,7 @@ void main() {
             marketData: gp,
             sideType: SideType2.BUY,
             qty: '10',
-            price: 250.0,
+            price: 256.2, // best buy price when Buy was tapped
             orderType: 'Market',
             exchange: 'DSE',
             session: 'CONTINUOUS',
@@ -306,8 +310,8 @@ void main() {
         final payload = jsonDecode(orderSock.sent.single as String) as Map;
         expect(
           payload['price'],
-          255.5,
-          reason: 'Market BUY must send reference marketPrice via sendPrice',
+          256.2,
+          reason: 'the price on the confirm screen is sent',
         );
 
         Get.delete<HomeController>(force: true);

@@ -8,10 +8,13 @@ import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/utils/helpers/formatter_helper.dart';
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/colors.dart';
+import '../../../data/models/response/market_model.dart';
 import '../../../data/models/response/order_summary_model.dart';
 import '../../../data/models/response/user_profile.dart';
+import '../../../data/services/exchange_service.dart';
 import '../../../data/services/order_summary_pdf_export.dart';
 import '../../../global_widgets/loaders/order_list_loader.dart';
+import '../../home/controllers/home_controller.dart';
 import '../controllers/order_summary_controller.dart';
 
 /// Portfolio → "Order Summary": today's executed buy / sell totals and the
@@ -65,7 +68,7 @@ class OrderSummaryTabWidget extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
             ),
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 16),
             children: [
               Center(
                 child: ConstrainedBox(
@@ -73,7 +76,7 @@ class OrderSummaryTabWidget extends StatelessWidget {
                   constraints: const BoxConstraints(maxWidth: 600),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
-                    spacing: 12,
+                    spacing: 8,
                     children: [
                       if (con.isLoading)
                         const LinearProgressIndicator(minHeight: 2),
@@ -91,7 +94,7 @@ class OrderSummaryTabWidget extends StatelessWidget {
                           reconnecting: con.hasError,
                         ),
                         Row(
-                          spacing: 12,
+                          spacing: 8,
                           children: [
                             Expanded(
                               child: _SideCard(
@@ -145,7 +148,7 @@ class OrderSummaryTabWidget extends StatelessWidget {
 //  Cards
 // ----------------------------------------------------------------------
 class _Card extends StatelessWidget {
-  const _Card({required this.child, this.padding = 16});
+  const _Card({required this.child, this.padding = 12});
 
   final Widget child;
   final double padding;
@@ -155,13 +158,13 @@ class _Card extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.cardColor,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: context.borderSideColor),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: context.isDark ? 0.2 : 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            color: Colors.black.withValues(alpha: context.isDark ? 0.18 : 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
@@ -193,7 +196,7 @@ class _TotalCard extends StatelessWidget {
     return _Card(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
+        spacing: 9,
         children: [
           Row(
             children: [
@@ -210,9 +213,9 @@ class _TotalCard extends StatelessWidget {
               _LiveBadge(reconnecting: reconnecting),
             ],
           ),
-          _Amount(value: total?.execVal ?? both, fontSize: 26),
+          _Amount(value: total?.execVal ?? both, fontSize: 22),
           Row(
-            spacing: 8,
+            spacing: 6,
             children: [
               _Stat(label: 'Orders', value: '${total?.orders ?? 0}'),
               _Stat(
@@ -226,7 +229,7 @@ class _TotalCard extends StatelessWidget {
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
               child: SizedBox(
-                height: 8,
+                height: 6,
                 child: Row(
                   children: [
                     if (buyValue > 0)
@@ -285,33 +288,33 @@ class _SideCard extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
 
     return _Card(
-      padding: 14,
+      padding: 10,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 10,
+        spacing: 6,
         children: [
           Row(
-            spacing: 8,
+            spacing: 6,
             children: [
               Container(
-                padding: const EdgeInsets.all(5),
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
                   color: color.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(8),
+                  borderRadius: BorderRadius.circular(7),
                 ),
-                child: Icon(icon, size: 14, color: color),
+                child: Icon(icon, size: 13, color: color),
               ),
               Text(
                 title,
                 style: textTheme.titleSmall?.copyWith(
-                  fontSize: 14,
+                  fontSize: 13.5,
                   fontWeight: FontWeight.w700,
                   color: context.textColor,
                 ),
               ),
             ],
           ),
-          _Amount(value: summary?.execVal ?? 0, fontSize: 17, color: color),
+          _Amount(value: summary?.execVal ?? 0, fontSize: 15.5, color: color),
           Text(
             'Qty ${NumberFormatter.bdFormatInt(summary?.quantity ?? 0)}'
             ' · ${_orders(summary?.orders ?? 0)}',
@@ -351,7 +354,7 @@ class _SideCard extends StatelessWidget {
   }
 }
 
-class _ClientOrdersCard extends StatelessWidget {
+class _ClientOrdersCard extends StatefulWidget {
   const _ClientOrdersCard({
     required this.orders,
     required this.singleClient,
@@ -364,18 +367,82 @@ class _ClientOrdersCard extends StatelessWidget {
   final String? singleClient;
   final int clientCount;
 
-  bool get _many => clientCount > 1;
+  @override
+  State<_ClientOrdersCard> createState() => _ClientOrdersCardState();
+}
+
+class _ClientOrdersCardState extends State<_ClientOrdersCard> {
+  final TextEditingController _searchController = TextEditingController();
+  String _query = '';
+  bool _sortByNetDesc = false;
+
+  bool get _many => widget.clientCount > 1;
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  MarketModel? _findMarketForSymbol(String? rawSymbol) {
+    final target = (rawSymbol ?? '').trim().toUpperCase();
+    if (target.isEmpty || !Get.isRegistered<HomeController>()) return null;
+    final quotes = Get.find<HomeController>().portfolioFeed.quotes;
+    MarketModel? fallback;
+    for (final q in quotes) {
+      if (q.orderBook == null) continue;
+      final matches =
+          (q.shortName ?? '').trim().toUpperCase() == target ||
+          (q.filterName ?? '').trim().toUpperCase() == target ||
+          (q.ticker ?? '').trim().toUpperCase() == target;
+      if (!matches) continue;
+      final group = (q.group ?? '').trim().toUpperCase();
+      if (group == 'PUBLIC') return q;
+      fallback ??= q;
+    }
+    return fallback;
+  }
+
+  void _openStockDetails(MarketModel market) {
+    final ob = market.orderBook;
+    if (ob == null || !Get.isRegistered<HomeController>()) return;
+    FocusManager.instance.primaryFocus?.unfocus();
+    Get.find<HomeController>().goBottomNabBarPage(
+      1,
+      ob,
+      sourceScope: ExchangeScope.portfolio,
+      selectedMarket: market,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
     final textTheme = Theme.of(context).textTheme;
+    final muted = _muted(context);
+    final accent = ColorConstants.secondaryColorLight;
+
+    final filtered = _query.isEmpty
+        ? List<ClientOrder>.from(widget.orders)
+        : widget.orders.where((o) {
+            final sym = (o.symbol ?? '').toLowerCase();
+            final client = (o.clientCode ?? '').toLowerCase();
+            return sym.contains(_query) || (_many && client.contains(_query));
+          }).toList();
+
+    if (_sortByNetDesc) {
+      filtered.sort(
+        (a, b) =>
+            (b.netExecVal ?? 0).abs().compareTo((a.netExecVal ?? 0).abs()),
+      );
+    }
+
     return _Card(
       padding: 0,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 8),
             child: Row(
               spacing: 8,
               children: [
@@ -399,35 +466,168 @@ class _ClientOrdersCard extends StatelessWidget {
                           color: context.textColor,
                         ),
                       ),
-                      if (_many || singleClient?.isNotEmpty == true)
+                      if (_many || widget.singleClient?.isNotEmpty == true)
                         Text(
                           _many
-                              ? '$clientCount clients'
-                              : 'Client code $singleClient',
+                              ? '${widget.clientCount} clients'
+                              : 'Client code ${widget.singleClient}',
                           style: textTheme.bodySmall?.copyWith(
                             fontSize: 11,
-                            color: _muted(context),
+                            color: muted,
                           ),
                         ),
                     ],
                   ),
                 ),
-                _CountChip(count: orders.length),
+                _CountChip(count: filtered.length),
               ],
             ),
           ),
-          if (orders.isEmpty)
+          if (widget.orders.length > 1)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+              child: Row(
+                spacing: 8,
+                children: [
+                  Expanded(
+                    child: SizedBox(
+                      height: 34,
+                      child: TextField(
+                        key: const Key('order_summary_search_field'),
+                        controller: _searchController,
+                        onChanged: (v) =>
+                            setState(() => _query = v.trim().toLowerCase()),
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          color: context.textColor,
+                        ),
+                        decoration: InputDecoration(
+                          isDense: true,
+                          filled: true,
+                          fillColor: context.tapBg,
+                          hintText: _many
+                              ? 'Search symbol or client...'
+                              : 'Search symbol...',
+                          hintStyle: TextStyle(fontSize: 12, color: muted),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            size: 16,
+                            color: muted,
+                          ),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 32,
+                            minHeight: 34,
+                          ),
+                          suffixIcon: _query.isNotEmpty
+                              ? IconButton(
+                                  key: const Key('order_summary_search_clear'),
+                                  padding: EdgeInsets.zero,
+                                  constraints: const BoxConstraints(
+                                    minWidth: 28,
+                                    minHeight: 28,
+                                  ),
+                                  icon: Icon(
+                                    Icons.close_rounded,
+                                    size: 15,
+                                    color: muted,
+                                  ),
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _query = '');
+                                  },
+                                )
+                              : null,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 7,
+                          ),
+                          border: OutlineInputBorder(
+                            borderRadius: BorderRadius.circular(8),
+                            borderSide: BorderSide.none,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    key: const Key('order_summary_sort_toggle'),
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () =>
+                        setState(() => _sortByNetDesc = !_sortByNetDesc),
+                    child: Container(
+                      height: 34,
+                      padding: const EdgeInsets.symmetric(horizontal: 9),
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: _sortByNetDesc
+                            ? accent.withValues(
+                                alpha: context.isDark ? 0.24 : 0.14,
+                              )
+                            : context.tapBg,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: _sortByNetDesc
+                              ? accent
+                              : context.borderSideColor.withValues(alpha: 0.45),
+                          width: _sortByNetDesc ? 1.0 : 0.7,
+                        ),
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        spacing: 3,
+                        children: [
+                          Icon(
+                            Icons.sort_rounded,
+                            size: 14,
+                            color: _sortByNetDesc ? accent : muted,
+                          ),
+                          Text(
+                            _sortByNetDesc ? 'Value' : 'A–Z',
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w700,
+                              color: _sortByNetDesc ? accent : muted,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          if (widget.orders.isEmpty)
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
               child: Text(
                 'No executions yet.',
-                style: textTheme.bodySmall?.copyWith(color: _muted(context)),
+                style: textTheme.bodySmall?.copyWith(color: muted),
+              ),
+            )
+          else if (filtered.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 18),
+              child: Text(
+                'No matching executions.',
+                style: textTheme.bodySmall?.copyWith(color: muted),
               ),
             )
           else
-            for (var i = 0; i < orders.length; i++) ...[
+            for (var i = 0; i < filtered.length; i++) ...[
               Divider(height: 1, thickness: 1, color: context.dividerColor),
-              _ClientOrderRow(order: orders[i], showClient: _many),
+              Builder(
+                builder: (context) {
+                  final rowOrder = filtered[i];
+                  final market = _findMarketForSymbol(rowOrder.symbol);
+                  return _ClientOrderRow(
+                    order: rowOrder,
+                    showClient: _many,
+                    onTap: market == null
+                        ? null
+                        : () => _openStockDetails(market),
+                  );
+                },
+              ),
             ],
         ],
       ),
@@ -436,10 +636,15 @@ class _ClientOrdersCard extends StatelessWidget {
 }
 
 class _ClientOrderRow extends StatelessWidget {
-  const _ClientOrderRow({required this.order, required this.showClient});
+  const _ClientOrderRow({
+    required this.order,
+    required this.showClient,
+    this.onTap,
+  });
 
   final ClientOrder order;
   final bool showClient;
+  final VoidCallback? onTap;
 
   @override
   Widget build(BuildContext context) {
@@ -453,19 +658,19 @@ class _ClientOrderRow extends StatelessWidget {
     final buyQty = order.buyExecQty ?? 0;
     final sellQty = order.sellExecQty ?? 0;
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+    final content = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
-        spacing: 12,
+        spacing: 10,
         children: [
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 6,
+              spacing: 4,
               children: [
                 Row(
-                  spacing: 8,
+                  spacing: 6,
                   children: [
                     Flexible(
                       child: Text(
@@ -480,6 +685,12 @@ class _ClientOrderRow extends StatelessWidget {
                       ),
                     ),
                     if (showClient) _ClientChip(code: order.clientCode ?? '--'),
+                    if (onTap != null)
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 15,
+                        color: _muted(context),
+                      ),
                   ],
                 ),
                 if (buyQty > 0)
@@ -523,6 +734,13 @@ class _ClientOrderRow extends StatelessWidget {
           ),
         ],
       ),
+    );
+
+    if (onTap == null) return content;
+    return InkWell(
+      key: ValueKey('order_summary_row_${order.symbol ?? ''}'),
+      onTap: onTap,
+      child: content,
     );
   }
 }
@@ -593,10 +811,10 @@ class _Stat extends StatelessWidget {
     final textTheme = Theme.of(context).textTheme;
     return Expanded(
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
         decoration: BoxDecoration(
           color: context.tapBg,
-          borderRadius: BorderRadius.circular(10),
+          borderRadius: BorderRadius.circular(8),
         ),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,

@@ -9,10 +9,12 @@ import '../../../core/values/assets.dart';
 import '../../../core/values/colors.dart';
 import '../../../core/values/constants.dart';
 import '../../../core/values/space.dart';
+import '../../../data/models/response/user_order.dart';
 import '../../../data/services/exchange_service.dart';
 import '../../../global_widgets/loaders/order_list_loader.dart';
 import '../../../global_widgets/visible_get_builder.dart';
 import '../../home/controllers/home_controller.dart';
+import '../../quote/views/local_widgets/quote_ui_helper.dart';
 import 'local_widgets/order_history_widget.dart';
 import 'local_widgets/title_and_sub_title_column_widget.dart';
 
@@ -32,6 +34,8 @@ class _OrderListTabWidgetState extends State<OrderListTabWidget>
   final ScrollController _scrollController = ScrollController();
   final OrderListViewCache _orderCache = OrderListViewCache();
   StockExchange? _lastExchange;
+  OrderStatusFilter _statusFilter = OrderStatusFilter.all;
+  OrderSideFilter _sideFilter = OrderSideFilter.all;
 
   @override
   bool get wantKeepAlive => true; // 👈 Prevents state reset when clicking Modify or switching tabs
@@ -61,9 +65,9 @@ class _OrderListTabWidgetState extends State<OrderListTabWidget>
   Widget build(BuildContext context) {
     super.build(context);
     final theme = Theme.of(context);
-    final textScale = MediaQuery.textScalerOf(
-      context,
-    ).scale(1.0).clamp(1.0, 1.8);
+    final textScale = MediaQuery.textScalerOf(context)
+        .scale(1.0)
+        .clamp(1.0, 1.8);
 
     // The portfolio's DSE/CSE switch changes an Rx value. Observe it here so
     // this kept-alive tab filters again even when its controller isn't updated.
@@ -83,15 +87,43 @@ class _OrderListTabWidgetState extends State<OrderListTabWidget>
         builder: (homeCotByOrder) {
           final isLoading = homeCotByOrder.isLoadingUserOrder;
           final isAsc = homeCotByOrder.isAscendingOrderList;
+          final rawOrders = homeCotByOrder.userOrder.data;
           final items = isLoading
               ? const <OrderRowViewModel>[]
               : _orderCache.resolve(
-                  rawOrders: homeCotByOrder.userOrder.data,
+                  rawOrders: rawOrders,
                   selectedExchange: selectedExchange,
                   selectedInstrument: homeCotByOrder.selectedInstrument,
                   isAsc: isAsc,
                   exchangeOfOrder: homeCotByOrder.exchangeOfOrder,
+                  statusFilter: _statusFilter,
+                  sideFilter: _sideFilter,
                 );
+
+          final baseExchangeOrders = isLoading || rawOrders == null
+              ? const <UserOrder>[]
+              : rawOrders.where((o) {
+                  if (AppConfig.hasBothExchanges &&
+                      homeCotByOrder.exchangeOfOrder(o) != selectedExchange) {
+                    return false;
+                  }
+                  if (homeCotByOrder.selectedInstrument != 'All' &&
+                      (o.name ?? '').trim() !=
+                          homeCotByOrder.selectedInstrument.trim()) {
+                    return false;
+                  }
+                  return true;
+                }).toList();
+          final sideFilteredOrders = _sideFilter == OrderSideFilter.all
+              ? baseExchangeOrders
+              : baseExchangeOrders
+                    .where(
+                      (o) => OrderListViewCache.matchesSide(o, _sideFilter),
+                    )
+                    .toList();
+          final hasActiveFilter =
+              _statusFilter != OrderStatusFilter.all ||
+              _sideFilter != OrderSideFilter.all;
 
           final titleExtent = (22.0 + 54.0 * textScale).ceilToDouble();
           final toolbarExtent = isLoading
@@ -115,6 +147,19 @@ class _OrderListTabWidgetState extends State<OrderListTabWidget>
                     onInstrumentChanged: _scrollToTop,
                   ),
                 ),
+                if (!isLoading &&
+                    (baseExchangeOrders.isNotEmpty || hasActiveFilter))
+                  SliverToBoxAdapter(
+                    child: _OrderFilterStrip(
+                      orders: sideFilteredOrders,
+                      statusFilter: _statusFilter,
+                      onStatusSelected: (next) {
+                        if (_statusFilter == next) return;
+                        setState(() => _statusFilter = next);
+                        _scrollToTop();
+                      },
+                    ),
+                  ),
                 SliverToBoxAdapter(child: AppSpace.spaceH8),
                 SliverPersistentHeader(
                   pinned: true,
@@ -123,12 +168,23 @@ class _OrderListTabWidgetState extends State<OrderListTabWidget>
                     titleExtent: titleExtent,
                     isActionViewExpanded: isActionViewExpanded,
                     showSummaryBar: !isLoading,
+                    showSideFilter:
+                        baseExchangeOrders.isNotEmpty || hasActiveFilter,
+                    sideFilter: _sideFilter,
                     orderCount: items.length,
                     isAsc: isAsc,
                     backgroundColor: theme.scaffoldBackgroundColor,
                     tapBgColor: context.tapBg,
                     buttonColor: context.buttonColor,
                     textColor: context.textColor,
+                    onSideSelected: (next) {
+                      setState(() {
+                        _sideFilter = _sideFilter == next
+                            ? OrderSideFilter.all
+                            : next;
+                      });
+                      _scrollToTop();
+                    },
                     onToggleView: toggleView,
                     onToggleSort: () {
                       homeCotByOrder.isAscendingOrderList =
@@ -144,9 +200,33 @@ class _OrderListTabWidgetState extends State<OrderListTabWidget>
                     child: OrderListLoader(),
                   )
                 else if (items.isEmpty)
-                  const SliverFillRemaining(
+                  SliverFillRemaining(
                     hasScrollBody: false,
-                    child: Center(child: Text('No orders found')),
+                    child: Center(
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            hasActiveFilter
+                                ? 'No matching orders'
+                                : 'No orders found',
+                          ),
+                          if (hasActiveFilter) ...[
+                            const SizedBox(height: 8),
+                            TextButton(
+                              key: const Key('order_filter_reset'),
+                              onPressed: () {
+                                setState(() {
+                                  _statusFilter = OrderStatusFilter.all;
+                                  _sideFilter = OrderSideFilter.all;
+                                });
+                              },
+                              child: const Text('Reset Filters'),
+                            ),
+                          ],
+                        ],
+                      ),
+                    ),
                   )
                 else
                   SliverList.builder(
@@ -183,12 +263,15 @@ class _OrderListStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
     required this.titleExtent,
     required this.isActionViewExpanded,
     required this.showSummaryBar,
+    required this.showSideFilter,
+    required this.sideFilter,
     required this.orderCount,
     required this.isAsc,
     required this.backgroundColor,
     required this.tapBgColor,
     required this.buttonColor,
     required this.textColor,
+    required this.onSideSelected,
     required this.onToggleView,
     required this.onToggleSort,
   });
@@ -197,12 +280,15 @@ class _OrderListStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
   final double titleExtent;
   final bool isActionViewExpanded;
   final bool showSummaryBar;
+  final bool showSideFilter;
+  final OrderSideFilter sideFilter;
   final int orderCount;
   final bool isAsc;
   final Color backgroundColor;
   final Color tapBgColor;
   final Color buttonColor;
   final Color textColor;
+  final ValueChanged<OrderSideFilter> onSideSelected;
   final VoidCallback onToggleView;
   final VoidCallback onToggleSort;
 
@@ -219,6 +305,47 @@ class _OrderListStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     final textTheme = Theme.of(context).textTheme;
+    final isDark = context.isDark;
+    final posColor = QuoteUIHelper.positiveColor(context);
+    final negColor = QuoteUIHelper.negativeColor(context);
+    final muted = QuoteUIHelper.labelColor(context);
+
+    Widget buildSidePill({
+      required Key key,
+      required String label,
+      required bool selected,
+      required Color activeColor,
+      required VoidCallback onTap,
+    }) {
+      return InkWell(
+        key: key,
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(6),
+        child: Container(
+          padding: const .symmetric(horizontal: 7, vertical: 3.5),
+          decoration: BoxDecoration(
+            color: selected
+                ? activeColor.withValues(alpha: isDark ? 0.25 : 0.14)
+                : Colors.transparent,
+            borderRadius: BorderRadius.circular(6),
+            border: Border.all(
+              color: selected ? activeColor : hexToColor("#DFDFDF"),
+              width: selected ? 1.0 : 0.8,
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 10.5,
+              fontWeight: FontWeight.w700,
+              color: selected ? activeColor : muted,
+            ),
+          ),
+        ),
+      );
+    }
+
     return SizedBox(
       height: extent,
       child: ColoredBox(
@@ -249,9 +376,28 @@ class _OrderListStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
                           ),
                         ),
                       ),
+                      const SizedBox(width: 6),
                       Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
+                          if (showSideFilter) ...[
+                            buildSidePill(
+                              key: const ValueKey('order_side_buy'),
+                              label: 'BUY',
+                              selected: sideFilter == OrderSideFilter.buy,
+                              activeColor: posColor,
+                              onTap: () => onSideSelected(OrderSideFilter.buy),
+                            ),
+                            const SizedBox(width: 4),
+                            buildSidePill(
+                              key: const ValueKey('order_side_sell'),
+                              label: 'SELL',
+                              selected: sideFilter == OrderSideFilter.sell,
+                              activeColor: negColor,
+                              onTap: () => onSideSelected(OrderSideFilter.sell),
+                            ),
+                            const SizedBox(width: 6),
+                          ],
                           // 👈 View Toggle Button
                           InkWell(
                             onTap: onToggleView,
@@ -281,7 +427,7 @@ class _OrderListStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
                               ),
                             ),
                           ),
-                          const SizedBox(width: 8),
+                          const SizedBox(width: 6),
                           // 👈 Sort Button
                           InkWell(
                             onTap: onToggleSort,
@@ -300,11 +446,7 @@ class _OrderListStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  Icon(
-                                    Icons.sort,
-                                    size: 14,
-                                    color: textColor,
-                                  ),
+                                  Icon(Icons.sort, size: 14, color: textColor),
                                   const SizedBox(width: 4),
                                   Text(
                                     isAsc ? 'Asc' : 'Des',
@@ -334,6 +476,8 @@ class _OrderListStickyHeaderDelegate extends SliverPersistentHeaderDelegate {
         oldDelegate.titleExtent != titleExtent ||
         oldDelegate.isActionViewExpanded != isActionViewExpanded ||
         oldDelegate.showSummaryBar != showSummaryBar ||
+        oldDelegate.showSideFilter != showSideFilter ||
+        oldDelegate.sideFilter != sideFilter ||
         oldDelegate.orderCount != orderCount ||
         oldDelegate.isAsc != isAsc ||
         oldDelegate.backgroundColor != backgroundColor ||
@@ -498,7 +642,7 @@ class _ClientCodeWidget extends StatelessWidget {
                           selectedExchange) {
                     continue;
                   }
-                  final name = order.name;
+                  final name = order.name?.trim();
                   if (name != null && name.isNotEmpty) {
                     uniqueInstruments.add(name);
                   }
@@ -578,6 +722,128 @@ class _ClientCodeWidget extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+/// Compact horizontal quick-filter bar for Order List statuses:
+/// `All`, `Open`, `Filled`, `Partial`, `Rejected`, `Canceled`.
+class _OrderFilterStrip extends StatelessWidget {
+  const _OrderFilterStrip({
+    required this.orders,
+    required this.statusFilter,
+    required this.onStatusSelected,
+  });
+
+  final List<UserOrder> orders;
+  final OrderStatusFilter statusFilter;
+  final ValueChanged<OrderStatusFilter> onStatusSelected;
+
+  static const _statusOptions =
+      <({String label, String keyTag, OrderStatusFilter filter})>[
+        (label: 'All', keyTag: 'all', filter: OrderStatusFilter.all),
+        (label: 'Open', keyTag: 'open', filter: OrderStatusFilter.open),
+        (label: 'Filled', keyTag: 'filled', filter: OrderStatusFilter.filled),
+        (
+          label: 'Partial',
+          keyTag: 'partial',
+          filter: OrderStatusFilter.partial,
+        ),
+        (
+          label: 'Rejected',
+          keyTag: 'rejected',
+          filter: OrderStatusFilter.rejected,
+        ),
+        (
+          label: 'Canceled',
+          keyTag: 'canceled',
+          filter: OrderStatusFilter.canceled,
+        ),
+      ];
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+    final accent = ColorConstants.secondaryColorLight;
+    final muted = QuoteUIHelper.labelColor(context);
+    final negColor = QuoteUIHelper.negativeColor(context);
+
+    final counts = <OrderStatusFilter, int>{
+      for (final opt in _statusOptions) opt.filter: 0,
+    };
+    counts[OrderStatusFilter.all] = orders.length;
+    for (final order in orders) {
+      for (final opt in _statusOptions) {
+        if (opt.filter == OrderStatusFilter.all) continue;
+        if (OrderListViewCache.matchesStatus(order, opt.filter)) {
+          counts[opt.filter] = (counts[opt.filter] ?? 0) + 1;
+        }
+      }
+    }
+
+    Widget buildChip({
+      required Key key,
+      required String label,
+      required bool selected,
+      required Color activeColor,
+      required VoidCallback onTap,
+    }) {
+      return InkWell(
+        key: key,
+        borderRadius: BorderRadius.circular(14),
+        onTap: onTap,
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 4.5),
+          decoration: BoxDecoration(
+            color: selected
+                ? activeColor.withValues(alpha: isDark ? 0.25 : 0.14)
+                : context.tapBg,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: selected
+                  ? activeColor
+                  : context.borderSideColor.withValues(alpha: 0.45),
+              width: selected ? 1.0 : 0.7,
+            ),
+          ),
+          child: Text(
+            label,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 11,
+              fontWeight: selected ? FontWeight.w700 : FontWeight.w600,
+              color: selected ? activeColor : muted,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      );
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 0),
+      child: SingleChildScrollView(
+        scrollDirection: Axis.horizontal,
+        child: Row(
+          spacing: 6,
+          children: [
+            for (final opt in _statusOptions)
+              buildChip(
+                key: ValueKey('order_filter_${opt.keyTag}'),
+                label:
+                    (counts[opt.filter] ?? 0) > 0 &&
+                        opt.filter != OrderStatusFilter.all
+                    ? '${opt.label} (${counts[opt.filter]})'
+                    : opt.label,
+                selected: statusFilter == opt.filter,
+                activeColor: opt.filter == OrderStatusFilter.rejected
+                    ? negColor
+                    : accent,
+                onTap: () => onStatusSelected(opt.filter),
+              ),
+          ],
+        ),
       ),
     );
   }

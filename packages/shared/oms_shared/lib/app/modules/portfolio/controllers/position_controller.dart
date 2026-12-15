@@ -15,6 +15,23 @@ import '../../home/controllers/home_controller.dart';
 import 'package:oms_shared/app/data/models/response/position_response.dart';
 import 'package:getxify/getxify.dart';
 
+/// Sort options for the Portfolio → Position holdings list.
+enum PositionSortMode {
+  defaultOrder,
+  pnlPctDesc,
+  dayPctDesc,
+  valueDesc,
+  symbolAsc,
+}
+
+/// Aggregated sector weight for the Portfolio → Position sector allocation bar.
+typedef SectorAllocationSlice = ({
+  String sector,
+  double marketValue,
+  double weightPercent,
+  int count,
+});
+
 class PositionController extends GetxController {
   /// Scoped GetBuilder ID notified only when holdings / saleable quantities
   /// or snapshot loading state change (never on 500ms market price ticks).
@@ -35,6 +52,7 @@ class PositionController extends GetxController {
 
   String searchQuery = '';
   bool sortByProfit = false;
+  PositionSortMode sortMode = PositionSortMode.defaultOrder;
 
   List<PositionModel>? _indexedPositionsRef;
   Map<String, int> _saleableByIsin = const {};
@@ -143,35 +161,88 @@ class PositionController extends GetxController {
   }
 
   void updateSearchQuery(String query) {
-    searchQuery = query.toLowerCase();
+    final normalized = query.trim().toLowerCase();
+    if (searchQuery == normalized) return;
+    searchQuery = normalized;
+    update();
+  }
+
+  void setSortMode(PositionSortMode mode) {
+    if (sortMode == mode) return;
+    sortMode = mode;
+    sortByProfit = mode == PositionSortMode.pnlPctDesc;
     update();
   }
 
   void toggleSort() {
     sortByProfit = !sortByProfit;
+    sortMode = sortByProfit
+        ? PositionSortMode.pnlPctDesc
+        : PositionSortMode.defaultOrder;
     update();
   }
 
   List<PositionModel> get filteredPositions {
-    if (positions.data == null) return [];
-    List<PositionModel> list = positions.data!.where((item) {
-      return item.securityCode?.toLowerCase().contains(searchQuery) ?? false;
-    }).toList();
+    final raw = positions.data;
+    if (raw == null || raw.isEmpty) return const [];
 
-    if (sortByProfit) {
-      list.sort((a, b) {
-        var marketA = getMarketData(a.isin);
-        var marketB = getMarketData(b.isin);
-        var pnlA = calculationMarketValuePercentage(
-          last: marketA.activePrice,
-          reference: a.avgPrice,
+    final query = searchQuery.trim().toLowerCase();
+    final List<PositionModel> list = query.isEmpty
+        ? List<PositionModel>.from(raw)
+        : raw.where((item) {
+            if ((item.securityCode ?? '').toLowerCase().contains(query)) {
+              return true;
+            }
+            final market = getMarketData(item.isin);
+            if ((market.fullName ?? '').toLowerCase().contains(query)) {
+              return true;
+            }
+            if ((market.sector ?? '').toLowerCase().contains(query)) {
+              return true;
+            }
+            return false;
+          }).toList();
+
+    final effectiveSort =
+        sortMode == PositionSortMode.defaultOrder && sortByProfit
+            ? PositionSortMode.pnlPctDesc
+            : sortMode;
+
+    switch (effectiveSort) {
+      case PositionSortMode.defaultOrder:
+        break;
+      case PositionSortMode.pnlPctDesc:
+        list.sort((a, b) {
+          final marketA = getMarketData(a.isin);
+          final marketB = getMarketData(b.isin);
+          final pnlA = calculationMarketValuePercentage(
+            last: marketA.activePrice,
+            reference: a.avgPrice,
+          );
+          final pnlB = calculationMarketValuePercentage(
+            last: marketB.activePrice,
+            reference: b.avgPrice,
+          );
+          return pnlB.compareTo(pnlA);
+        });
+      case PositionSortMode.dayPctDesc:
+        list.sort((a, b) {
+          final dayA = getMarketData(a.isin).percentageChange;
+          final dayB = getMarketData(b.isin).percentageChange;
+          return dayB.compareTo(dayA);
+        });
+      case PositionSortMode.valueDesc:
+        list.sort((a, b) {
+          final valA = (a.totalQty ?? 0) * getMarketData(a.isin).activeLast;
+          final valB = (b.totalQty ?? 0) * getMarketData(b.isin).activeLast;
+          return valB.compareTo(valA);
+        });
+      case PositionSortMode.symbolAsc:
+        list.sort(
+          (a, b) => (a.securityCode ?? '')
+              .toUpperCase()
+              .compareTo((b.securityCode ?? '').toUpperCase()),
         );
-        var pnlB = calculationMarketValuePercentage(
-          last: marketB.activePrice,
-          reference: b.avgPrice,
-        );
-        return pnlB.compareTo(pnlA);
-      });
     }
     return list;
   }
@@ -208,6 +279,98 @@ class PositionController extends GetxController {
   double get totalUnrealizedPnLPercentage {
     if (totalInvestment <= 0) return 0.0;
     return (totalUnrealizedPnL / totalInvestment) * 100;
+  }
+
+  /// Today's mark-to-market Day P&L across all active holdings:
+  /// `Σ (activeLast - previousClose) * totalQty`.
+  double get totalDayPnL {
+    final data = positions.data;
+    if (data == null || data.isEmpty) return 0.0;
+    var sum = 0.0;
+    for (final item in data) {
+      final qty = item.totalQty ?? 0;
+      if (qty <= 0) continue;
+      final market = getMarketData(item.isin);
+      final last = market.activeLast;
+      final prev = market.previousClose;
+      if (last > 0 && prev > 0) {
+        sum += (last - prev) * qty;
+      }
+    }
+    return sum;
+  }
+
+  /// Today's Day P&L percentage relative to previous-close portfolio value.
+  double get totalDayPnLPercentage {
+    final data = positions.data;
+    if (data == null || data.isEmpty) return 0.0;
+    var daySum = 0.0;
+    var prevTotal = 0.0;
+    for (final item in data) {
+      final qty = item.totalQty ?? 0;
+      if (qty <= 0) continue;
+      final market = getMarketData(item.isin);
+      final last = market.activeLast;
+      final prev = market.previousClose;
+      if (last > 0 && prev > 0) {
+        daySum += (last - prev) * qty;
+        prevTotal += prev * qty;
+      }
+    }
+    if (prevTotal <= 0) return 0.0;
+    return (daySum / prevTotal) * 100.0;
+  }
+
+  /// Total realized P&L booked today across all positions (uses server
+  /// `realizedPnl` when present, falling back to [getItemRealizedPnL]).
+  double get totalRealizedPnL {
+    final data = positions.data;
+    if (data == null || data.isEmpty) return 0.0;
+    var sum = 0.0;
+    for (final item in data) {
+      sum += item.realizedPnl ?? getItemRealizedPnL(item);
+    }
+    return sum;
+  }
+
+  /// Holdings grouped by market sector, sorted descending by market value.
+  List<SectorAllocationSlice> get sectorAllocation {
+    final data = positions.data;
+    if (data == null || data.isEmpty) return const [];
+
+    final totals = <String, ({double value, int count})>{};
+    var grandTotal = 0.0;
+    for (final item in data) {
+      final qty = item.totalQty ?? 0;
+      if (qty <= 0) continue;
+      final market = getMarketData(item.isin);
+      final value = qty * market.activeLast;
+      if (value <= 0) continue;
+      final rawSector = market.sector?.trim();
+      final sector = (rawSector != null && rawSector.isNotEmpty)
+          ? rawSector
+          : 'Other';
+      final prev = totals[sector];
+      totals[sector] = (
+        value: (prev?.value ?? 0.0) + value,
+        count: (prev?.count ?? 0) + 1,
+      );
+      grandTotal += value;
+    }
+    if (grandTotal <= 0) return const [];
+
+    final slices = totals.entries
+        .map(
+          (e) => (
+            sector: e.key,
+            marketValue: e.value.value,
+            weightPercent: (e.value.value / grandTotal) * 100.0,
+            count: e.value.count,
+          ),
+        )
+        .toList()
+      ..sort((a, b) => b.marketValue.compareTo(a.marketValue));
+    return slices;
   }
 
   // Position tab top summary (_TopSummaryDashboard): cost = Σ total_cost
@@ -484,6 +647,9 @@ class PositionController extends GetxController {
   /// login (maybe another account) never sees them and loads its own.
   void clearForLogout() {
     positions = PositionResponse();
+    searchQuery = '';
+    sortByProfit = false;
+    sortMode = PositionSortMode.defaultOrder;
     closeWebSocket();
   }
 

@@ -316,6 +316,7 @@ class _PostOrderImpactCard extends StatelessWidget {
     final rows = <({String label, String value, Color? valueColor})>[];
 
     if (isBuy && Get.isRegistered<HomeController>()) {
+      // Backend already includes intraday buying power in `amount`.
       final balance = Get.find<HomeController>().userBalanceData?.amount;
       if (balance != null) {
         final remaining = balance - estAmount;
@@ -364,7 +365,12 @@ class _PostOrderImpactCard extends StatelessWidget {
 
     return Container(
       key: const Key('trade_confirm_impact_card'),
-      margin: const EdgeInsets.fromLTRB(AppDimens.space15, 10, AppDimens.space15, 2),
+      margin: const EdgeInsets.fromLTRB(
+        AppDimens.space15,
+        10,
+        AppDimens.space15,
+        2,
+      ),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
       decoration: BoxDecoration(
         color: isDark

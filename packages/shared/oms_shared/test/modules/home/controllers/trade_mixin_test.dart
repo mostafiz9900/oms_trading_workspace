@@ -4,6 +4,7 @@ import 'package:broker_config/broker_config.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
+import 'package:oms_shared/app/data/models/response/market_depth_model.dart';
 import 'package:oms_shared/app/routes/app_routes.dart';
 import 'package:oms_shared/app/core/values/storage.dart';
 import 'package:oms_shared/app/data/enums/app_enum.dart';
@@ -242,15 +243,47 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('a market BUY sends the reference market price', (
+    testWidgets('a market BUY sends the best buy price from the depth', (
       tester,
     ) async {
       await startApp(tester);
       home.selectOrderType = 'Market';
+      home.sells = [
+        MarketDepthModel(p: 302.0, q: 10),
+        MarketDepthModel(p: 301.5, q: 5),
+      ];
       home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
       final socket = await openOrderSocket(tester);
       expect(sentOrder(socket)['order_type'], 'MARKET');
-      expect(sentOrder(socket)['price'], 300.0);
+      expect(sentOrder(socket)['price'], 301.5);
+      await finish(tester);
+    });
+
+    testWidgets('a market SELL sends the best sell price from the depth', (
+      tester,
+    ) async {
+      await startApp(tester);
+      home.selectOrderType = 'Market';
+      home.buys = [
+        MarketDepthModel(p: 299.0, q: 10),
+        MarketDepthModel(p: 299.8, q: 5),
+      ];
+      home.orderConfirmSubmitted(SideType2.SELL, ActionsType.ORDER);
+      final socket = await openOrderSocket(tester);
+      expect(sentOrder(socket)['side'], 'SELL');
+      expect(sentOrder(socket)['price'], 299.8);
+      await finish(tester);
+    });
+
+    testWidgets('a market BUY with an empty depth sends price 0', (
+      tester,
+    ) async {
+      await startApp(tester);
+      home.selectOrderType = 'Market';
+      home.sells = [];
+      home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
+      final socket = await openOrderSocket(tester);
+      expect(sentOrder(socket)['price'], 0.0);
       await finish(tester);
     });
   });

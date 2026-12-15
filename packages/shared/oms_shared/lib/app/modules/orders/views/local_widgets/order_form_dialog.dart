@@ -67,8 +67,11 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
     _disclosedQtyController = TextEditingController(
       text: "${widget.order.displayQty ?? ''}",
     );
+    final initialQty = (widget.order.sentQty ?? 0) > 0
+        ? widget.order.sentQty
+        : widget.order.leavesQty;
     _qtyController = TextEditingController(
-      text: "${widget.order.leavesQty ?? ''}",
+      text: "${initialQty ?? ''}",
     );
     _minQtyController = TextEditingController(
       text: "${widget.order.minQty ?? ''}",
@@ -112,16 +115,26 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
     return null;
   }
 
-  String? get _quantityErrorMessage {
-    if (ExchangeService.currentFor(widget.scope) != StockExchange.cse) {
-      return null;
-    }
-    final disclosedQty = int.tryParse(_disclosedQtyController.text) ?? 0;
-    if (disclosedQty <= 0) return null;
+  int get _filledQty {
+    final cum = widget.order.cumQty ?? 0;
+    return cum > 0 ? cum : 0;
+  }
 
-    final quantity = int.tryParse(_qtyController.text);
-    if (quantity == null || quantity < disclosedQty) {
-      return 'Qty. cannot be less than Disclosed Qty. ($disclosedQty)';
+  String? get _quantityErrorMessage {
+    final quantity = int.tryParse(_qtyController.text.trim());
+    if (quantity == null || quantity <= 0) {
+      return 'Enter a valid quantity';
+    }
+    final filledQty = _filledQty;
+    if (filledQty > 0 && quantity <= filledQty) {
+      return 'Qty. must be greater than filled qty ($filledQty). Min qty: ${filledQty + 1}';
+    }
+    if (ExchangeService.currentFor(widget.scope) == StockExchange.cse) {
+      final disclosedQty =
+          int.tryParse(_disclosedQtyController.text.trim()) ?? 0;
+      if (disclosedQty > 0 && quantity < disclosedQty) {
+        return 'Qty. cannot be less than Disclosed Qty. ($disclosedQty)';
+      }
     }
     return null;
   }
@@ -361,6 +374,24 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                         ],
                       ),
                     ),
+                    if (_filledQty > 0)
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            'Filled: $_filledQty · Rem: ${order.leavesQty ?? 0} · Min: ${_filledQty + 1} ($_filledQty+)',
+                            key: const Key('modify_filled_qty_hint'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w600,
+                              color: _hasQuantityError
+                                  ? Colors.red
+                                  : context.textColor.withAlpha(165),
+                            ),
+                          ),
+                        ),
+                      ),
                     AppSpace.spaceH10,
 
                     //  Trade Price with +/- 0.10 Buttons

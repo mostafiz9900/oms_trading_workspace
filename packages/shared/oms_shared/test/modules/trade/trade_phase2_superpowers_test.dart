@@ -496,8 +496,8 @@ void main() {
         await tester.pump();
 
         expect(find.byKey(const Key('trade_intraday_balance')), findsOneWidget);
-        expect(find.byKey(const Key('trade_open_orders_pill')), findsOneWidget);
-        expect(find.textContaining('Open: BUY 100'), findsOneWidget);
+        // Open orders strip is commented out on the Trade page for now.
+        expect(find.byKey(const Key('trade_open_orders_pill')), findsNothing);
         expect(find.text('Market Type'), findsOneWidget);
         expect(find.text('Min Qty'), findsOneWidget);
         expect(
@@ -557,8 +557,11 @@ void main() {
         await tester.pump();
 
         // On DSE: only DSE open order is shown.
-        expect(find.textContaining('Open: BUY 100 @ 305.00'), findsOneWidget);
-        expect(find.textContaining('SELL 50'), findsNothing);
+        expect(
+          find.textContaining('Open: BUY 100 @ 305.00', findRichText: true),
+          findsOneWidget,
+        );
+        expect(find.textContaining('SELL 50', findRichText: true), findsNothing);
 
         // Switch Quote/Trade to CSE (with CSE orderBook & same CDBL ISIN):
         // open orders strip switches to CSE order, and ISIN-matched Pos (200) stays live.
@@ -574,8 +577,11 @@ void main() {
         home.update(['selectedInstrument']);
         await tester.pump();
 
-        expect(find.textContaining('Open: SELL 50 @ 322.00'), findsOneWidget);
-        expect(find.textContaining('BUY 100'), findsNothing);
+        expect(
+          find.textContaining('Open: SELL 50 @ 322.00', findRichText: true),
+          findsOneWidget,
+        );
+        expect(find.textContaining('BUY 100', findRichText: true), findsNothing);
         expect(find.byKey(TradeClientCodeWidget.saleableQtyKey), findsOneWidget);
         expect(
           tester
@@ -594,6 +600,8 @@ void main() {
         expect(tester.takeException(), isNull);
         await tester.pump(const Duration(milliseconds: 50));
       },
+      // Open orders strip is commented out on the Trade page (kept for later).
+      skip: true,
     );
 
     testWidgets(
@@ -644,7 +652,8 @@ void main() {
         );
         await tester.pump();
 
-        expect(find.textContaining('Open: BUY 40 @ 319.00'), findsOneWidget);
+        // Open orders strip is commented out on the Trade page for now.
+        expect(find.textContaining('Open: BUY 40 @ 319.00'), findsNothing);
         expect(find.text('By Balance'), findsOneWidget);
         expect(find.text('Max: 200 sh'), findsOneWidget);
         // Single-exchange CSE-only hides the Exchange row on Confirm.
@@ -689,6 +698,98 @@ void main() {
         expect(home.totalAmount, 0.0);
         await tester.pump(const Duration(milliseconds: 50));
       },
+    );
+
+    testWidgets(
+      'open orders strip shows full BUY & SELL counts and total remaining qty (3+ orders, CSE ID normalization, dedup) on 320px width',
+      (tester) async {
+        await initControllers(mode: ExchangeMode.dseOnly);
+        home.marketData = const MarketModel(
+          orderBook: 'CSE_101001462',
+          shortName: 'GP',
+          isinCode: 'BD0172GP0004',
+          last: 320.0,
+          reference: 315.0,
+        );
+        home.userOrder = UserOrderModel(
+          data: [
+            UserOrder(
+              clientOrderId: 'CL-1',
+              orderBookId: 101001462,
+              name: 'GP',
+              side: 'BUY',
+              status: 'Working',
+              orderStatus: 'NEW',
+              sentQty: 100,
+              leavesQty: 100,
+            ),
+            // Duplicate clientOrderId must not double-count.
+            UserOrder(
+              clientOrderId: 'CL-1',
+              orderBookId: 101001462,
+              name: 'GP',
+              side: 'BUY',
+              status: 'Working',
+              orderStatus: 'NEW',
+              sentQty: 100,
+              leavesQty: 100,
+            ),
+            UserOrder(
+              clientOrderId: 'CL-2',
+              orderBookId: 101001462,
+              name: 'GP',
+              side: 'BUY',
+              status: 'Working',
+              orderStatus: 'PARTIALLY_FILLED',
+              sentQty: 300,
+              cumQty: 100,
+              leavesQty: 200,
+            ),
+            UserOrder(
+              clientOrderId: 'CL-3',
+              orderBookId: 101001462,
+              name: 'GP',
+              side: 'SELL',
+              status: 'Working',
+              orderStatus: 'NEW',
+              sentQty: 50,
+              leavesQty: 50,
+            ),
+            // Filled order must be excluded.
+            UserOrder(
+              clientOrderId: 'CL-DONE',
+              orderBookId: 101001462,
+              name: 'GP',
+              side: 'SELL',
+              status: 'Done',
+              orderStatus: 'FILLED',
+              sentQty: 50,
+              cumQty: 50,
+              leavesQty: 0,
+            ),
+          ],
+        );
+
+        await tester.binding.setSurfaceSize(const Size(320, 600));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          const GetMaterialApp(
+            home: Scaffold(body: TradeClientCodeWidget()),
+          ),
+        );
+        await tester.pump();
+
+        expect(find.text('3 Open'), findsOneWidget);
+        expect(find.byKey(const Key('trade_open_buy_chip')), findsOneWidget);
+        expect(find.text('BUY 2 (300)'), findsOneWidget);
+        expect(find.byKey(const Key('trade_open_sell_chip')), findsOneWidget);
+        expect(find.text('SELL 1 (50)'), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pump(const Duration(milliseconds: 50));
+      },
+      // Open orders strip is commented out on the Trade page (kept for later).
+      skip: true,
     );
   });
 }

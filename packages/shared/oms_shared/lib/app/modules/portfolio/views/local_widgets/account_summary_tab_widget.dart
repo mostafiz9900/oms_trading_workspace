@@ -4,8 +4,10 @@ import 'package:getxify/getxify.dart';
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../core/values/colors.dart';
+import '../../../../data/services/exchange_service.dart';
 import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
+import '../../../quote/views/local_widgets/quote_ui_helper.dart';
 import '../../../../global_widgets/loaders/order_list_loader.dart';
 import '../../controllers/position_controller.dart';
 
@@ -37,14 +39,14 @@ class AccountSummaryTabWidget extends StatelessWidget {
             physics: const AlwaysScrollableScrollPhysics(
               parent: BouncingScrollPhysics(),
             ),
-            padding: const EdgeInsets.fromLTRB(12, 4, 12, 24),
+            padding: const EdgeInsets.fromLTRB(10, 2, 10, 16),
             child: Center(
               // Readable width on tablets / web; full width on phones.
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 600),
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
-                  spacing: 12,
+                  spacing: 8,
                   children: [
                     _BalanceCard(
                       amount: user?.amount ?? 0,
@@ -52,15 +54,22 @@ class AccountSummaryTabWidget extends StatelessWidget {
                       clientCode: clientCode,
                       hasWib: hasWib,
                     ),
-                    // Live: rebuilds on position updates and on price ticks
-                    // ('marketList', already throttled), only while visible.
-                    VisibleGetBuilder<HomeController>(
-                      id: 'marketList',
-                      builder: (_) => VisibleGetBuilder<PositionController>(
-                        builder: (positionCont) =>
-                            _PortfolioCard(positionCont: positionCont),
-                      ),
-                    ),
+                    // Live: rebuilds on exchange switch, position updates, and
+                    // throttled price ticks ('marketList'), only while visible.
+                    Obx(() {
+                      if (Get.isRegistered<ExchangeService>()) {
+                        ExchangeService.currentFor(ExchangeScope.portfolio);
+                      }
+                      return VisibleGetBuilder<HomeController>(
+                        id: 'marketList',
+                        builder: (_) => VisibleGetBuilder<PositionController>(
+                          builder: (positionCont) => _PortfolioCard(
+                            positionCont: positionCont,
+                            cashBalance: user?.amount ?? 0.0,
+                          ),
+                        ),
+                      );
+                    }),
                     _AccountDetailsCard(homeCont: homeCont, hasWib: hasWib),
                   ],
                 ),
@@ -88,21 +97,21 @@ class _SectionCard extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: context.cardColor,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(12),
         border: Border.all(color: context.borderSideColor),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withValues(alpha: context.isDark ? 0.2 : 0.04),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
+            color: Colors.black.withValues(alpha: context.isDark ? 0.18 : 0.03),
+            blurRadius: 8,
+            offset: const Offset(0, 2),
           ),
         ],
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 11),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 14,
+          spacing: 10,
           children: [
             if (title != null)
               Row(
@@ -266,40 +275,40 @@ class _BalanceCard extends StatelessWidget {
         border: Border.all(color: context.borderSideColor),
       ),
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 11),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          spacing: 6,
+          spacing: 4,
           children: [
             Row(
-              spacing: 8,
+              spacing: 7,
               children: [
                 Icon(
                   Icons.account_balance_wallet_rounded,
-                  size: 18,
+                  size: 17,
                   color: accent,
                 ),
                 const Expanded(child: _Label('Available Cash Balance')),
                 if (hasWib) _Pill(text: 'WIB', color: ColorConstants.success),
               ],
             ),
-            _Amount(value: amount, fontSize: 30),
-            const SizedBox(height: 8),
+            _Amount(value: amount, fontSize: 25),
+            const SizedBox(height: 4),
             Divider(height: 1, color: context.dividerColor),
-            const SizedBox(height: 8),
+            const SizedBox(height: 4),
             Row(
               crossAxisAlignment: CrossAxisAlignment.start,
-              spacing: 12,
+              spacing: 10,
               children: [
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
-                    spacing: 4,
+                    spacing: 2,
                     children: [
                       const _Label('Intraday Limit'),
                       _Amount(
                         value: intradayAmount,
-                        fontSize: 16,
+                        fontSize: 15,
                         color: hasWib ? ColorConstants.success : null,
                       ),
                     ],
@@ -308,7 +317,7 @@ class _BalanceCard extends StatelessWidget {
                 Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.end,
-                    spacing: 4,
+                    spacing: 2,
                     children: [
                       const _Label('Client ID'),
                       Text(
@@ -316,7 +325,7 @@ class _BalanceCard extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: Get.context!.textTheme.titleMedium?.copyWith(
-                          fontSize: 16,
+                          fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: context.textColor,
                         ),
@@ -337,51 +346,114 @@ class _BalanceCard extends StatelessWidget {
 //  2. Portfolio snapshot (same figures as the Position tab)
 // ----------------------------------------------------------------------
 class _PortfolioCard extends StatelessWidget {
-  const _PortfolioCard({required this.positionCont});
+  const _PortfolioCard({
+    required this.positionCont,
+    required this.cashBalance,
+  });
 
   final PositionController positionCont;
+  final double cashBalance;
 
   @override
   Widget build(BuildContext context) {
     final double invested = positionCont.totalInvestment;
     final double marketValue = positionCont.currentPortfolioValue;
+    // `cashBalance` (`userBalanceData.amount`) already includes intraday
+    // buying power when enabled — never add `intradayAmount` on top.
+    final double netWorth = cashBalance + marketValue;
     final double pnl = positionCont.totalUnrealizedPnL;
     final double pnlPct = positionCont.totalUnrealizedPnLPercentage;
-    final Color pnlColor = pnl >= 0
-        ? ColorConstants.upColor
-        : ColorConstants.downColor;
+    final double dayPnl = positionCont.totalDayPnL;
+    final double dayPnlPct = positionCont.totalDayPnLPercentage;
+    final double realizedPnl = positionCont.totalRealizedPnL;
+    final bool showRealized = realizedPnl.abs() >= 0.01;
+    final int holdingsCount = (positionCont.positions.data ?? const [])
+        .where((item) => (item.totalQty ?? 0) > 0)
+        .length;
+
+    final Color posColor = QuoteUIHelper.positiveColor(context);
+    final Color negColor = QuoteUIHelper.negativeColor(context);
+    final Color pnlColor = pnl >= 0 ? posColor : negColor;
+    final Color dayColor = dayPnl >= 0 ? posColor : negColor;
+    final Color realizedColor = realizedPnl >= 0 ? posColor : negColor;
     final String sign = pnl > 0 ? '+' : '';
+    final String daySign = dayPnl > 0 ? '+' : '';
+    final String realizedSign = realizedPnl > 0 ? '+' : '';
 
     return _SectionCard(
       title: 'Portfolio Snapshot',
       icon: Icons.pie_chart_rounded,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
-        spacing: 14,
+        spacing: 9,
         children: [
+          // Total Net Worth (Available Cash + Portfolio Market Value)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: ColorConstants.secondaryColorLight.withValues(
+                alpha: context.isDark ? 0.14 : 0.07,
+              ),
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(
+                color: ColorConstants.secondaryColorLight.withValues(alpha: 0.28),
+                width: 0.8,
+              ),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      spacing: 2,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          spacing: 6,
+                          children: [
+                            const Flexible(child: _Label('Total Net Worth')),
+                            if (holdingsCount > 0)
+                              _Pill(
+                                text: '$holdingsCount ${holdingsCount == 1 ? 'stock' : 'stocks'}',
+                                color: ColorConstants.secondaryColorLight,
+                              ),
+                          ],
+                        ),
+                        KeyedSubtree(
+                          key: const Key('account_summary_net_worth'),
+                          child: _Amount(value: netWorth, fontSize: 19),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
-            spacing: 12,
+            spacing: 10,
             children: [
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
-                  spacing: 4,
+                  spacing: 2,
                   children: [
                     const _Label('Investment'),
-                    _Amount(value: invested, fontSize: 16, showCurrency: false),
+                    _Amount(value: invested, fontSize: 15, showCurrency: false),
                   ],
                 ),
               ),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.end,
-                  spacing: 4,
+                  spacing: 2,
                   children: [
                     const _Label('Market Value'),
                     _Amount(
                       value: marketValue,
-                      fontSize: 16,
+                      fontSize: 15,
                       alignEnd: true,
                       showCurrency: false,
                     ),
@@ -395,14 +467,14 @@ class _PortfolioCard extends StatelessWidget {
           DecoratedBox(
             decoration: BoxDecoration(
               color: pnlColor.withValues(alpha: 0.08),
-              borderRadius: BorderRadius.circular(12),
+              borderRadius: BorderRadius.circular(10),
               border: Border.all(color: pnlColor.withValues(alpha: 0.25)),
             ),
             child: Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
               child: LayoutBuilder(
                 builder: (context, constraints) => Row(
-                  spacing: 12,
+                  spacing: 10,
                   children: [
                     DecoratedBox(
                       decoration: BoxDecoration(
@@ -410,12 +482,12 @@ class _PortfolioCard extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       child: Padding(
-                        padding: const EdgeInsets.all(8),
+                        padding: const EdgeInsets.all(6),
                         child: Icon(
                           pnl >= 0
                               ? Icons.trending_up_rounded
                               : Icons.trending_down_rounded,
-                          size: 20,
+                          size: 18,
                           color: pnlColor,
                         ),
                       ),
@@ -423,13 +495,13 @@ class _PortfolioCard extends StatelessWidget {
                     Expanded(
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
-                        spacing: 2,
+                        spacing: 1,
                         children: [
                           const _Label('Gain / Loss'),
                           _Amount(
                             value: pnl,
                             prefix: sign,
-                            fontSize: 18,
+                            fontSize: 16.5,
                             color: pnlColor,
                             showCurrency: false,
                           ),
@@ -448,17 +520,17 @@ class _PortfolioCard extends StatelessWidget {
                         child: DecoratedBox(
                           decoration: BoxDecoration(
                             color: pnlColor,
-                            borderRadius: BorderRadius.circular(8),
+                            borderRadius: BorderRadius.circular(7),
                           ),
                           child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 10,
-                              vertical: 6,
+                              horizontal: 9,
+                              vertical: 5,
                             ),
                             child: Text(
                               '$sign${pnlPct.toStringAsFixed(2)}%',
                               style: const TextStyle(
-                                fontSize: 13,
+                                fontSize: 12.5,
                                 fontWeight: FontWeight.w700,
                                 color: Colors.white,
                                 fontFeatures: [FontFeature.tabularFigures()],
@@ -472,6 +544,70 @@ class _PortfolioCard extends StatelessWidget {
                 ),
               ),
             ),
+          ),
+          Divider(height: 1, color: context.dividerColor),
+          // Today's Day P&L & Realized P&L (or Day Change % when realized is 0)
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            spacing: 12,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 3,
+                  children: [
+                    const _Label("Today's Day P&L"),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        showRealized
+                            ? '$daySign${NumberFormatter.bdFormat(dayPnl)} ($daySign${dayPnlPct.toStringAsFixed(2)}%)'
+                            : '$daySign${NumberFormatter.bdFormat(dayPnl)}',
+                        key: const Key('account_summary_day_pnl'),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: dayColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  spacing: 3,
+                  children: [
+                    _Label(showRealized ? 'Realized P&L' : 'Day Change'),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        showRealized
+                            ? '$realizedSign${NumberFormatter.bdFormat(realizedPnl)}'
+                            : '$daySign${dayPnlPct.toStringAsFixed(2)}%',
+                        key: Key(
+                          showRealized
+                              ? 'account_summary_realized_pnl'
+                              : 'account_summary_day_pct',
+                        ),
+                        maxLines: 1,
+                        style: TextStyle(
+                          fontSize: 14.5,
+                          fontWeight: FontWeight.w700,
+                          color: showRealized ? realizedColor : dayColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
           ),
         ],
       ),
@@ -555,7 +691,7 @@ class _DetailRow extends StatelessWidget {
             : null,
       ),
       child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 11),
+        padding: const EdgeInsets.symmetric(vertical: 8),
         // Label keeps its natural width (capped at half the row so tiny
         // screens never overflow); the value fills the rest, right-aligned.
         child: LayoutBuilder(

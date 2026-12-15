@@ -14,3 +14,6 @@
   - App shell (`app.dart`, `app_pages.dart`, `run.dart`) is copied into every app.
   - Android: unused `settings.gradle.kts` / `build.gradle.kts`; Gradle 8.14 / AGP 8.11.1 / Kotlin 2.2.20 will soon be unsupported by Flutter.
   - `trading_core` and `trading_ui` are tiny packages behind re-export shims.
+- **Feature Roadmap State (2026-12-15, branch `phase2`)**:
+  - **Phase 1 (Quick Bugs & Polish)**, **Phase 2 (Trade Execution Pro)**, and **Phase 3 (Portfolio & Orders Pro)** are **complete**.
+  - **Phase 4 (Market & Top Share Scanners)** and **Phase 5 (Quote Details Decision Desk)** are **intentionally deferred by the user** for later — full implementation spec, live-app invariants, and resume checklist are documented in `docs/roadmap-phase4-phase5.md`. Remind the user of this doc whenever they ask about remaining roadmap phases or next improvements.

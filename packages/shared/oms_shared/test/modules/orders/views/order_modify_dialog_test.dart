@@ -417,4 +417,87 @@ void main() {
     expect(find.byType(AlertDialog), findsNothing);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets(
+    'Partially filled BUY & SELL orders prefill sentQty, require qty > cumQty (e.g. 400 -> 401+), and block <= cumQty',
+    (tester) async {
+      setTestNetwork('none');
+      Get.find<ExchangeService>().select(StockExchange.dse);
+      await tester.pumpWidget(
+        ProviderScope(
+          child: GetMaterialApp(
+            builder: testLegacyMaterialBuilder,
+            home: const Scaffold(body: SizedBox.shrink()),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 1));
+      });
+
+      for (final side in ['BUY', 'SELL']) {
+        home.replaceCalls.clear();
+
+        showOrderFormDialog(
+          UserOrder(
+            side: side,
+            ordType: 'LIMIT',
+            timeInForce: 'DAY',
+            sentQty: 500,
+            cumQty: 400,
+            leavesQty: 100,
+            limit: 120.0,
+          ),
+        );
+        await tester.pumpAndSettle();
+
+        // Prefills total sentQty (500), NOT remaining leavesQty (100).
+        final qtyCtrl = tester
+            .widget<TextFormField>(dialogField('Qty.'))
+            .controller!;
+        expect(qtyCtrl.text, '500');
+        expect(find.byKey(const Key('modify_filled_qty_hint')), findsOneWidget);
+        expect(
+          find.text('Filled: 400 · Rem: 100 · Min: 401 (400+)'),
+          findsOneWidget,
+        );
+
+        // Equal to filled qty (400 <= 400) MUST be blocked.
+        await tester.enterText(dialogField('Qty.'), '400');
+        await tester.pump();
+        await tester.tap(find.text('Submit'));
+        await tester.pump();
+        expect(home.replaceCalls, isEmpty);
+        expect(find.byType(AlertDialog), findsOneWidget);
+        expect(
+          find.text('Qty. must be greater than filled qty (400). Min qty: 401'),
+          findsOneWidget,
+        );
+
+        // Below filled qty (399 < 400) MUST also be blocked.
+        Get.closeAllSnackbars();
+        await tester.enterText(dialogField('Qty.'), '399');
+        await tester.pump();
+        await tester.tap(find.text('Submit'));
+        await tester.pump();
+        expect(home.replaceCalls, isEmpty);
+
+        // Strictly greater than filled qty (401 > 400) is allowed and submits 401.
+        Get.closeAllSnackbars();
+        await tester.enterText(dialogField('Qty.'), '401');
+        await tester.pump();
+        await tester.tap(find.text('Submit'));
+        await tester.pump();
+        expect(home.replaceCalls, hasLength(1));
+        expect(home.replaceCalls.single['qtyText'], '401');
+        for (var i = 0; i < 40; i++) {
+          await tester.pump(const Duration(milliseconds: 100));
+        }
+        Get.closeAllSnackbars();
+        await tester.pumpAndSettle();
+      }
+    },
+  );
 }

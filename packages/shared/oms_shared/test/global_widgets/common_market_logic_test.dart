@@ -1,3 +1,4 @@
+import 'package:broker_config/broker_config.dart' show StockExchange;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
 import 'package:material_ui/material_ui.dart';
@@ -22,6 +23,7 @@ class _RecordingHome extends Fake implements HomeController {
     MarketIdentifier orderBookId, {
     ExchangeScope sourceScope = ExchangeScope.quoteTrade,
     MarketModel? selectedMarket,
+    StockExchange? targetExchange,
   }) {
     this.index = index;
     orderBook = orderBookId;

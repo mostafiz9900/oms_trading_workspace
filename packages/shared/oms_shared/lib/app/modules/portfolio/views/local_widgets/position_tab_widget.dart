@@ -7,12 +7,14 @@ import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/extensions/market_model_extensions.dart';
 import '../../../../core/utils/helpers/formatter_helper.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
+import '../../../../core/values/colors.dart';
 import '../../../../data/models/response/market_model.dart';
 import '../../../../data/services/exchange_service.dart';
 import '../../../../global_widgets/custom_loader.dart';
 import '../../../../global_widgets/shared_market_components.dart';
 import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
+import '../../../quote/views/local_widgets/quote_ui_helper.dart';
 import '../../../../global_widgets/loaders/position_loader.dart';
 
 class PositionTabWidget extends StatelessWidget {
@@ -34,6 +36,7 @@ class PositionTabWidget extends StatelessWidget {
             return const PositionLoader();
           }
 
+          final allCount = positionCont.positions.data?.length ?? 0;
           final filteredPositions = positionCont.filteredPositions;
           final totalPortfolioValue = positionCont.currentPortfolioValue;
           final summaryCost = positionCont.summaryCost;
@@ -41,6 +44,11 @@ class PositionTabWidget extends StatelessWidget {
           final summaryGainPct = summaryCost > 0
               ? (summaryGain / summaryCost) * 100
               : 0.0;
+          // Temporarily disabled with Invested & Day P&L strip in _TopSummaryDashboard:
+          // final dayPnl = positionCont.totalDayPnL;
+          // final dayPnlPct = positionCont.totalDayPnLPercentage;
+          // final realizedPnl = positionCont.totalRealizedPnL;
+          final sectorSlices = positionCont.sectorAllocation;
 
           final String currentView = viewMode == 0
               ? 'All'
@@ -66,50 +74,34 @@ class PositionTabWidget extends StatelessWidget {
                     totalValue: totalPortfolioValue,
                     unrealizedAmount: summaryGain,
                     unrealizedPct: summaryGainPct,
+                    // investedValue: summaryCost,
+                    // dayPnlAmount: dayPnl,
+                    // dayPnlPct: dayPnlPct,
+                    // realizedPnlAmount: realizedPnl,
                   ),
                 ),
+                if (sectorSlices.isNotEmpty)
+                  SliverToBoxAdapter(
+                    child: _SectorAllocationCard(slices: sectorSlices),
+                  ),
                 SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 6,
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          'Holdings (${filteredPositions.length})',
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
-                          ),
-                        ),
-                        CommonMinimalDropdown(
-                          currentValue: currentView,
-                          items: const [
-                            'All',
-                            'Last',
-                            'Value',
-                            'P&L',
-                            'Change',
-                          ],
-                          onSelected: (val) {
-                            if (val == 'All') {
-                              positionCont.selectedViewMode.value = 0;
-                            } else if (val == 'Value') {
-                              positionCont.selectedViewMode.value = 2;
-                            } else if (val == 'P&L') {
-                              positionCont.selectedViewMode.value = 3;
-                            } else if (val == 'Change') {
-                              positionCont.selectedViewMode.value = 4;
-                            } else {
-                              positionCont.selectedViewMode.value = 1;
-                            }
-                          },
-                          widthDropdown: 105,
-                        ),
-                      ],
-                    ),
+                  child: _PositionControlsBar(
+                    positionCont: positionCont,
+                    totalCount: allCount,
+                    currentView: currentView,
+                    onViewSelected: (val) {
+                      if (val == 'All') {
+                        positionCont.selectedViewMode.value = 0;
+                      } else if (val == 'Value') {
+                        positionCont.selectedViewMode.value = 2;
+                      } else if (val == 'P&L') {
+                        positionCont.selectedViewMode.value = 3;
+                      } else if (val == 'Change') {
+                        positionCont.selectedViewMode.value = 4;
+                      } else {
+                        positionCont.selectedViewMode.value = 1;
+                      }
+                    },
                   ),
                 ),
                 if (positionCont.positions.data == null)
@@ -170,74 +162,590 @@ class _TopSummaryDashboard extends StatelessWidget {
   final double totalValue;
   final double unrealizedAmount;
   final double unrealizedPct;
+  // Temporarily disabled (uncomment with Invested & Day P&L row below):
+  // final double investedValue;
+  // final double dayPnlAmount;
+  // final double dayPnlPct;
+  // final double realizedPnlAmount;
 
   const _TopSummaryDashboard({
     required this.totalValue,
     required this.unrealizedAmount,
     required this.unrealizedPct,
+    // required this.investedValue,
+    // required this.dayPnlAmount,
+    // required this.dayPnlPct,
+    // required this.realizedPnlAmount,
   });
 
   @override
   Widget build(BuildContext context) {
-    final Color pnlColor = unrealizedAmount >= 0
-        ? HexColor("#22C665")
-        : HexColor("#F70042");
+    final posColor = QuoteUIHelper.positiveColor(context);
+    final negColor = QuoteUIHelper.negativeColor(context);
+    final muted = QuoteUIHelper.labelColor(context);
+    final Color pnlColor = unrealizedAmount >= 0 ? posColor : negColor;
+    // final Color dayColor = dayPnlAmount >= 0 ? posColor : negColor;
+    // final Color realizedColor = realizedPnlAmount >= 0 ? posColor : negColor;
+    // final showRealized = realizedPnlAmount.abs() >= 0.01;
+    // final daySign = dayPnlAmount > 0 ? '+' : '';
+    // final realizedSign = realizedPnlAmount > 0 ? '+' : '';
 
     return Container(
-      margin: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      margin: const EdgeInsets.fromLTRB(10, 4, 10, 4),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
       decoration: BoxDecoration(
         color: context.isDark ? HexColor('#151D3B') : HexColor('#D3E0F3'),
-        borderRadius: BorderRadius.circular(4),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: context.borderSideColor.withValues(alpha: 0.45),
+          width: 0.7,
+        ),
       ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        crossAxisAlignment: CrossAxisAlignment.start,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.center,
+          Row(
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'Market Value',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                NumberFormatter.bdFormat(totalValue),
-                style: const TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Market Value',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: muted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${NumberFormatter.bdFormat(totalValue)} BDT',
+                        maxLines: 1,
+                        style: const TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              const Text(
-                'BDT',
-                style: TextStyle(fontSize: 10, fontWeight: FontWeight.bold),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.end,
+                  children: [
+                    Text(
+                      'Gain',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        fontWeight: FontWeight.w600,
+                        color: muted,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${unrealizedPct > 0 ? "+" : ""}${unrealizedPct.toStringAsFixed(2)}%',
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: pnlColor,
+                          fontSize: 14,
+                          fontWeight: FontWeight.w800,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerRight,
+                      child: Text(
+                        '${unrealizedAmount > 0 ? "+" : ""}${NumberFormatter.bdFormat(unrealizedAmount)}',
+                        maxLines: 1,
+                        style: TextStyle(
+                          color: pnlColor,
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ],
           ),
-          Column(
-            crossAxisAlignment: CrossAxisAlignment.end,
+          /* Invested / Day P&L / Realized strip (temporarily disabled)
+          Padding(
+            padding: const EdgeInsets.symmetric(vertical: 7),
+            child: Divider(
+              height: 1,
+              thickness: 0.6,
+              color: context.borderSideColor.withValues(alpha: 0.55),
+            ),
+          ),
+          Row(
             children: [
-              const Text(
-                'Gain',
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
-              ),
-              const SizedBox(height: 3),
-              Text(
-                '${unrealizedPct > 0 ? "+" : ""}${unrealizedPct.toStringAsFixed(2)}%',
-                style: TextStyle(
-                  color: pnlColor,
-                  fontSize: 14,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: _SummaryMiniStat(
+                  label: 'Invested',
+                  value: NumberFormatter.bdFormat(investedValue),
+                  align: CrossAxisAlignment.start,
                 ),
               ),
-              Text(
-                '${unrealizedAmount > 0 ? "+" : ""}${NumberFormatter.bdFormat(unrealizedAmount)}',
-                style: TextStyle(
-                  color: pnlColor,
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: _SummaryMiniStat(
+                  valueKey: const Key('position_day_pnl'),
+                  label: 'Day P&L',
+                  value:
+                      '$daySign${NumberFormatter.bdFormat(dayPnlAmount)} ($daySign${dayPnlPct.toStringAsFixed(2)}%)',
+                  valueColor: dayColor,
+                  align: showRealized
+                      ? CrossAxisAlignment.center
+                      : CrossAxisAlignment.end,
                 ),
+              ),
+              if (showRealized)
+                Expanded(
+                  child: _SummaryMiniStat(
+                    valueKey: const Key('position_realized_pnl'),
+                    label: 'Realized',
+                    value:
+                        '$realizedSign${NumberFormatter.bdFormat(realizedPnlAmount)}',
+                    valueColor: realizedColor,
+                    align: CrossAxisAlignment.end,
+                  ),
+                ),
+            ],
+          ),
+          */
+        ],
+      ),
+    );
+  }
+}
+
+/* Temporarily disabled with Invested & Day P&L strip above
+class _SummaryMiniStat extends StatelessWidget {
+  const _SummaryMiniStat({
+    required this.label,
+    required this.value,
+    required this.align,
+    this.valueColor,
+    this.valueKey,
+  });
+
+  final String label;
+  final String value;
+  final CrossAxisAlignment align;
+  final Color? valueColor;
+  final Key? valueKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = QuoteUIHelper.labelColor(context);
+    final boxAlign = align == CrossAxisAlignment.start
+        ? Alignment.centerLeft
+        : align == CrossAxisAlignment.end
+        ? Alignment.centerRight
+        : Alignment.center;
+    return Column(
+      crossAxisAlignment: align,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Text(
+          label,
+          maxLines: 1,
+          style: TextStyle(
+            fontSize: 10,
+            fontWeight: FontWeight.w600,
+            color: muted,
+          ),
+        ),
+        const SizedBox(height: 1),
+        FittedBox(
+          fit: BoxFit.scaleDown,
+          alignment: boxAlign,
+          child: Text(
+            value,
+            key: valueKey,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: 11.5,
+              fontWeight: FontWeight.w700,
+              color: valueColor ?? context.textColor,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+*/
+
+class _SectorAllocationCard extends StatefulWidget {
+  const _SectorAllocationCard({required this.slices});
+
+  final List<SectorAllocationSlice> slices;
+
+  @override
+  State<_SectorAllocationCard> createState() => _SectorAllocationCardState();
+}
+
+class _SectorAllocationCardState extends State<_SectorAllocationCard> {
+  bool _expanded = false;
+
+  static const _palette = <Color>[
+    Color(0xFF2563EB),
+    Color(0xFF16A34A),
+    Color(0xFFD97706),
+    Color(0xFF7C3AED),
+    Color(0xFF0891B2),
+    Color(0xFFDB2777),
+    Color(0xFF64748B),
+  ];
+
+  @override
+  Widget build(BuildContext context) {
+    final slices = widget.slices;
+    if (slices.isEmpty) return const SizedBox.shrink();
+    final top = slices.first;
+    final muted = QuoteUIHelper.labelColor(context);
+
+    return Container(
+      margin: const EdgeInsets.fromLTRB(10, 2, 10, 4),
+      decoration: BoxDecoration(
+        color: context.cardColor,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(
+          color: context.borderSideColor.withValues(alpha: 0.6),
+          width: 0.7,
+        ),
+      ),
+      child: InkWell(
+        key: const Key('position_sector_toggle'),
+        borderRadius: BorderRadius.circular(10),
+        onTap: () => setState(() => _expanded = !_expanded),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Row(
+                children: [
+                  Icon(
+                    Icons.donut_large_rounded,
+                    size: 14,
+                    color: ColorConstants.secondaryColorLight,
+                  ),
+                  const SizedBox(width: 5),
+                  Text(
+                    'Sectors (${slices.length})',
+                    style: TextStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w700,
+                      color: context.textColor,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      'Top: ${top.sector} ${top.weightPercent.toStringAsFixed(1)}%',
+                      maxLines: 1,
+                      textAlign: TextAlign.end,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: muted,
+                        fontFeatures: const [FontFeature.tabularFigures()],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  Icon(
+                    _expanded
+                        ? Icons.keyboard_arrow_up_rounded
+                        : Icons.keyboard_arrow_down_rounded,
+                    size: 16,
+                    color: muted,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              ClipRRect(
+                borderRadius: BorderRadius.circular(4),
+                child: SizedBox(
+                  height: 6,
+                  child: Row(
+                    children: [
+                      for (var i = 0; i < slices.length; i++)
+                        Expanded(
+                          flex: (slices[i].weightPercent * 10).round().clamp(
+                            1,
+                            1000,
+                          ),
+                          child: Container(
+                            margin: EdgeInsets.only(
+                              right: i < slices.length - 1 ? 1.5 : 0,
+                            ),
+                            color: _palette[i % _palette.length],
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              if (_expanded) ...[
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 5,
+                  children: [
+                    for (var i = 0; i < slices.length; i++)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 7,
+                          vertical: 3,
+                        ),
+                        decoration: BoxDecoration(
+                          color: _palette[i % _palette.length].withValues(
+                            alpha: context.isDark ? 0.18 : 0.09,
+                          ),
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(
+                            color: _palette[i % _palette.length].withValues(
+                              alpha: 0.35,
+                            ),
+                            width: 0.6,
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: _palette[i % _palette.length],
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 5),
+                            Text(
+                              '${slices[i].sector} ${slices[i].weightPercent.toStringAsFixed(1)}%',
+                              style: TextStyle(
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w600,
+                                color: context.textColor,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                  ],
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PositionControlsBar extends StatefulWidget {
+  const _PositionControlsBar({
+    required this.positionCont,
+    required this.totalCount,
+    required this.currentView,
+    required this.onViewSelected,
+  });
+
+  final PositionController positionCont;
+  final int totalCount;
+  final String currentView;
+  final ValueChanged<String> onViewSelected;
+
+  @override
+  State<_PositionControlsBar> createState() => _PositionControlsBarState();
+}
+
+class _PositionControlsBarState extends State<_PositionControlsBar> {
+  late final TextEditingController _searchController;
+
+  static const _sortOptions =
+      <({String label, String keyTag, PositionSortMode mode})>[
+        (label: 'Default', keyTag: 'default', mode: PositionSortMode.defaultOrder),
+        (label: 'P&L %', keyTag: 'pnl', mode: PositionSortMode.pnlPctDesc),
+        (label: 'Day %', keyTag: 'day', mode: PositionSortMode.dayPctDesc),
+        (label: 'Value', keyTag: 'value', mode: PositionSortMode.valueDesc),
+        (label: 'A–Z', keyTag: 'az', mode: PositionSortMode.symbolAsc),
+      ];
+
+  @override
+  void initState() {
+    super.initState();
+    _searchController = TextEditingController(
+      text: widget.positionCont.searchQuery,
+    );
+  }
+
+  @override
+  void didUpdateWidget(covariant _PositionControlsBar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.positionCont.searchQuery.isEmpty &&
+        _searchController.text.isNotEmpty) {
+      _searchController.clear();
+    }
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final muted = QuoteUIHelper.labelColor(context);
+    final accent = ColorConstants.secondaryColorLight;
+    final hasQuery = widget.positionCont.searchQuery.isNotEmpty;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 4, 10, 6),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.totalCount > 0) ...[
+            SizedBox(
+              height: 34,
+              child: TextField(
+                key: const Key('position_search_field'),
+                controller: _searchController,
+                onChanged: widget.positionCont.updateSearchQuery,
+                style: TextStyle(fontSize: 12.5, color: context.textColor),
+                decoration: InputDecoration(
+                  isDense: true,
+                  filled: true,
+                  fillColor: context.tapBg,
+                  hintText: 'Search symbol, company, sector...',
+                  hintStyle: TextStyle(fontSize: 12, color: muted),
+                  prefixIcon: Icon(Icons.search_rounded, size: 17, color: muted),
+                  prefixIconConstraints: const BoxConstraints(
+                    minWidth: 34,
+                    minHeight: 34,
+                  ),
+                  suffixIcon: hasQuery
+                      ? IconButton(
+                          key: const Key('position_search_clear'),
+                          padding: EdgeInsets.zero,
+                          constraints: const BoxConstraints(
+                            minWidth: 30,
+                            minHeight: 30,
+                          ),
+                          icon: Icon(Icons.close_rounded, size: 16, color: muted),
+                          onPressed: () {
+                            _searchController.clear();
+                            widget.positionCont.updateSearchQuery('');
+                          },
+                        )
+                      : null,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 7,
+                  ),
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(8),
+                    borderSide: BorderSide.none,
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 6),
+          ],
+          Row(
+            children: [
+              if (widget.totalCount > 0)
+                Expanded(
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      spacing: 6,
+                      children: [
+                        for (final opt in _sortOptions)
+                          Builder(
+                            builder: (context) {
+                              final selected =
+                                  widget.positionCont.sortMode == opt.mode;
+                              return InkWell(
+                                key: ValueKey('position_sort_${opt.keyTag}'),
+                                borderRadius: BorderRadius.circular(14),
+                                onTap: () =>
+                                    widget.positionCont.setSortMode(opt.mode),
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                    vertical: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: selected
+                                        ? accent.withValues(
+                                            alpha: context.isDark ? 0.25 : 0.14,
+                                          )
+                                        : context.tapBg,
+                                    borderRadius: BorderRadius.circular(14),
+                                    border: Border.all(
+                                      color: selected
+                                          ? accent
+                                          : context.borderSideColor.withValues(
+                                              alpha: 0.45,
+                                            ),
+                                      width: selected ? 1.0 : 0.7,
+                                    ),
+                                  ),
+                                  child: Text(
+                                    opt.label,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: selected
+                                          ? FontWeight.w700
+                                          : FontWeight.w600,
+                                      color: selected ? accent : muted,
+                                    ),
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                )
+              else
+                const Spacer(),
+              const SizedBox(width: 8),
+              CommonMinimalDropdown(
+                currentValue: widget.currentView,
+                items: const ['All', 'Last', 'Value', 'P&L', 'Change'],
+                onSelected: widget.onViewSelected,
+                widthDropdown: 95,
               ),
             ],
           ),

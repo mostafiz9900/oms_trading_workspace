@@ -205,7 +205,9 @@ mixin OrderListMixin on HomeState {
             if (orderAlertsList.length > 500) {
               orderAlertsList.removeRange(500, orderAlertsList.length);
             }
-            debugLog(() => '🔔 New Single Alert Added: ${dataPayload['status']}');
+            debugLog(
+              () => '🔔 New Single Alert Added: ${dataPayload['status']}',
+            );
           }
           update([AppConstants.orderAlertsUpdate]);
           break;
@@ -566,6 +568,16 @@ mixin OrderListMixin on HomeState {
     final price = double.tryParse(effectivePriceText) ?? 0.0;
     final qty = int.tryParse(effectiveQtyText) ?? 0;
     if (!_orderQtyValid(qty)) return;
+    final filledQty = order.cumQty ?? 0;
+    if (filledQty > 0 && qty <= filledQty) {
+      Get.snackbar(
+        'Invalid Quantity',
+        'Qty. must be greater than filled qty ($filledQty). Min qty: ${filledQty + 1}',
+        backgroundColor: Colors.red,
+        colorText: Colors.white,
+      );
+      return;
+    }
 
     // Fetch the reference price safely
     final marketPrice = marketFindByOrderBookId.reference ?? 0.0;

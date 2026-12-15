@@ -7,11 +7,49 @@ mixin TradeMixin on HomeState {
   void setBuySellActive(SideType2 value) {
     buySellTabActive = value;
     update(['buy_sell_tab']);
+    // Order value depends on the side (see [autoOrderPrice]).
+    calculateTotal();
   }
 
   void changeOrderType(String data) {
     selectOrderType = data;
     update(['trade_dropdowns']);
+    // Order value depends on the order type (see [autoOrderPrice]).
+    calculateTotal();
+  }
+
+  /// A Limit order (BUY or SELL) uses the typed price: null here. Other order
+  /// types need no price input (the Trade page hides it): BUY goes at the
+  /// best buy price (lowest ask), SELL at the best sell price (highest bid)
+  /// from the market depth, 0 when the depth has none (same rule as
+  /// [orderConfirmSubmitted]).
+  @override
+  double? get autoOrderPrice {
+    final orderType = selectOrderType;
+    if (orderType == null || orderType.toUpperCase() == 'LIMIT') return null;
+    return buySellTabActive == SideType2.SELL
+        ? (bestSellPrice ?? 0.0)
+        : (bestBuyPrice ?? 0.0);
+  }
+
+  /// Lowest sell price in the depth (best price to buy at).
+  static double? bestAsk(List<MarketDepthModel> sells) {
+    double? best;
+    for (final level in sells) {
+      final p = level.p;
+      if (p != null && p > 0 && (best == null || p < best)) best = p;
+    }
+    return best;
+  }
+
+  /// Highest buy price in the depth (best price to sell at).
+  static double? bestBid(List<MarketDepthModel> buys) {
+    double? best;
+    for (final level in buys) {
+      final p = level.p;
+      if (p != null && p > 0 && (best == null || p > best)) best = p;
+    }
+    return best;
   }
 
   void changeType(String data) {
@@ -84,16 +122,20 @@ mixin TradeMixin on HomeState {
     calculateTotal();
   }
 
+  @override
   void calculateTotal() {
     double qty = double.tryParse(qtyTextEditField.text) ?? 0.0;
-    double price = double.tryParse(tradPriceTextEditField.text) ?? 0.0;
+    double price =
+        autoOrderPrice ?? (double.tryParse(tradPriceTextEditField.text) ?? 0.0);
     totalAmount = qty * price;
     update(['total_amount_update']);
   }
 
   void updateQuantity(String value) {
     final currentValue = int.tryParse(qtyTextEditField.text.trim()) ?? 0;
-    final increment = (value == '1K') ? 1000 : (int.tryParse(value.trim()) ?? 0);
+    final increment = (value == '1K')
+        ? 1000
+        : (int.tryParse(value.trim()) ?? 0);
     final total = (currentValue + increment).clamp(0, maxOrderQty);
     final nextText = total.toString();
 
@@ -124,9 +166,8 @@ mixin TradeMixin on HomeState {
             },
             child: Text(
               "Buy",
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: ColorConstants.white,
-              ),
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.copyWith(color: ColorConstants.white),
             ),
           ),
           AppSpace.spaceW10,
@@ -141,14 +182,30 @@ mixin TradeMixin on HomeState {
             },
             child: Text(
               "Sell",
-              style: Theme.of(context).textTheme.bodyLarge?.copyWith(
-                color: ColorConstants.white,
-              ),
+              style: Theme.of(context).textTheme.bodyLarge
+                  ?.copyWith(color: ColorConstants.white),
             ),
           ),
         ],
       ),
     );
+  }
+
+  /// Best price to BUY at now: lowest sell (ask) in the shown market depth.
+  double? get bestBuyPrice => bestAsk(shownMarket.sells);
+
+  /// Best price to SELL at now: highest buy (bid) in the shown market depth.
+  double? get bestSellPrice => bestBid(shownMarket.buys);
+
+  /// Market depth of the exchange an order goes to (DSE or CSE), whatever
+  /// exchange the page shows now.
+  MarketFeedView _orderDepthFeed(String exchange) {
+    if (!AppConfig.hasBothExchanges) return shownMarket;
+    final isCse = exchange.toUpperCase() == 'CSE';
+    return marketFeedForExchange(
+          isCse ? StockExchange.cse : StockExchange.dse,
+        ) ??
+        shownMarket;
   }
 
   void orderConfirmSubmitted(
@@ -158,11 +215,28 @@ mixin TradeMixin on HomeState {
     OrderConfirmHolder? confirmData,
   }) async {
     final effectiveExchange = confirmData?.exchange ?? orderExchange;
+    // Best prices from this order's market depth right now (DSE rule: a
+    // market order trades at the touchline: BUY at the best offer, SELL at
+    // the best bid).
+    final orderDepth = _orderDepthFeed(effectiveExchange);
+    final bestBuy = bestAsk(orderDepth.sells); // lowest sell (best offer)
+    final bestSell = bestBid(orderDepth.buys); // highest buy (best bid)
+    printLog(
+      '📊 Best price from market depth '
+      '(${(confirmData?.marketData ?? marketData).shortName}, $effectiveExchange): '
+      'BUY $bestBuy, SELL $bestSell',
+    );
+    // Not a Limit order: no price input, best price from the depth (0 allowed).
+    final isMarketOrder =
+        (confirmData?.orderType ?? selectOrderType)?.toUpperCase() != 'LIMIT';
     final effectiveIsCse = effectiveExchange.toUpperCase() == 'CSE';
     if (effectiveIsCse) {
       final code = userInfo.userDetail?.cseTraderCode;
       if (code == null || code.isEmpty) {
-        _showOrderAlert('Order not sent', HomeState.cseTraderCodeMissingMessage);
+        _showOrderAlert(
+          'Order not sent',
+          HomeState.cseTraderCodeMissingMessage,
+        );
         return;
       }
     }
@@ -181,7 +255,7 @@ mixin TradeMixin on HomeState {
 
     final effectiveQty = int.tryParse(effectiveQtyText) ?? 0;
     if (!_orderQtyValid(effectiveQty)) return;
-    if (!_orderPriceValid(effectivePriceText)) return;
+    if (!isMarketOrder && !_orderPriceValid(effectivePriceText)) return;
 
     final effectiveDisclosedQty = int.tryParse(effectiveDisclosedText) ?? 0;
     if (effectiveDisclosedQty > 0 && effectiveQty < effectiveDisclosedQty) {
@@ -225,18 +299,35 @@ mixin TradeMixin on HomeState {
         return;
       }
 
-      final effectiveMarket = confirmData?.marketData ?? marketData;
       final effectiveOrderType = confirmData?.orderType ?? selectOrderType;
-      final marketPrice = effectiveMarket.reference;
       final price =
           confirmData?.price ?? (double.tryParse(effectivePriceText) ?? 0.0);
 
-      final sendPrice =
-          (effectiveOrderType?.toUpperCase() != 'LIMIT' &&
-              sideType == SideType2.BUY)
-          ? ((marketPrice != null && marketPrice > 0) ? marketPrice : price)
-          : price;
+      // Reference price for a non-Limit BUY: kept for later.
+      // final effectiveMarket = confirmData?.marketData ?? marketData;
+      // final marketPrice = effectiveMarket.reference;
+      // final sendPrice =
+      //     (effectiveOrderType?.toUpperCase() != 'LIMIT' &&
+      //         sideType == SideType2.BUY)
+      //     ? ((marketPrice != null && marketPrice > 0) ? marketPrice : price)
+      //     : price;
 
+      // Limit (BUY and SELL): the price the user typed.
+      // Other order types (no price input): BUY at the best buy price, SELL
+      // at the best sell price from the depth, 0 when there is none.
+      final isLimit = effectiveOrderType?.toUpperCase() == 'LIMIT';
+      final double sendPrice;
+      if (isLimit) {
+        sendPrice = price;
+      } else if (sideType == SideType2.BUY) {
+        sendPrice = bestBuy ?? 0.0;
+      } else {
+        sendPrice = bestSell ?? 0.0;
+      }
+      // const sendPrice =
+      //     order_type !== 'LIMIT' && side === 'BUY'
+      //       ? market_and_best_price
+      //       : _.toNumber(price);
       final reqBody = _buildReqBody(
         action,
         sideType,
@@ -310,8 +401,7 @@ mixin TradeMixin on HomeState {
     final effectiveOrderType = confirmData?.orderType ?? selectOrderType;
     final effectiveQty =
         int.tryParse((confirmData?.qty ?? qtyTextEditField.text).trim()) ?? 0;
-    final effectivePrice =
-        (sendPrice is num)
+    final effectivePrice = (sendPrice is num)
         ? sendPrice.toDouble()
         : (confirmData?.price ??
               (double.tryParse(tradPriceTextEditField.text.trim()) ?? 0.0));

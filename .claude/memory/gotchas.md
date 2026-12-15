@@ -165,3 +165,17 @@ new one. Never cache `Get.find<HomeController>()` in a field of such a
 controller: use `HomeController.live` (never creates one) with the last one as
 fallback. PositionController must be cleared on logout (`clearForLogout()`), or
 the next account could see the old holdings.
+
+## DSE market depth can show the previous stock (2026-12-15, not fixed)
+- `MarketDepthMixin._handleMarketDepthMessage` takes every key (no orderbook
+  filter) and `manageMarketDepth` does not clear `buys`/`sells` on a stock change
+  (only `_clearSelectedInstrument` does). Proven by test: after GP → BEXIMCO the
+  panel shows GP's depth until BEXIMCO's first tick, and a late GP tick still
+  overwrites it. A row tap then puts GP's price on BEXIMCO. CSE already filters
+  by key and clears. Fix proposed (clear on change + key filter), waiting for OK.
+- A probe needs `selectedMarket:` (or the stock in the list), or markerInfo
+  clears the depth and hides the problem.
+- Order alerts: `_openAlertSymbol` now passes `targetExchange` (DSE list match →
+  DSE, CSE feed match → CSE) on dseAndCse houses; before, it used page scopes and
+  could open a CSE stock on DSE.
+
