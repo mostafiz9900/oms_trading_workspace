@@ -432,7 +432,7 @@ mixin OrderListMixin on HomeState {
         clientCode: clientCode,
         branchId: userInfo.userDetail?.branchId,
         userId: userInfo.id,
-        orderType: order.ordType?.toUpperCase(),
+        orderType: TradeMixin.orderTypePayloadValue(order.ordType),
         qty: qty,
         price: price,
         symbol: marketFindByOrderBookId.shortName,
@@ -448,8 +448,9 @@ mixin OrderListMixin on HomeState {
         category: marketFindByOrderBookId.shareType?.toUpperCase(),
         marketType: marketFindByOrderBookId.marketType,
         group: marketFindByOrderBookId.group?.toUpperCase(),
-        timeInForce: "0",
+        timeInForce: TradeMixin.timeInForcePayloadValue(order.timeInForce),
         displayQty: order.displayQty == 0 ? null : order.displayQty,
+        execInst: TradeMixin.execInstPayloadValue(order.execInst),
         minQty: order.minQty == 0 ? null : order.minQty,
       );
 
@@ -508,6 +509,8 @@ mixin OrderListMixin on HomeState {
     String? disclosedQtyText,
     String? minQtyText,
     String? orderType,
+    String? validityText,
+    String? typeText,
   }) async {
     if (order != null && !_orderOnSelectedExchange(order, scope: scope)) return;
     if (_blockCseOrderWithoutTraderCode(scope: scope)) return;
@@ -598,7 +601,7 @@ mixin OrderListMixin on HomeState {
       clientOrderId: order.clientOrderId ?? '',
       branchId: userDetail?.branchId,
       userId: userInfo.id,
-      orderType: effectiveOrderType?.toUpperCase(),
+      orderType: TradeMixin.orderTypePayloadValue(effectiveOrderType),
       qty: qty,
       price: sendPrice,
       symbol: marketFindByOrderBookId.shortName,
@@ -614,8 +617,13 @@ mixin OrderListMixin on HomeState {
       category: marketFindByOrderBookId.shareType?.toUpperCase(),
       marketType: marketFindByOrderBookId.marketType,
       group: marketFindByOrderBookId.group?.toUpperCase(),
-      timeInForce: "0",
+      timeInForce: TradeMixin.timeInForcePayloadValue(
+        validityText ?? order.timeInForce ?? selectValidity,
+      ),
       displayQty: _parseNullableInt(effectiveDisclosedQtyText),
+      execInst: TradeMixin.execInstPayloadValue(
+        typeText ?? order.execInst ?? selectType,
+      ),
       minQty: _parseNullableInt(effectiveMinQtyText),
     );
 

@@ -160,12 +160,14 @@ mixin HomeSocketMixin on HomeState {
   //  ১. এই ফাংশনটি অ্যাপ ওপেন হওয়ার সাথে সাথেই কল হবে
   @override
   Future<void> _initializeOrderConfirmWebSocket() async {
+    final gen = _sessionGeneration;
     printLog('Initializing Order Confirm WebSocket...');
     var deviceId = await Helpers.getDeviceIdUuid();
     var boId = userInfo.userDetail?.boId;
     var token = await StorageService.read(StorageConstants.token);
+    if (isClosed || gen != _sessionGeneration) return;
 
-    if (boId == null || token == null) {
+    if (boId == null || boId.isEmpty || token == null) {
       printLog('❌ Cannot connect Order Confirm Socket: missing parameters');
       return;
     }
@@ -179,9 +181,12 @@ mixin HomeSocketMixin on HomeState {
       socketId: AppConfig.orderConfirmSocketId,
       url: wsUrl,
       urlBuilder: () async {
+        if (isClosed || gen != _sessionGeneration) return null;
         final freshToken = await StorageService.read(StorageConstants.token);
-        final currentBoId = userInfo.userDetail?.boId ?? boId;
-        if (freshToken == null) return null;
+        final currentBoId = userInfo.userDetail?.boId;
+        if (freshToken == null || currentBoId == null || currentBoId.isEmpty) {
+          return null;
+        }
         return '${AppConfig.socketBaseUrl}order/$currentBoId/?token=$freshToken&individual_id=$deviceId';
       },
       messageHandler: _handleOrderConfirmMessage,
@@ -190,16 +195,19 @@ mixin HomeSocketMixin on HomeState {
 
   @override
   Future<void> _initializeUserBalanceWebSocket() async {
+    final gen = _sessionGeneration;
     printLog('Initializing User Balance WebSocket...');
     var token = await StorageService.read(StorageConstants.token);
-    final boId = userInfo.userDetail?.investorCode;
+    if (isClosed || gen != _sessionGeneration) return;
+    final investorCode = userInfo.userDetail?.investorCode;
 
-    if (token == null || boId == null) {
+    if (token == null || investorCode == null || investorCode.isEmpty) {
       printLog('❌ Cannot connect balance socket. Missing token or boId');
       return;
     }
 
-    final url = '${AppConfig.socketBaseUrl}report_cash/$boId/?token=$token';
+    final url =
+        '${AppConfig.socketBaseUrl}report_cash/$investorCode/?token=$token';
     debugLog(() => '🔗 Initializing Balance Socket: $url');
 
     // 🚀 আপনার কমন _initializeSocket ফাংশনটি ব্যবহার করা হলো
@@ -207,9 +215,12 @@ mixin HomeSocketMixin on HomeState {
       socketId: AppConfig.userBalanceSocketId,
       url: url,
       urlBuilder: () async {
+        if (isClosed || gen != _sessionGeneration) return null;
         final freshToken = await StorageService.read(StorageConstants.token);
-        final currentCode = userInfo.userDetail?.investorCode ?? boId;
-        if (freshToken == null) return null;
+        final currentCode = userInfo.userDetail?.investorCode;
+        if (freshToken == null || currentCode == null || currentCode.isEmpty) {
+          return null;
+        }
         return '${AppConfig.socketBaseUrl}report_cash/$currentCode/?token=$freshToken';
       },
       messageHandler: _handleUserBalanceMessage,

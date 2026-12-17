@@ -25,6 +25,7 @@ class OrderSummaryController extends GetxController {
   bool hasError = false;
   String errorMessage = '';
   OrderSummaryData? orderSummaryData;
+  int _sessionGeneration = 0;
 
   @override
   void onInit() {
@@ -32,18 +33,37 @@ class OrderSummaryController extends GetxController {
     _connectToOrderSummarySocket();
   }
 
+  /// Logout / account switch: disconnect socket and drop the previous
+  /// account's order summary so the next account starts clean.
+  void clearForLogout() {
+    _sessionGeneration++;
+    orderSummaryData = null;
+    isLoading = false;
+    hasError = false;
+    errorMessage = '';
+    if (Get.isRegistered<WebSocketService>()) {
+      WebSocketService.instance.disconnect(_socketId);
+    }
+    update();
+  }
+
   @override
   void onClose() {
-    WebSocketService.instance.disconnect(_socketId);
+    _sessionGeneration++;
+    if (Get.isRegistered<WebSocketService>()) {
+      WebSocketService.instance.disconnect(_socketId);
+    }
     super.onClose();
   }
 
   Future<void> _connectToOrderSummarySocket() async {
+    final gen = _sessionGeneration;
     try {
       _setLoadingState();
 
       // 🚀 ডাইনামিক টোকেন এবং ইনভেস্টর কোড রিড করা
       String token = await StorageService.read(StorageConstants.token) ?? '';
+      if (isClosed || gen != _sessionGeneration) return;
       final code = summaryCodeFor(homeController.userInfo.userDetail);
 
       // TEMP (testing only, do not commit): full token. printLog masks JWTs,
@@ -67,18 +87,32 @@ class OrderSummaryController extends GetxController {
       await WebSocketService.instance.connect(
         socketId: _socketId,
         url: url,
+        urlBuilder: () async {
+          if (isClosed || gen != _sessionGeneration) return null;
+          final freshToken = await StorageService.read(StorageConstants.token);
+          if (freshToken == null || freshToken.toString().isEmpty) return null;
+          final activeCode = summaryCodeFor(homeController.userInfo.userDetail);
+          if (activeCode == null || activeCode != code) return null;
+          return "${AppConfig.socketBaseUrl}order_summary/$activeCode/all/?token=$freshToken&individual_id=$individualId";
+        },
         onConnected: () => printLog("✅ Order Summary Socket Connected"),
         onDisconnected: () {
+          if (isClosed || gen != _sessionGeneration) return;
           printLog("❌ Order Summary Socket Disconnected");
           _setErrorState("Connection lost. Trying to reconnect...");
         },
         onError: (error) {
+          if (isClosed || gen != _sessionGeneration) return;
           printLog("🚨 Order Summary Error: $error");
           _setErrorState("Failed to connect to the live server.");
         },
-        onMessage: _parseSocketData,
+        onMessage: (message) {
+          if (isClosed || gen != _sessionGeneration) return;
+          _parseSocketData(message);
+        },
       );
     } catch (e) {
+      if (isClosed || gen != _sessionGeneration) return;
       _setErrorState("Something went wrong. Please try again.");
     }
   }

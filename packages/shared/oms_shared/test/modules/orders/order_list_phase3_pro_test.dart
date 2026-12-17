@@ -350,6 +350,7 @@ void main() {
         cumQty: 3,
         leavesQty: 77,
         remainingQty: 77,
+        displayQty: 20,
         minQty: 10,
         limit: 320.5,
         avgPx: 320.0,

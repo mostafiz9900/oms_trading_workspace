@@ -5,9 +5,9 @@ import 'package:trading_core/trading_core.dart';
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/storage.dart';
 import '../../../data/repositories/home_repository.dart';
+import '../../../data/services/session_cleanup.dart';
 import '../../../data/services/socket_db_service.dart';
 import '../../../data/services/storage_service.dart';
-import '../../portfolio/controllers/position_controller.dart';
 import '../../../routes/app_routes.dart';
 import '/app/core/utils/helpers/jwt_helper.dart';
 
@@ -165,19 +165,7 @@ class TokenController extends GetxController {
 
   void _clearSession() {
     cancelRefresh();
-    if (Get.isRegistered<PositionController>()) {
-      Get.find<PositionController>().clearForLogout();
-    }
-    if (Get.isRegistered<WebSocketService>()) {
-      Get.find<WebSocketService>().disconnectAll();
-    }
-    StorageService.remove(StorageConstants.token);
-    StorageService.remove(StorageConstants.refreshToken);
-    StorageService.remove(StorageConstants.userInfo);
-    unawaited(StorageService.flushSecureQueue());
-    if (Get.isRegistered<TokenController>()) {
-      Get.delete<TokenController>();
-    }
+    unawaited(SessionCleanup.clearSession(disconnectAllSockets: true));
     Get.offAllNamed(Routes.LOGIN);
   }
 

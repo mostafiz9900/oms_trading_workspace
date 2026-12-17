@@ -243,19 +243,46 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('a market BUY sends the best buy price from the depth', (
+    testWidgets(
+      'a market BUY sends bestAsk from depth (ignoring dh, matching Market At Best)',
+      (tester) async {
+        await startApp(tester);
+        home.marketData = const MarketModel(
+          shortName: 'GP',
+          ticker: 'GP',
+          orderBook: 101,
+          reference: 300,
+          dh: 330.0,
+          dl: 270.0,
+          isinCode: 'BD0001GP0001',
+          instrumentType: 'EQUITY',
+          board: 'PUBLIC',
+          shareType: 'a',
+          marketType: 'MAIN',
+          group: 'public',
+        );
+        home.selectOrderType = 'Market';
+        home.sells = [
+          MarketDepthModel(p: 302.0, q: 10),
+          MarketDepthModel(p: 301.5, q: 5),
+        ];
+        home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
+        final socket = await openOrderSocket(tester);
+        expect(sentOrder(socket)['order_type'], 'MARKET');
+        expect(sentOrder(socket)['price'], 301.5);
+        await finish(tester);
+      },
+    );
+
+    testWidgets('a market BUY with an empty depth sends price 0', (
       tester,
     ) async {
       await startApp(tester);
       home.selectOrderType = 'Market';
-      home.sells = [
-        MarketDepthModel(p: 302.0, q: 10),
-        MarketDepthModel(p: 301.5, q: 5),
-      ];
+      home.sells = [];
       home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
       final socket = await openOrderSocket(tester);
-      expect(sentOrder(socket)['order_type'], 'MARKET');
-      expect(sentOrder(socket)['price'], 301.5);
+      expect(sentOrder(socket)['price'], 0.0);
       await finish(tester);
     });
 
@@ -275,17 +302,85 @@ void main() {
       await finish(tester);
     });
 
-    testWidgets('a market BUY with an empty depth sends price 0', (
+    testWidgets(
+      'Market At Best BUY sends bestAsk (ignoring dh) and 0 when depth is empty',
+      (tester) async {
+        await startApp(tester);
+        home.marketData = const MarketModel(
+          shortName: 'GP',
+          ticker: 'GP',
+          orderBook: 101,
+          reference: 300,
+          dh: 330.0,
+          isinCode: 'BD0001GP0001',
+          instrumentType: 'EQUITY',
+          board: 'PUBLIC',
+          shareType: 'a',
+          marketType: 'MAIN',
+          group: 'public',
+        );
+        home.selectOrderType = 'Market At Best';
+        home.sells = [
+          MarketDepthModel(p: 302.0, q: 10),
+          MarketDepthModel(p: 301.5, q: 5),
+        ];
+        home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
+        final socket = await openOrderSocket(tester);
+        expect(sentOrder(socket)['order_type'], 'MARKET_AT_BEST');
+        expect(sentOrder(socket)['price'], 301.5);
+        await finish(tester);
+      },
+    );
+
+    testWidgets('Market At Best BUY with empty depth sends price 0', (
       tester,
     ) async {
       await startApp(tester);
-      home.selectOrderType = 'Market';
+      home.selectOrderType = 'Market At Best';
       home.sells = [];
       home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
       final socket = await openOrderSocket(tester);
       expect(sentOrder(socket)['price'], 0.0);
       await finish(tester);
     });
+
+    testWidgets(
+      'Web-JS wire mapping: Validity (timeInForce) and Type (execInst) send exact FIX codes',
+      (tester) async {
+        // Unit-verify every Web-JS mapping table entry.
+        expect(TradeMixin.orderTypePayloadValue('Limit'), 'LIMIT');
+        expect(TradeMixin.orderTypePayloadValue('Market'), 'MARKET');
+        expect(
+          TradeMixin.orderTypePayloadValue('Market At Best'),
+          'MARKET_AT_BEST',
+        );
+
+        expect(TradeMixin.timeInForcePayloadValue('Day'), '0');
+        expect(TradeMixin.timeInForcePayloadValue('FOK'), '4');
+        expect(TradeMixin.timeInForcePayloadValue('IOC'), '3');
+        expect(TradeMixin.timeInForcePayloadValue('Session'), 'S');
+        expect(TradeMixin.timeInForcePayloadValue('GTC'), '1');
+        expect(TradeMixin.timeInForcePayloadValue('GTD'), '6');
+
+        expect(TradeMixin.execInstPayloadValue('Placed'), isNull);
+        expect(TradeMixin.execInstPayloadValue('Park'), 'S');
+        expect(TradeMixin.execInstPayloadValue('Unpark'), 'q');
+
+        // End-to-end socket payload check with IOC + Park + MARKET_AT_BEST.
+        await startApp(tester);
+        home.selectOrderType = 'Market At Best';
+        home.selectValidity = 'IOC';
+        home.selectType = 'Park';
+        home.sells = [MarketDepthModel(p: 301.5, q: 10)];
+        home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
+        final socket = await openOrderSocket(tester);
+        final payload = sentOrder(socket);
+        expect(payload['order_type'], 'MARKET_AT_BEST');
+        expect(payload['timeInForce'], '3');
+        expect(payload['execInst'], 'S');
+        await finish(tester);
+      },
+    );
   });
 
   group('server answer', () {

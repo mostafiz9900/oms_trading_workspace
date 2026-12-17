@@ -168,10 +168,17 @@ abstract final class FavTargetAlertService {
   static DateTime Function() clock = DateTime.now;
 
   static List<FavTriggeredAlert>? _history;
+  static String? _loadedHistoryScope;
   static Set<String>? _armedTriggeredKeys;
+  static String? _loadedArmedScope;
   static String? _armedDateStamp;
   static int _notifSeq = 40000;
   static bool _tapRegistered = false;
+
+  static String _scopedKey(String base, [String? scope]) {
+    final s = scope ?? FavTargetNoteStore.activeUserScope();
+    return s.isEmpty ? base : '${base}_$s';
+  }
 
   /// Warms persisted history (so [unreadCount] reflects unread alerts right
   /// after app launch), restores today's armed state, and registers OS
@@ -209,10 +216,11 @@ abstract final class FavTargetAlertService {
   }
 
   static List<FavTriggeredAlert> _loadHistory() {
+    final scope = FavTargetNoteStore.activeUserScope();
     final existing = _history;
-    if (existing != null) return existing;
+    if (existing != null && _loadedHistoryScope == scope) return existing;
 
-    final raw = StorageService.getMap(_historyStorageKey);
+    final raw = StorageService.getMap(_scopedKey(_historyStorageKey, scope));
     final loaded = <FavTriggeredAlert>[];
     final items = raw?['items'];
     if (items is List) {
@@ -225,18 +233,22 @@ abstract final class FavTargetAlertService {
         }
       }
     }
+    _loadedHistoryScope = scope;
     _history = loaded;
     unreadCount.value = loaded.where((a) => !a.read).length;
     return loaded;
   }
 
   static Set<String> _loadArmedKeys() {
+    final scope = FavTargetNoteStore.activeUserScope();
     final today = _todayStamp();
-    if (_armedTriggeredKeys != null && _armedDateStamp == today) {
+    if (_armedTriggeredKeys != null &&
+        _armedDateStamp == today &&
+        _loadedArmedScope == scope) {
       return _armedTriggeredKeys!;
     }
 
-    final raw = StorageService.getMap(_armedStorageKey);
+    final raw = StorageService.getMap(_scopedKey(_armedStorageKey, scope));
     final loaded = <String>{};
     if (raw != null && raw['date']?.toString() == today) {
       final keys = raw['keys'];
@@ -247,19 +259,20 @@ abstract final class FavTargetAlertService {
         }
       }
     }
+    _loadedArmedScope = scope;
     _armedDateStamp = today;
     _armedTriggeredKeys = loaded;
     return loaded;
   }
 
   static Future<void> _persistHistory(List<FavTriggeredAlert> list) async {
-    await StorageService.saveMap(_historyStorageKey, {
+    await StorageService.saveMap(_scopedKey(_historyStorageKey), {
       'items': list.map((a) => a.toJson()).toList(),
     });
   }
 
   static Future<void> _persistArmedKeys(Set<String> keys) async {
-    await StorageService.saveMap(_armedStorageKey, {
+    await StorageService.saveMap(_scopedKey(_armedStorageKey), {
       'date': _armedDateStamp ?? _todayStamp(),
       'keys': keys.toList(growable: false),
     });
@@ -619,12 +632,31 @@ abstract final class FavTargetAlertService {
     await _persistHistory(list);
   }
 
+  /// Clears in-memory alert history and armed keys when a user logs out or
+  /// switches accounts, then refreshes the badge for the active account.
+  static void onSessionChanged() {
+    _history = null;
+    _loadedHistoryScope = null;
+    _armedTriggeredKeys = null;
+    _loadedArmedScope = null;
+    _armedDateStamp = null;
+    if (FavTargetNoteStore.activeUserScope().isEmpty) {
+      unreadCount.value = 0;
+    } else {
+      _loadHistory();
+      _loadArmedKeys();
+    }
+    revision.value++;
+  }
+
   /// Drops in-memory caches while keeping persisted storage intact — useful for
   /// testing app-restart restoration.
   @visibleForTesting
   static void clearMemoryCacheForTesting() {
     _history = null;
+    _loadedHistoryScope = null;
     _armedTriggeredKeys = null;
+    _loadedArmedScope = null;
     _armedDateStamp = null;
     unreadCount.value = 0;
     revision.value = 0;
@@ -633,7 +665,9 @@ abstract final class FavTargetAlertService {
   @visibleForTesting
   static void resetForTesting() {
     _history = null;
+    _loadedHistoryScope = null;
     _armedTriggeredKeys = null;
+    _loadedArmedScope = null;
     _armedDateStamp = null;
     _tapRegistered = false;
     unreadCount.value = 0;

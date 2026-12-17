@@ -48,6 +48,8 @@ class PositionController extends GetxController {
   var isLoading = false;
   var isInitialized = false;
   bool _isInitializing = false;
+  int _sessionGeneration = 0;
+  String? _connectedInvestorCode;
   final String socketId = 'position_socket';
 
   String searchQuery = '';
@@ -429,22 +431,24 @@ class PositionController extends GetxController {
 
   void initializePosition() async {
     if (_isInitializing) return;
+    final gen = _sessionGeneration;
     _isInitializing = true;
     try {
       var investorCode =
           homeCont.userInfo.userDetail?.investorCode ??
           await _getInvestorCodeFromStorage();
+      if (isClosed || gen != _sessionGeneration) return;
       if ((investorCode == null || investorCode.isEmpty) &&
           !homeCont.isUserInfoLoaded) {
         homeCont.getUserInfo();
         await Future.delayed(const Duration(milliseconds: 500));
-        if (isClosed) return;
+        if (isClosed || gen != _sessionGeneration) return;
         investorCode =
             homeCont.userInfo.userDetail?.investorCode ??
             await _getInvestorCodeFromStorage();
       }
       var token = await StorageService.read(StorageConstants.token);
-      if (isClosed) return;
+      if (isClosed || gen != _sessionGeneration) return;
 
       if (investorCode == null || investorCode.isEmpty || token == null) {
         isLoading = false;
@@ -452,23 +456,33 @@ class PositionController extends GetxController {
         _notifyPositionsChanged();
         return;
       }
-      if (!webSocketService.isConnected(socketId)) {
+      final switchedAccount =
+          _connectedInvestorCode != null &&
+          _connectedInvestorCode != investorCode;
+      if (switchedAccount) {
+        positions = PositionResponse();
+        _resetLookupCaches();
+      }
+      if (!webSocketService.isConnected(socketId) || switchedAccount) {
+        _connectedInvestorCode = investorCode;
         isLoading = true;
         isInitialized = true;
         _notifyPositionsChanged();
-        connectWebSocket(investorCode, token);
+        connectWebSocket(investorCode, token, generation: gen);
       } else {
         isLoading = false;
         isInitialized = true;
         _notifyPositionsChanged();
       }
     } catch (_) {
-      if (isClosed) return;
+      if (isClosed || gen != _sessionGeneration) return;
       isLoading = false;
       isInitialized = false;
       _notifyPositionsChanged();
     } finally {
-      _isInitializing = false;
+      if (gen == _sessionGeneration) {
+        _isInitializing = false;
+      }
     }
   }
 
@@ -483,7 +497,12 @@ class PositionController extends GetxController {
     return null;
   }
 
-  void connectWebSocket(String investorCode, String token) async {
+  void connectWebSocket(
+    String investorCode,
+    String token, {
+    int? generation,
+  }) async {
+    final gen = generation ?? _sessionGeneration;
     try {
       isLoading = true;
       _notifyPositionsChanged();
@@ -494,16 +513,35 @@ class PositionController extends GetxController {
         socketId: socketId,
         url: url,
         urlBuilder: () async {
+          if (isClosed || gen != _sessionGeneration) return null;
           final freshToken = await StorageService.read(StorageConstants.token);
           if (freshToken == null) return null;
-          return '${AppConfig.socketBaseUrl}report_position/$investorCode/?token=$freshToken';
+          final activeCode =
+              homeCont.userInfo.userDetail?.investorCode ??
+              await _getInvestorCodeFromStorage();
+          if (activeCode == null || activeCode.isEmpty) return null;
+          if (activeCode != investorCode) return null;
+          return '${AppConfig.socketBaseUrl}report_position/$activeCode/?token=$freshToken';
         },
-        onMessage: handleSocketResponse,
-        onConnected: _onSocketConnected,
-        onDisconnected: _onSocketDisconnected,
-        onError: _onSocketError,
+        onMessage: (event) {
+          if (isClosed || gen != _sessionGeneration) return;
+          handleSocketResponse(event);
+        },
+        onConnected: () {
+          if (isClosed || gen != _sessionGeneration) return;
+          _onSocketConnected();
+        },
+        onDisconnected: () {
+          if (isClosed || gen != _sessionGeneration) return;
+          _onSocketDisconnected();
+        },
+        onError: (error) {
+          if (isClosed || gen != _sessionGeneration) return;
+          _onSocketError(error);
+        },
       );
     } catch (_) {
+      if (isClosed || gen != _sessionGeneration) return;
       isLoading = false;
       _notifyPositionsChanged();
     }
@@ -643,10 +681,25 @@ class PositionController extends GetxController {
     return ((last - reference) / reference) * 100;
   }
 
+  void _resetLookupCaches() {
+    _indexedPositionsRef = null;
+    _saleableByIsin = const {};
+    _saleableByCode = const {};
+    _positionByIsin = const {};
+    _positionByCode = const {};
+    _isinMarketIndex = null;
+  }
+
   /// Logout: close the socket and drop this account's holdings, so the next
   /// login (maybe another account) never sees them and loads its own.
   void clearForLogout() {
+    _sessionGeneration++;
+    _initTimer?.cancel();
+    _initTimer = null;
+    _isInitializing = false;
+    _connectedInvestorCode = null;
     positions = PositionResponse();
+    _resetLookupCaches();
     searchQuery = '';
     sortByProfit = false;
     sortMode = PositionSortMode.defaultOrder;

@@ -39,6 +39,8 @@ class _QuietHomeController extends HomeController {
     String? disclosedQtyText,
     String? minQtyText,
     String? orderType,
+    String? validityText,
+    String? typeText,
   }) {
     replaceCalls.add({
       'sideType': sideType,
@@ -48,6 +50,8 @@ class _QuietHomeController extends HomeController {
       'disclosedQtyText': disclosedQtyText,
       'minQtyText': minQtyText,
       'orderType': orderType,
+      'validityText': validityText,
+      'typeText': typeText,
     });
     super.orderConfirmSubmittedReplaceOrder(
       sideType,
@@ -59,6 +63,8 @@ class _QuietHomeController extends HomeController {
       disclosedQtyText: disclosedQtyText,
       minQtyText: minQtyText,
       orderType: orderType,
+      validityText: validityText,
+      typeText: typeText,
     );
   }
 

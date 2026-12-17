@@ -18,19 +18,230 @@ mixin TradeMixin on HomeState {
     calculateTotal();
   }
 
-  /// A Limit order (BUY or SELL) uses the typed price: null here. Other order
-  /// types need no price input (the Trade page hides it): BUY goes at the
-  /// best buy price (lowest ask), SELL at the best sell price (highest bid)
-  /// from the market depth, 0 when the depth has none (same rule as
-  /// [orderConfirmSubmitted]).
-  @override
-  double? get autoOrderPrice {
-    final orderType = selectOrderType;
-    if (orderType == null || orderType.toUpperCase() == 'LIMIT') return null;
-    return buySellTabActive == SideType2.SELL
-        ? (bestSellPrice ?? 0.0)
-        : (bestBuyPrice ?? 0.0);
+  static bool isLimitOrderType(String? orderType) {
+    final trimmed = (orderType ?? '').trim();
+    return trimmed.isEmpty || trimmed.toUpperCase() == 'LIMIT';
   }
+
+  static bool isMarketOrderType(String? orderType) =>
+      (orderType ?? '').trim().toUpperCase() == 'MARKET';
+
+  static bool isMarketAtBestOrderType(String? orderType) {
+    final upper = (orderType ?? '').trim().toUpperCase();
+    return upper == 'MARKET AT BEST' || upper == 'MARKET_AT_BEST';
+  }
+
+  /// Maps UI order type labels (`Limit`, `Market`, `Market At Best`) to the
+  /// exact OMS wire values used by the web trader (`LIMIT`, `MARKET`,
+  /// `MARKET_AT_BEST`).
+  static String? orderTypePayloadValue(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final upper = trimmed.toUpperCase();
+    if (upper == 'LIMIT') return 'LIMIT';
+    if (upper == 'MARKET') return 'MARKET';
+    if (upper == 'MARKET AT BEST' || upper == 'MARKET_AT_BEST') {
+      return 'MARKET_AT_BEST';
+    }
+    return upper.replaceAll(RegExp(r'\s+'), '_');
+  }
+
+  /// Maps UI Validity labels (or raw codes) to the exact FIX `timeInForce`
+  /// codes used by the web trader (`Day→0`, `FOK→4`, `IOC→3`, `Session→S`,
+  /// `GTC→1`, `GTD→6`). Defaults to `'0'` (Day).
+  static String timeInForcePayloadValue(String? raw) {
+    final upper = (raw ?? '').trim().toUpperCase();
+    switch (upper) {
+      case '0':
+      case 'DAY':
+        return '0';
+      case '4':
+      case 'FOK':
+      case 'FILL_OR_KILL':
+        return '4';
+      case '3':
+      case 'IOC':
+      case 'IMMEDIATE_OR_CANCEL':
+        return '3';
+      case 'S':
+      case 'SESSION':
+        return 'S';
+      case '1':
+      case 'GTC':
+      case 'GOOD_TILL_CANCEL':
+        return '1';
+      case '6':
+      case 'GTD':
+      case 'GOOD_TILL_DATE':
+        return '6';
+      default:
+        return '0';
+    }
+  }
+
+  /// Maps backend `timeInForce` code or name back to the UI Validity label.
+  static String? timeInForceLabelFromValue(String? raw) {
+    final upper = (raw ?? '').trim().toUpperCase();
+    switch (upper) {
+      case '0':
+      case 'DAY':
+        return 'Day';
+      case '4':
+      case 'FOK':
+      case 'FILL_OR_KILL':
+        return 'FOK';
+      case '3':
+      case 'IOC':
+      case 'IMMEDIATE_OR_CANCEL':
+        return 'IOC';
+      case 'S':
+      case 'SESSION':
+        return 'Session';
+      case '1':
+      case 'GTC':
+      case 'GOOD_TILL_CANCEL':
+        return 'GTC';
+      case '6':
+      case 'GTD':
+      case 'GOOD_TILL_DATE':
+        return 'GTD';
+      default:
+        return null;
+    }
+  }
+
+  /// Maps UI Type labels (or raw FIX codes) to the exact OMS `execInst` values
+  /// (`Placed→null`, `Park→S`, `Unpark→q`). Block options (`w`, `w S`, `w q`)
+  /// are commented out until Block board trading is enabled.
+  static String? execInstPayloadValue(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return null;
+    final lower = trimmed.toLowerCase();
+    switch (lower) {
+      case 'placed':
+        return null;
+      case 'park':
+      case 'suspend':
+      case 's':
+        return 'S';
+      case 'unpark':
+      case 'release':
+      case 'q':
+        return 'q';
+      // Block options (temporarily disabled — uncomment when implementing Block):
+      // case 'block':
+      // case 'whole_or_none':
+      // case 'w':
+      //   return 'w';
+      // case 'block park':
+      // case 'whole_or_none_and_suspend':
+      // case 'w s':
+      //   return 'w S';
+      // case 'block unpark':
+      // case 'whole_or_none_and_release':
+      // case 'w q':
+      //   return 'w q';
+      default:
+        return trimmed;
+    }
+  }
+
+  /// Maps backend `execInst` code back to the UI Type label.
+  static String execInstLabelFromValue(String? raw) {
+    final trimmed = raw?.trim();
+    if (trimmed == null || trimmed.isEmpty) return 'Placed';
+    switch (trimmed.toLowerCase()) {
+      case 's':
+      case 'park':
+      case 'suspend':
+        return 'Park';
+      case 'q':
+      case 'unpark':
+      case 'release':
+        return 'Unpark';
+      // Block options (temporarily disabled — uncomment when implementing Block):
+      // case 'w':
+      // case 'block':
+      // case 'whole_or_none':
+      //   return 'Block';
+      // case 'w s':
+      // case 'block park':
+      // case 'whole_or_none_and_suspend':
+      //   return 'Block Park';
+      // case 'w q':
+      // case 'block unpark':
+      // case 'whole_or_none_and_release':
+      //   return 'Block Unpark';
+      default:
+        return 'Placed';
+    }
+  }
+
+  /// Maps backend `ordType` (`MARKET_AT_BEST`, `LIMIT`, `MARKET`) back to the
+  /// UI Order Type label (`Market At Best`, `Limit`, `Market`).
+  static String? orderTypeLabelFromValue(String? raw) {
+    final upper = (raw ?? '').trim().toUpperCase();
+    switch (upper) {
+      case 'LIMIT':
+      case '2':
+        return 'Limit';
+      case 'MARKET':
+      case '1':
+        return 'Market';
+      case 'MARKET_AT_BEST':
+      case 'MARKET AT BEST':
+      case 'Z':
+        return 'Market At Best';
+      default:
+        return null;
+    }
+  }
+
+  /// Single source of truth for non-Limit order pricing (UI, `%` allocation,
+  /// Order Value, Confirm screen, and gateway payload):
+  ///
+  /// - **Limit**: returns `null` (use the user's typed price).
+  /// - **Market (`OrdType = 1`) & Market At Best (`OrdType = Z`)** (same touchline rule):
+  ///   - **BUY**: `bestAsk` (lowest sell in depth), else `0.0`
+  ///   - **SELL**: `bestBid` (highest buy in depth), else `0.0`
+  static ({double price, String sourceTag})? resolveAutoOrderPriceInfo({
+    required String? orderType,
+    required SideType2 side,
+    required MarketModel market,
+    required double? bestBuy,
+    required double? bestSell,
+  }) {
+    if (isLimitOrderType(orderType)) return null;
+
+    if (side == SideType2.BUY) {
+      if (bestBuy != null && bestBuy.isFinite && bestBuy > 0) {
+        return (price: bestBuy, sourceTag: 'best_ask');
+      }
+      return (price: 0.0, sourceTag: 'none');
+    } else {
+      if (bestSell != null && bestSell.isFinite && bestSell > 0) {
+        return (price: bestSell, sourceTag: 'best_bid');
+      }
+      return (price: 0.0, sourceTag: 'none');
+    }
+  }
+
+  /// Active auto-price metadata (`price` + `sourceTag`) for the Trade UI, or
+  /// `null` when the order type is `Limit`.
+  ({double price, String sourceTag})? get autoOrderPriceInfo =>
+      resolveAutoOrderPriceInfo(
+        orderType: selectOrderType,
+        side: buySellTabActive,
+        market: marketData,
+        bestBuy: bestBuyPrice,
+        bestSell: bestSellPrice,
+      );
+
+  /// A Limit order (BUY or SELL) uses the typed price: null here. Non-Limit
+  /// orders (`Market` and `Market At Best`) hide the price input and resolve
+  /// their price via [resolveAutoOrderPriceInfo].
+  @override
+  double? get autoOrderPrice => autoOrderPriceInfo?.price;
 
   /// Lowest sell price in the depth (best price to buy at).
   static double? bestAsk(List<MarketDepthModel> sells) {
@@ -299,35 +510,30 @@ mixin TradeMixin on HomeState {
         return;
       }
 
+      final effectiveMarket = confirmData?.marketData ?? marketData;
       final effectiveOrderType = confirmData?.orderType ?? selectOrderType;
       final price =
           confirmData?.price ?? (double.tryParse(effectivePriceText) ?? 0.0);
 
-      // Reference price for a non-Limit BUY: kept for later.
-      // final effectiveMarket = confirmData?.marketData ?? marketData;
-      // final marketPrice = effectiveMarket.reference;
-      // final sendPrice =
-      //     (effectiveOrderType?.toUpperCase() != 'LIMIT' &&
-      //         sideType == SideType2.BUY)
-      //     ? ((marketPrice != null && marketPrice > 0) ? marketPrice : price)
-      //     : price;
-
-      // Limit (BUY and SELL): the price the user typed.
-      // Other order types (no price input): BUY at the best buy price, SELL
-      // at the best sell price from the depth, 0 when there is none.
-      final isLimit = effectiveOrderType?.toUpperCase() == 'LIMIT';
+      // Snapshot integrity: when the user reviewed & confirmed an explicit
+      // price on TradeConfirmOrders (`confirmData.price`), ALWAYS send that
+      // exact price even if live depth ticks moved while Confirm was open.
+      // For direct submits (without confirm snapshot), resolve via Option 1:
+      // Limit = typed price, Market BUY = Upper Circuit `dh` (with fallback),
+      // Market SELL = Best Bid (with fallback), Market At Best = Best Ask/Bid.
       final double sendPrice;
-      if (isLimit) {
-        sendPrice = price;
-      } else if (sideType == SideType2.BUY) {
-        sendPrice = bestBuy ?? 0.0;
+      if (confirmData?.price != null) {
+        sendPrice = confirmData!.price!;
       } else {
-        sendPrice = bestSell ?? 0.0;
+        final autoPriceInfo = resolveAutoOrderPriceInfo(
+          orderType: effectiveOrderType,
+          side: sideType,
+          market: effectiveMarket,
+          bestBuy: bestBuy,
+          bestSell: bestSell,
+        );
+        sendPrice = autoPriceInfo?.price ?? price;
       }
-      // const sendPrice =
-      //     order_type !== 'LIMIT' && side === 'BUY'
-      //       ? market_and_best_price
-      //       : _.toNumber(price);
       final reqBody = _buildReqBody(
         action,
         sideType,
@@ -399,6 +605,8 @@ mixin TradeMixin on HomeState {
     var traderId = userInfo.userDetail?.traderId;
     final effectiveMarket = confirmData?.marketData ?? marketData;
     final effectiveOrderType = confirmData?.orderType ?? selectOrderType;
+    final effectiveValidity = confirmData?.validity ?? selectValidity;
+    final effectiveType = confirmData?.type ?? selectType;
     final effectiveQty =
         int.tryParse((confirmData?.qty ?? qtyTextEditField.text).trim()) ?? 0;
     final effectivePrice = (sendPrice is num)
@@ -415,6 +623,9 @@ mixin TradeMixin on HomeState {
     final effectiveCseTraderCode = effectiveIsCse
         ? userInfo.userDetail?.cseTraderCode
         : null;
+    final wireOrderType = orderTypePayloadValue(effectiveOrderType);
+    final wireTimeInForce = timeInForcePayloadValue(effectiveValidity);
+    final wireExecInst = execInstPayloadValue(effectiveType);
 
     switch (type) {
       case ActionsType.ORDER:
@@ -426,7 +637,7 @@ mixin TradeMixin on HomeState {
           clientCode: '$clientCode',
           branchId: userInfo.userDetail?.branchId,
           userId: userInfo.id,
-          orderType: effectiveOrderType?.toUpperCase(),
+          orderType: wireOrderType,
           qty: effectiveQty,
           price: effectivePrice,
           symbol: effectiveMarket.shortName,
@@ -442,8 +653,9 @@ mixin TradeMixin on HomeState {
           category: effectiveMarket.shareType?.toUpperCase(),
           marketType: effectiveMarket.marketType,
           group: effectiveMarket.group?.toUpperCase(),
-          timeInForce: "0",
+          timeInForce: wireTimeInForce,
           displayQty: _parseNullableInt(effectiveDisclosedText),
+          execInst: wireExecInst,
           minQty: _parseNullableInt(effectiveMinQtyText),
         );
       case ActionsType.REPLACE_ORDER:
@@ -455,7 +667,7 @@ mixin TradeMixin on HomeState {
           clientCode: '$clientCode',
           branchId: userInfo.userDetail?.branchId,
           userId: userInfo.id,
-          orderType: effectiveOrderType?.toUpperCase(),
+          orderType: wireOrderType,
           qty: effectiveQty,
           price: effectivePrice,
           symbol: effectiveMarket.shortName,
@@ -471,8 +683,9 @@ mixin TradeMixin on HomeState {
           category: effectiveMarket.shareType?.toUpperCase(),
           marketType: effectiveMarket.marketType,
           group: effectiveMarket.group?.toUpperCase(),
-          timeInForce: "0",
+          timeInForce: wireTimeInForce,
           displayQty: _parseNullableInt(effectiveDisclosedText),
+          execInst: wireExecInst,
           minQty: _parseNullableInt(effectiveMinQtyText),
         );
       case ActionsType.CANCEL_ORDER:

@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 
+import '../../../core/values/storage.dart';
 import '../../../data/models/response/market_model.dart';
 import '../../../data/services/storage_service.dart';
 
@@ -56,6 +57,35 @@ abstract final class FavTargetNoteStore {
   static const String _storageKey = 'fav_target_notes_v1';
 
   static Map<String, FavTargetNote>? _cache;
+  static String? _loadedScope;
+
+  /// Stable, sanitized account scope for the currently logged-in user (or
+  /// empty string for guest / unauthenticated sessions) so personal targets &
+  /// notes never bleed across accounts on a shared phone.
+  static String activeUserScope() {
+    final info = StorageService.getMap(StorageConstants.userInfo);
+    if (info == null) return '';
+    final detail = info['user_detail'];
+    final candidates = <dynamic>[
+      if (detail is Map) detail['investor_code'],
+      if (detail is Map) detail['bo_id'],
+      info['id'],
+      info['username'],
+    ];
+    for (final raw in candidates) {
+      final cleaned = (raw?.toString() ?? '')
+          .trim()
+          .toUpperCase()
+          .replaceAll(RegExp(r'[^A-Z0-9_-]'), '');
+      if (cleaned.isNotEmpty) return cleaned;
+    }
+    return '';
+  }
+
+  static String _scopedStorageKey([String? scope]) {
+    final s = scope ?? activeUserScope();
+    return s.isEmpty ? _storageKey : '${_storageKey}_$s';
+  }
 
   static String? keyFor(MarketModel market) {
     final isin = (market.isinCode ?? '')
@@ -71,10 +101,11 @@ abstract final class FavTargetNoteStore {
   }
 
   static Map<String, FavTargetNote> _loadAll() {
+    final scope = activeUserScope();
     final existing = _cache;
-    if (existing != null) return existing;
+    if (existing != null && _loadedScope == scope) return existing;
 
-    final raw = StorageService.getMap(_storageKey);
+    final raw = StorageService.getMap(_scopedStorageKey(scope));
     final loaded = <String, FavTargetNote>{};
     if (raw != null) {
       for (final entry in raw.entries) {
@@ -86,6 +117,7 @@ abstract final class FavTargetNoteStore {
         }
       }
     }
+    _loadedScope = scope;
     _cache = loaded;
     return loaded;
   }
@@ -133,11 +165,21 @@ abstract final class FavTargetNoteStore {
   }
 
   static Future<void> _persist(Map<String, FavTargetNote> all) async {
-    await StorageService.saveMap(_storageKey, {
+    await StorageService.saveMap(_scopedStorageKey(), {
       for (final entry in all.entries) entry.key: entry.value.toJson(),
     });
   }
 
+  /// Drops the in-memory cache when switching sessions (logout / login) so the
+  /// next read loads the active account's own targets.
+  static void onSessionChanged() {
+    _cache = null;
+    _loadedScope = null;
+  }
+
   @visibleForTesting
-  static void resetCache() => _cache = null;
+  static void resetCache() {
+    _cache = null;
+    _loadedScope = null;
+  }
 }

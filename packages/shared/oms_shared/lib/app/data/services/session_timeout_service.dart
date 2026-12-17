@@ -8,8 +8,8 @@ import '../../core/utils/helpers/log_helper.dart';
 import '../../core/values/session_timeout_config.dart';
 import '../../core/values/storage.dart';
 import '../repositories/home_repository.dart';
+import 'session_cleanup.dart';
 import 'storage_service.dart';
-import '../../modules/auth/controllers/biometric_controller.dart';
 import '../../modules/auth/controllers/token_controller.dart';
 import '../../modules/home/controllers/home_controller.dart';
 import '../../routes/app_routes.dart';
@@ -163,17 +163,15 @@ class SessionTimeoutService extends GetxService with WidgetsBindingObserver {
     _backgroundedAt = null;
     printLog('🔒 Session timeout reached; ending session');
 
-    if (Get.isRegistered<HomeController>()) {
-      await Get.find<HomeController>().logout();
+    final liveHome = HomeController.live;
+    if (liveHome != null) {
+      await liveHome.logout();
       return;
     }
 
-    if (Get.isRegistered<TokenController>()) {
+    if (Get.isRegistered<TokenController>() &&
+        !Get.isPrepared<TokenController>()) {
       Get.find<TokenController>().cancelRefresh();
-      Get.delete<TokenController>();
-    }
-    if (Get.isRegistered<BiometricController>()) {
-      Get.find<BiometricController>().clearSensitiveConfirm();
     }
 
     try {
@@ -185,16 +183,8 @@ class SessionTimeoutService extends GetxService with WidgetsBindingObserver {
       printLog('Background timeout logout request failed: $error');
     }
 
-    StorageService.remove(StorageConstants.token);
-    StorageService.remove(StorageConstants.refreshToken);
-    StorageService.remove(StorageConstants.userInfo);
-    StorageService.remove(StorageConstants.orderBookId);
-    StorageService.remove('${StorageConstants.orderBookId}_cse');
-    StorageService.remove(StorageConstants.selectedQuoteOrderBookDse);
-    StorageService.remove(StorageConstants.selectedQuoteOrderBookCse);
-    StorageService.remove(SessionTimeoutConfig.backgroundedAtStorageKey);
-    await StorageService.flushSecureQueue();
     FocusManager.instance.primaryFocus?.unfocus();
+    await SessionCleanup.clearSession();
     Get.offAllNamed(Routes.LOGIN);
   }
 

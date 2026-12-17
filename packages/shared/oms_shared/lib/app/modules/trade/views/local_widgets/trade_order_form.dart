@@ -63,6 +63,21 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
   List<String> _options(Provider<List<String>> provider) =>
       ProviderScope.containerOf(context, listen: false).read(provider);
 
+  /// Type (`execInst`) options for New Orders: reads `typeProvider`
+  /// (`Placed`, `Park`, `Unpark`). Block board options are commented out for later.
+  List<String> _newOrderTypeOptions(HomeController con) {
+    // Block options temporarily disabled — uncomment when implementing Block:
+    // final m = con.marketData;
+    // final isBlock =
+    //     (m.board ?? '').toUpperCase().contains('BLOCK') ||
+    //     (m.group ?? '').toUpperCase().contains('BLOCK') ||
+    //     (m.marketType ?? '').toUpperCase().contains('BLOCK');
+    // if (isBlock) {
+    //   return const ['Placed', 'Block', 'Block Park'];
+    // }
+    return _options(typeProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Align(
@@ -109,22 +124,37 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
           ),
           const SizedBox(height: 6),
 
-          // Price: only for a Limit order (BUY or SELL). Other order types
-          // need no price input (the best price from the depth is sent).
-          GetBuilder<HomeController>(
+          // Price: editable stepper for Limit orders; compact read-only live
+          // pricing banner for Market and Market At Best (BUY = Best Ask,
+          // SELL = Best Bid). Uses VisibleGetBuilder so off-screen Trade tabs
+          // skip depth ticks.
+          VisibleGetBuilder<HomeController>(
             id: 'buy_sell_tab',
-            builder: (_) => GetBuilder<HomeController>(
+            builder: (_) => VisibleGetBuilder<HomeController>(
               id: 'trade_dropdowns',
-              builder: (con) => con.autoOrderPrice != null
-                  ? const SizedBox.shrink()
-                  : Padding(
+              builder: (_) => VisibleGetBuilder<HomeController>(
+                id: 'selectedInstrument',
+                builder: (_) => VisibleGetBuilder<HomeController>(
+                  id: 'market_depth',
+                  builder: (con) {
+                    final info = con.autoOrderPriceInfo;
+                    if (info != null) {
+                      return Padding(
+                        padding: const EdgeInsets.only(bottom: 6),
+                        child: _AutoOrderPriceBanner(con: con, info: info),
+                      );
+                    }
+                    return Padding(
                       padding: const EdgeInsets.only(bottom: 6),
                       child: _Labeled(
                         label: 'Price (BDT)',
                         info: TradeGuideTopic.price,
                         child: _PriceStepper(con: con),
                       ),
-                    ),
+                    );
+                  },
+                ),
+              ),
             ),
           ),
 
@@ -173,13 +203,27 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
                 ),
             ],
           ),
-          const SizedBox(height: 5),
-
-          // Smart % allocation chips (Buy: % of Cash, Sell: % of Saleable Pos)
-          _AllocationPercentRow(con: _con),
-
-          // Live Sell P&L / Buy Avg-Down preview (0px height when idle or unheld)
-          _TradePositionImpactStrip(con: _con),
+          // Limit-only helpers for now: % allocation chips & position impact
+          // strip (Market / Market At Best support deferred for later).
+          VisibleGetBuilder<HomeController>(
+            id: 'trade_dropdowns',
+            builder: (con) {
+              if (!TradeMixin.isLimitOrderType(con.selectOrderType)) {
+                return const SizedBox.shrink();
+              }
+              return Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const SizedBox(height: 5),
+                  // Smart % allocation chips (Buy: % of Cash, Sell: % of Saleable Pos)
+                  _AllocationPercentRow(con: con),
+                  // Live Sell P&L / Buy Avg-Down preview (0px height when idle or unheld)
+                  _TradePositionImpactStrip(con: con),
+                ],
+              );
+            },
+          ),
           const SizedBox(height: 7),
 
           // Advanced options: validity, type, min qty
@@ -212,7 +256,7 @@ class _TradeOrderFormState extends State<TradeOrderForm> {
                     label: 'Type',
                     info: TradeGuideTopic.advanced,
                     child: _ChoiceSegment(
-                      options: _options(typeProvider),
+                      options: _newOrderTypeOptions(con),
                       selected: con.selectType,
                       onSelected: con.changeType,
                     ),
@@ -391,10 +435,11 @@ class _ChoiceSegment extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final accent = _accent(context);
-    return Row(
+
+    Widget buildRow(List<String> items) => Row(
       spacing: 5,
       children: [
-        for (final option in options)
+        for (final option in items)
           Expanded(
             child: Semantics(
               button: true,
@@ -435,6 +480,19 @@ class _ChoiceSegment extends StatelessWidget {
               ),
             ),
           ),
+      ],
+    );
+
+    if (options.length <= 4) {
+      return buildRow(options);
+    }
+    final split = (options.length / 2).ceil();
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      spacing: 5,
+      children: [
+        buildRow(options.sublist(0, split)),
+        buildRow(options.sublist(split)),
       ],
     );
   }
@@ -741,8 +799,8 @@ class _AllocationPercentRow extends StatelessWidget {
   }) {
     if (qty <= 0) return;
 
-    // On Buy, if the user cleared/zeroed price and we fell back to live LTP,
-    // populate the price field too so Order Value & Submit stay consistent.
+    // If the user tapped a BUY % chip while Price was empty, populate the
+    // Limit price field too so Order Value & Submit stay consistent.
     if (isBuy && (enteredPrice == null || enteredPrice <= 0) && unitPrice > 0) {
       con.onRowTapUpdatePrice(unitPrice);
     }
@@ -1042,7 +1100,7 @@ class _TradePositionImpactStrip extends StatelessWidget {
                   if (qty <= 0) return const SizedBox.shrink();
 
                   final enteredPrice = double.tryParse(
-                    con.tradPriceTextEditField.text.trim(),
+                    con.tradPriceTextEditField.text.trim().replaceAll(',', ''),
                   );
                   final unitPrice = TradeExecutionHelper.effectivePrice(
                     enteredPrice: enteredPrice,
@@ -1186,6 +1244,150 @@ class _TradePositionImpactStrip extends StatelessWidget {
           },
         );
       },
+    );
+  }
+}
+
+/// Compact read-only pricing strip shown in place of the Price stepper for
+/// non-Limit orders (`Market` and `Market At Best`) so the trader always knows
+/// the exact pricing & DSE risk rule applied before tapping Buy/Sell.
+class _AutoOrderPriceBanner extends StatelessWidget {
+  const _AutoOrderPriceBanner({required this.con, required this.info});
+
+  final HomeController con;
+  final ({double price, String sourceTag}) info;
+
+  @override
+  Widget build(BuildContext context) {
+    final isDark = context.isDark;
+    final theme = Theme.of(context);
+    final isBuy = con.buySellTabActive == SideType2.BUY;
+    final isMarket = TradeMixin.isMarketOrderType(con.selectOrderType);
+    final hasPrice = info.price > 0;
+    final priceStr = NumberFormatter.bdFormat(info.price);
+
+    final Color accent;
+    if (!hasPrice) {
+      accent = const Color(0xFFD97706);
+    } else if (isBuy) {
+      accent = TradeOrderForm.buyColor;
+    } else {
+      accent = TradeOrderForm.sellColor;
+    }
+
+    final String title;
+    final String badgeText;
+    final String subtitle;
+
+    if (isMarket) {
+      title = 'Market Price';
+      if (isBuy) {
+        if (hasPrice) {
+          badgeText = 'Best Ask: ৳$priceStr';
+          subtitle = 'Executes at live market price (best ask)';
+        } else {
+          badgeText = 'No seller';
+          subtitle = 'No active seller in market depth';
+        }
+      } else {
+        if (hasPrice) {
+          badgeText = 'Best Bid: ৳$priceStr';
+          subtitle = 'Executes at live market price (best bid)';
+        } else {
+          badgeText = 'No buyer';
+          subtitle = 'No active buyer in market depth';
+        }
+      }
+    } else {
+      title = 'Market At Best';
+      if (isBuy) {
+        if (hasPrice) {
+          badgeText = 'Best Ask: ৳$priceStr';
+          subtitle = 'Matches 1st ask; unfilled rests as Limit';
+        } else {
+          badgeText = 'No seller';
+          subtitle = 'No active seller in market depth';
+        }
+      } else {
+        if (hasPrice) {
+          badgeText = 'Best Bid: ৳$priceStr';
+          subtitle = 'Matches 1st bid; unfilled rests as Limit';
+        } else {
+          badgeText = 'No buyer';
+          subtitle = 'No active buyer in market depth';
+        }
+      }
+    }
+
+    return Container(
+      key: const Key('trade_auto_price_banner'),
+      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+      decoration: BoxDecoration(
+        color: accent.withValues(alpha: isDark ? 0.14 : 0.08),
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(
+          color: accent.withValues(alpha: isDark ? 0.42 : 0.35),
+          width: 0.8,
+        ),
+      ),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                hasPrice ? Icons.bolt_rounded : Icons.warning_amber_rounded,
+                size: 14,
+                color: accent,
+              ),
+              const SizedBox(width: 4),
+              Expanded(
+                child: Text(
+                  title,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    fontSize: 11.5,
+                    fontWeight: FontWeight.w700,
+                    color: context.textColor,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 6),
+              Flexible(
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    badgeText,
+                    key: const Key('trade_auto_price_value'),
+                    maxLines: 1,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w800,
+                      color: accent,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 2),
+          Text(
+            subtitle,
+            key: const Key('trade_auto_price_subtitle'),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: theme.textTheme.labelSmall?.copyWith(
+              fontSize: 10,
+              fontWeight: FontWeight.w500,
+              color: _muted(context),
+            ),
+          ),
+        ],
+      ),
     );
   }
 }

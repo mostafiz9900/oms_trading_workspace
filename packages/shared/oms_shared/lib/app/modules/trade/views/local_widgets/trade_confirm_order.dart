@@ -42,6 +42,34 @@ class TradeConfirmOrders extends StatelessWidget {
   static final Color _sellColor = HexColor('#F70042');
 
   // Hidden from screenshots / recent apps (OWASP M-2).
+  String _formattedConfirmPrice(OrderConfirmHolder holder) {
+    final price = holder.price ?? 0.0;
+    if (TradeMixin.isLimitOrderType(holder.orderType)) {
+      return '$price';
+    }
+    // Market & Market At Best have no typed price input: show 0 on Confirm
+    // while keeping Option 1 `holder.price` for Estimated Amount & gateway.
+    return '0';
+  }
+
+  String? _orderTypeNote(OrderConfirmHolder holder) {
+    final orderType = holder.orderType;
+    if (TradeMixin.isLimitOrderType(orderType)) return null;
+    final isBuy = holder.sideType == SideType2.BUY;
+    final price = holder.price ?? 0.0;
+    final sideLabel = isBuy ? 'ask' : 'bid';
+    if (TradeMixin.isMarketOrderType(orderType)) {
+      if (price > 0) {
+        return 'Market order · Best $sideLabel (৳${NumberFormatter.bdFormat(price)}).';
+      }
+      return 'Market order · Executes at live market price.';
+    }
+    if (price > 0) {
+      return 'Market At Best · 1st $sideLabel (৳${NumberFormatter.bdFormat(price)}); unfilled rests as Limit.';
+    }
+    return 'Market At Best · Matches 1st $sideLabel; unfilled rests as Limit.';
+  }
+
   @override
   Widget build(BuildContext context) => SecureScreen(child: _page(context));
 
@@ -190,8 +218,25 @@ class TradeConfirmOrders extends StatelessWidget {
                     ],
                     _TitleAndValueRowWidget(
                       title: "Price",
-                      value: '${orderConfirm.price ?? 0.0}',
+                      value: _formattedConfirmPrice(orderConfirm),
                     ),
+                    if (_orderTypeNote(orderConfirm) case final note?) ...[
+                      Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 0),
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: Text(
+                            note,
+                            key: const Key('trade_confirm_price_note'),
+                            style: textTheme.bodySmall?.copyWith(
+                              fontSize: 11,
+                              fontWeight: FontWeight.w500,
+                              color: QuoteUIHelper.labelColor(context),
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                     AppSpace.spaceH10,
                     _TitleAndValueRowWidget(
                       title: "Quantity",
@@ -215,18 +260,17 @@ class TradeConfirmOrders extends StatelessWidget {
                     if ((orderConfirm.type ?? '').trim().isNotEmpty) ...[
                       AppSpace.spaceH10,
                       _TitleAndValueRowWidget(
-                        title: "Market Type",
+                        title: "Type",
                         value: orderConfirm.type!.trim(),
                       ),
                     ],
-                    if ((int.tryParse(orderConfirm.minQty?.trim() ?? '') ?? 0) >
-                        0) ...[
-                      AppSpace.spaceH10,
-                      _TitleAndValueRowWidget(
-                        title: "Min Qty",
-                        value: orderConfirm.minQty!.trim(),
-                      ),
-                    ],
+                    AppSpace.spaceH10,
+                    _TitleAndValueRowWidget(
+                      title: "Min Qty",
+                      value: (orderConfirm.minQty ?? '').trim().isNotEmpty
+                          ? orderConfirm.minQty!.trim()
+                          : '0',
+                    ),
                     AppSpace.spaceH10,
                     _TitleAndValueRowWidget(
                       title: "Estimated Amount",
@@ -452,12 +496,20 @@ class _TitleAndValueRowWidget extends StatelessWidget {
                 fontSize: AppDimens.space14,
               ),
             ),
-            Text(
-              value,
-              style: textTheme.titleMedium?.copyWith(
-                color: context.textColor,
-                fontWeight: FontWeight.w700,
-                fontSize: AppDimens.space18,
+            const SizedBox(width: 8),
+            Flexible(
+              child: FittedBox(
+                fit: BoxFit.scaleDown,
+                alignment: Alignment.centerRight,
+                child: Text(
+                  value,
+                  maxLines: 1,
+                  style: textTheme.titleMedium?.copyWith(
+                    color: context.textColor,
+                    fontWeight: FontWeight.w700,
+                    fontSize: AppDimens.space18,
+                  ),
+                ),
               ),
             ),
           ],

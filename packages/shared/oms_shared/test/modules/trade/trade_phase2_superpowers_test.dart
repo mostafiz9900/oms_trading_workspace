@@ -5,6 +5,7 @@ import 'package:getxify/getxify.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:oms_shared/app/data/enums/app_enum.dart';
 import 'package:oms_shared/app/data/models/order_confirm_holder.dart';
+import 'package:oms_shared/app/data/models/response/market_depth_model.dart';
 import 'package:oms_shared/app/data/models/response/market_model.dart';
 import 'package:oms_shared/app/data/models/response/position_response.dart';
 import 'package:oms_shared/app/data/models/response/user_balance.dart';
@@ -498,7 +499,7 @@ void main() {
         expect(find.byKey(const Key('trade_intraday_balance')), findsOneWidget);
         // Open orders strip is commented out on the Trade page for now.
         expect(find.byKey(const Key('trade_open_orders_pill')), findsNothing);
-        expect(find.text('Market Type'), findsOneWidget);
+        expect(find.text('Type'), findsOneWidget);
         expect(find.text('Min Qty'), findsOneWidget);
         expect(
           find.byKey(const Key('trade_confirm_impact_card')),
@@ -790,6 +791,141 @@ void main() {
       },
       // Open orders strip is commented out on the Trade page (kept for later).
       skip: true,
+    );
+
+    testWidgets(
+      'Market & Market At Best: Trade UI banner uses Best Ask/Bid and hides Limit-only % chips & position impact on 320px width',
+      (tester) async {
+        await initControllers(mode: ExchangeMode.dseOnly);
+        home.marketData = const MarketModel(
+          orderBook: 101,
+          shortName: 'GP',
+          isinCode: 'BD0172GP0004',
+          last: 300.0,
+          reference: 300.0,
+          dh: 330.0,
+          dl: 270.0,
+        );
+        home.sells = [MarketDepthModel(p: 301.5, q: 50)];
+        home.buys = [MarketDepthModel(p: 299.5, q: 80)];
+        home.userBalanceData = UserBalance(
+          clientCode: 'C-100',
+          amount: 33000.0,
+        );
+        home.tradPriceTextEditField.text = '250.00';
+        home.qtyTextEditField.text = '10';
+
+        await tester.binding.setSurfaceSize(const Size(320, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          ProviderScope(
+            child: GetMaterialApp(
+              home: Scaffold(
+                body: SingleChildScrollView(
+                  child: TradeOrderForm(
+                    homeCon: home,
+                    advancedOpen: advancedOpen,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+
+        // 0. Default Limit shows % allocation chips and position impact strip.
+        expect(find.byKey(const Key('trade_alloc_source_label')), findsOneWidget);
+        expect(find.byKey(const ValueKey('trade_alloc_100')), findsOneWidget);
+        expect(find.byKey(const Key('trade_buy_avg_preview')), findsOneWidget);
+
+        // 1. Switch to Market (BUY): banner shows Best Ask 301.50, Limit-only helpers hidden.
+        home.changeOrderType('Market');
+        await tester.pump();
+        expect(find.byKey(const Key('trade_auto_price_banner')), findsOneWidget);
+        expect(find.text('Best Ask: ৳301.50'), findsOneWidget);
+        expect(find.byKey(const Key('trade_alloc_source_label')), findsNothing);
+        expect(find.byKey(const ValueKey('trade_alloc_100')), findsNothing);
+        expect(find.byKey(const Key('trade_buy_avg_preview')), findsNothing);
+        expect(find.byKey(const Key('trade_sell_pnl_preview')), findsNothing);
+
+        // 2. Switch to Market At Best (BUY): banner shows Best Ask 301.50, Limit-only helpers hidden.
+        home.changeOrderType('Market At Best');
+        await tester.pump();
+        expect(find.text('Best Ask: ৳301.50'), findsOneWidget);
+        expect(
+          find.textContaining('Matches 1st ask; unfilled rests as Limit'),
+          findsOneWidget,
+        );
+        expect(find.byKey(const Key('trade_alloc_source_label')), findsNothing);
+        expect(find.byKey(const Key('trade_buy_avg_preview')), findsNothing);
+
+        // 3. Switch to SELL (Market): banner shows Best Bid 299.50, Limit-only helpers still hidden.
+        home.setBuySellActive(SideType2.SELL);
+        home.changeOrderType('Market');
+        await tester.pump();
+        expect(find.text('Best Bid: ৳299.50'), findsOneWidget);
+        expect(find.byKey(const Key('trade_alloc_source_label')), findsNothing);
+        expect(find.byKey(const Key('trade_sell_pnl_preview')), findsNothing);
+
+        // 4. Switch back to Limit (SELL): % allocation chips & Sell P&L impact return cleanly.
+        home.changeOrderType('Limit');
+        await tester.pump();
+        expect(find.byKey(const Key('trade_auto_price_banner')), findsNothing);
+        expect(find.byKey(const Key('trade_alloc_source_label')), findsOneWidget);
+        expect(find.byKey(const Key('trade_sell_pnl_preview')), findsOneWidget);
+        expect(tester.takeException(), isNull);
+        await tester.pump(const Duration(milliseconds: 50));
+      },
+    );
+
+    testWidgets(
+      'Market TradeConfirmOrders displays Price 0 and Best Ask note cleanly on 320px width',
+      (tester) async {
+        await initControllers(mode: ExchangeMode.dseOnly);
+        home.marketData = const MarketModel(
+          orderBook: 101,
+          shortName: 'GP',
+          isinCode: 'BD0172GP0004',
+          last: 300.0,
+          reference: 300.0,
+          dh: 330.0,
+          dl: 270.0,
+        );
+
+        await tester.binding.setSurfaceSize(const Size(320, 800));
+        addTearDown(() => tester.binding.setSurfaceSize(null));
+
+        await tester.pumpWidget(
+          GetMaterialApp(
+            home: TradeConfirmOrders(
+              orderConfirm: OrderConfirmHolder(
+                marketData: home.marketData,
+                sideType: SideType2.BUY,
+                orderType: 'Market',
+                price: 301.5,
+                qty: '100',
+                validity: 'Day',
+                type: 'Placed',
+              ),
+            ),
+          ),
+        );
+        await tester.pump();
+        expect(find.text('0'), findsWidgets);
+        expect(find.text('Market'), findsOneWidget);
+        expect(find.text('30150.00'), findsOneWidget);
+        expect(
+          find.byKey(const Key('trade_confirm_price_note')),
+          findsOneWidget,
+        );
+        expect(
+          find.textContaining('Best ask (৳301.50)'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+        await tester.pump(const Duration(milliseconds: 50));
+      },
     );
   });
 }

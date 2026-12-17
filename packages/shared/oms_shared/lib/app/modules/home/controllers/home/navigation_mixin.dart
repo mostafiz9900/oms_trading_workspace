@@ -20,6 +20,7 @@ mixin HomeNavigationMixin on HomeState {
   }
 
   Future<void> reloadHome() async {
+    final gen = _sessionGeneration;
     String? deviceId;
     try {
       deviceId = await Helpers.getSecureDeviceId();
@@ -31,20 +32,25 @@ mixin HomeNavigationMixin on HomeState {
     printLog('deviceId :::: $deviceId');
 
     var isToken = await StorageService.read(StorageConstants.token);
+    if (isClosed || gen != _sessionGeneration) return;
 
     if (isToken != null) {
+      // Load userInfo synchronously right away so Drawer, Portfolio, Position,
+      // and Trade never read an empty UserProfile during the first second.
+      getUserInfo();
       timerCont.startTokenCountdown('$isToken');
     }
 
-    // Delay 1 second before loading user info
+    // Delay 1 second before fetching user network feeds
     Future.delayed(const Duration(seconds: 1), () async {
-      if (isToken != null) {
-        getUserInfo();
-        getFavCategory();
-        getFavoriteAllMarketData();
-        userBalance();
-        await getUserOrder();
-      }
+      if (isClosed || gen != _sessionGeneration) return;
+      final currentToken = await StorageService.read(StorageConstants.token);
+      if (isClosed || gen != _sessionGeneration || currentToken == null) return;
+      getUserInfo();
+      getFavCategory();
+      getFavoriteAllMarketData();
+      userBalance();
+      await getUserOrder();
     });
   }
 

@@ -53,7 +53,6 @@ import '../../../core/values/colors.dart';
 import '../../../core/values/constants.dart';
 import '../../../core/values/space.dart';
 import '../../../core/values/storage.dart';
-import '../../../core/values/session_timeout_config.dart';
 import '../../../data/enums/app_enum.dart';
 import '../../../data/models/order_confirm_holder.dart';
 import '../../../data/models/request/order_confirm_request.dart';
@@ -65,6 +64,7 @@ import '../../../data/models/response/time_sales_model.dart';
 import '../../../data/models/response/user_order.dart';
 import '../../../data/models/response/user_profile.dart';
 import '../../../data/repositories/home_repository.dart';
+import '../../../data/services/session_cleanup.dart';
 import '../../../data/services/socket_db_service.dart';
 import '../../../data/services/storage_service.dart';
 import '../../../global_provider.dart';
@@ -235,8 +235,10 @@ class HomeController extends HomeState
     // transition (~300 ms, longer with a slow frame). Disposing the fields
     // before it is gone threw "TextEditingController was used after being
     // disposed", so wait until the transition is over.
+    // Do NOT call _disconnectAll() again here — disconnect() already closed
+    // this controller's sockets synchronously above, and calling it 1s later
+    // would kill the next user's newly opened sockets on fast re-login.
     Future.delayed(fieldsDisposeDelay, () {
-      _disconnectAll();
       tradePriceFocusNode.dispose();
       disclosedQtyTextEditField.dispose();
       qtyTextEditField.dispose(); // শুধুমাত্র একবার কল হবে ✅

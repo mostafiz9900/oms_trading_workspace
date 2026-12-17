@@ -107,6 +107,10 @@ abstract class HomeState extends SuperController {
 
   var isUserInfoLoaded = false;
 
+  /// Bumped whenever [clearUserSessionState] runs so any in-flight async
+  /// startup / socket / API callback from the outgoing session aborts cleanly.
+  int _sessionGeneration = 0;
+
   var currentTabIndexQuote = 0;
 
   var currentTabIndexPortfolio = 0;

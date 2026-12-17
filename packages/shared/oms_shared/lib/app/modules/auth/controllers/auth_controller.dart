@@ -12,6 +12,7 @@ import '../../../core/values/storage.dart';
 import '../../../data/models/request/login_request.dart';
 import '../../../data/repositories/auth_repository.dart';
 import '../../../data/services/storage_service.dart';
+import '../../../data/services/session_cleanup.dart';
 import '../../../data/services/session_timeout_service.dart';
 import '../views/login_view.dart';
 import '../../../routes/app_routes.dart';
@@ -131,6 +132,7 @@ class AuthController extends GetxController {
             Get.find<SessionTimeoutService>().resetForNewSession();
           }
 
+          SessionCleanup.prepareForNewLogin();
           await Future.delayed(const Duration(milliseconds: 100));
 
           isLoading =
@@ -194,6 +196,7 @@ class AuthController extends GetxController {
           if (Get.isRegistered<SessionTimeoutService>()) {
             Get.find<SessionTimeoutService>().resetForNewSession();
           }
+          SessionCleanup.prepareForNewLogin();
           isLoading = true;
           update();
           Get.offAllNamed(Routes.HOME);

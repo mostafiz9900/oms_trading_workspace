@@ -89,9 +89,22 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
     final validities = container.read(validityProvider);
     final types = container.read(typeProvider);
     final homeCon = Get.find<HomeController>();
-    _selectedOrderType = _matchOption(widget.order.ordType, orderTypes);
-    _selectedValidity = _matchOption(widget.order.timeInForce, validities);
-    _selectedType = _matchOption(homeCon.selectType, types);
+    _selectedOrderType = _matchOption(
+      TradeMixin.orderTypeLabelFromValue(widget.order.ordType) ??
+          widget.order.ordType,
+      orderTypes,
+    );
+    _selectedValidity = _matchOption(
+      TradeMixin.timeInForceLabelFromValue(widget.order.timeInForce) ??
+          widget.order.timeInForce,
+      validities,
+    );
+    _selectedType = _matchOption(
+      widget.order.execInst != null
+          ? TradeMixin.execInstLabelFromValue(widget.order.execInst)
+          : homeCon.selectType,
+      types,
+    );
     _orderTypeNotifier.value = _selectedOrderType;
   }
 
@@ -582,6 +595,8 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                               final minQtyText = _minQtyController.text;
                               final priceText = _priceController.text;
                               final orderType = _selectedOrderType;
+                              final validityText = _selectedValidity;
+                              final typeText = _selectedType;
 
                               FocusManager.instance.primaryFocus?.unfocus();
                               Get.back();
@@ -598,6 +613,8 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                                       disclosedQtyText: disclosedQtyText,
                                       minQtyText: minQtyText,
                                       orderType: orderType,
+                                      validityText: validityText,
+                                      typeText: typeText,
                                     );
                               });
                             },

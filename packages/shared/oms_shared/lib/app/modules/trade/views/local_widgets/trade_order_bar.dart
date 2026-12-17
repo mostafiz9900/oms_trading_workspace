@@ -67,46 +67,51 @@ class TradeOrderBar extends StatelessWidget {
             flex: 4,
             child: GetBuilder<HomeController>(
               id: 'total_amount_update',
-              builder: (con) => Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                spacing: 1,
-                children: [
-                  Row(
-                    children: [
-                      Flexible(
-                        child: Text(
-                          'Order value',
-                          maxLines: 1,
-                          overflow: TextOverflow.ellipsis,
-                          style: textTheme.bodySmall?.copyWith(
-                            fontSize: 10.5,
-                            color: QuoteUIHelper.labelColor(context),
+              builder: (con) {
+                final valueLabel = con.autoOrderPrice == null
+                    ? 'Order value'
+                    : 'Est. value';
+                return Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  spacing: 1,
+                  children: [
+                    Row(
+                      children: [
+                        Flexible(
+                          child: Text(
+                            valueLabel,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: textTheme.bodySmall?.copyWith(
+                              fontSize: 10.5,
+                              color: QuoteUIHelper.labelColor(context),
+                            ),
                           ),
                         ),
-                      ),
-                      const TradeInfoIcon(
-                        topic: TradeGuideTopic.review,
-                        size: 12.5,
-                      ),
-                    ],
-                  ),
-                  FittedBox(
-                    fit: BoxFit.scaleDown,
-                    alignment: Alignment.centerLeft,
-                    child: Text(
-                      '${NumberFormatter.bdFormat(con.totalAmount)} BDT',
-                      maxLines: 1,
-                      style: textTheme.titleMedium?.copyWith(
-                        fontSize: 15.5,
-                        fontWeight: FontWeight.w700,
-                        color: context.textColor,
-                        fontFeatures: const [FontFeature.tabularFigures()],
+                        const TradeInfoIcon(
+                          topic: TradeGuideTopic.review,
+                          size: 12.5,
+                        ),
+                      ],
+                    ),
+                    FittedBox(
+                      fit: BoxFit.scaleDown,
+                      alignment: Alignment.centerLeft,
+                      child: Text(
+                        '${NumberFormatter.bdFormat(con.totalAmount)} BDT',
+                        maxLines: 1,
+                        style: textTheme.titleMedium?.copyWith(
+                          fontSize: 15.5,
+                          fontWeight: FontWeight.w700,
+                          color: context.textColor,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
           ),
           // Buy / Sell

@@ -10,8 +10,10 @@ mixin PortfolioMixin on HomeState {
 
   @override
   void userBalance() async {
+    final gen = _sessionGeneration;
     // 🚀 ১. MAGIC FIX: উইজেট বিল্ড হওয়ার সময় "markNeedsBuild" ক্র্যাশ ঠেকানোর জন্য
     await Future.delayed(Duration.zero);
+    if (isClosed || gen != _sessionGeneration) return;
 
     isUserBalanceLoading = true;
     update(); // এখন নিশ্চিন্তে আপডেট কল করতে পারেন, ক্র্যাশ করবে না!
@@ -21,6 +23,7 @@ mixin PortfolioMixin on HomeState {
       if (!isSocketConnected(AppConfig.userBalanceSocketId)) {
         printLog('🔌 Balance socket disconnected. Reconnecting...');
         await _initializeUserBalanceWebSocket();
+        if (isClosed || gen != _sessionGeneration) return;
 
         // 🚀 ২. SMART RETRY: সার্ভার স্লো থাকলে ১ সেকেন্ডে কানেক্ট নাও হতে পারে।
         // তাই আমরা ১ সেকেন্ড করে সর্বোচ্চ ৩ বার (Total 3 seconds) চেক করবো।
@@ -28,12 +31,15 @@ mixin PortfolioMixin on HomeState {
         while (!isSocketConnected(AppConfig.userBalanceSocketId) &&
             retryCount < 3) {
           await Future.delayed(const Duration(seconds: 1));
+          if (isClosed || gen != _sessionGeneration) return;
           retryCount++;
           printLog(
             '⏳ Waiting for balance socket connection... Attempt: $retryCount',
           );
         }
       }
+
+      if (isClosed || gen != _sessionGeneration) return;
 
       // 🛡️ ডাবল ভেরিফিকেশন: লুপ শেষ হওয়ার পর চেক করা যে কানেক্ট হলো কি না
       if (isSocketConnected(AppConfig.userBalanceSocketId)) {
@@ -54,6 +60,7 @@ mixin PortfolioMixin on HomeState {
         update();
       }
     } catch (e) {
+      if (isClosed || gen != _sessionGeneration) return;
       printLog('❌ Exception in userBalance: $e');
       isUserBalanceLoading = false;
       update();

@@ -448,12 +448,14 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      for (final type in ['Market', 'Market At Based']) {
+      for (final type in ['Market', 'Market At Best']) {
         for (final sell in [false, true]) {
           final side = sell ? 'Sell' : 'Buy';
-          final best = sell ? 300.0 : 302.0;
+          // Both Market & Market At Best use touchline depth price:
+          // BUY -> Best Ask (302.0), SELL -> Best Bid (300.0).
+          final expectedPrice = sell ? 300.0 : 302.0;
           testWidgets(
-            '$type $side: no price input, best ${side.toLowerCase()} price is sent',
+            '$type $side: no price input, expected ${side.toLowerCase()} price is sent',
             (tester) async {
               await resetApp(tester);
               home = setup(c);
@@ -467,21 +469,31 @@ void main() {
               expect(home.selectOrderType, type);
               expect(find.byKey(TradeOrderForm.priceFieldKey), findsNothing);
               expect(find.text('Price (BDT)'), findsNothing);
-              expect(find.textContaining('price 30'), findsNothing);
+              expect(
+                find.byKey(const Key('trade_auto_price_banner')),
+                findsOneWidget,
+              );
 
               await fill(tester, qty: '10');
-              expect(home.totalAmount, best * 10);
+              expect(home.totalAmount, expectedPrice * 10);
 
               await tester.tap(find.text('$side GP'));
               await tester.pumpAndSettle();
               expect(TradeConfirmOrders.isOpen, isTrue);
-              expect(find.text('$best'), findsWidgets);
+              // Confirm page displays Price = 0 for Market / Market At Best,
+              // exact Order Type, and Option 1 Estimated Amount.
+              expect(find.text('0'), findsWidgets);
+              expect(find.text(type), findsWidgets);
+              expect(
+                find.text((expectedPrice * 10).toStringAsFixed(2)),
+                findsOneWidget,
+              );
 
               await tester.tap(find.text('Confirm Order').last);
               final sent = await sentOrder(tester);
               expect(sent['side'], side.toUpperCase());
-              expect(sent['price'], best);
-              expect(sent['order_type'], type.toUpperCase());
+              expect(sent['price'], expectedPrice);
+              expect(sent['order_type'], TradeMixin.orderTypePayloadValue(type));
               expect(sent['exchange'], c.exchange);
               expect(sent['order_book_id'], c.orderBookSent);
               await finish(tester);
@@ -521,6 +533,33 @@ void main() {
         );
       }
 
+      for (final sell in [false, true]) {
+        testWidgets(
+          'Market At Best ${sell ? 'SELL' : 'BUY'} with an empty depth: price 0 is sent',
+          (tester) async {
+            await resetApp(tester);
+            home = setup(c);
+            setDepth(home, buyPrices: [], sellPrices: []);
+            await pumpTrade(tester);
+            if (sell) await tester.tap(find.text('Sell').first);
+            await tester.tap(find.text('Market At Best').first);
+            await tester.pump();
+            expect(find.byKey(TradeOrderForm.priceFieldKey), findsNothing);
+
+            await fill(tester, qty: '10');
+            await tester.tap(find.text('${sell ? 'Sell' : 'Buy'} GP'));
+            await tester.pumpAndSettle();
+            expect(TradeConfirmOrders.isOpen, isTrue);
+            await tester.tap(find.text('Confirm Order').last);
+            final sent = await sentOrder(tester);
+            expect(sent['side'], sell ? 'SELL' : 'BUY');
+            expect(sent['price'], 0.0);
+            expect(sent['order_type'], 'MARKET_AT_BEST');
+            await finish(tester);
+          },
+        );
+      }
+
       testWidgets(
         'Market: depth moves on the confirm screen, shown price is sent',
         (tester) async {
@@ -534,7 +573,8 @@ void main() {
           await fill(tester, qty: '10');
           await tester.tap(find.text('Sell GP'));
           await tester.pumpAndSettle();
-          expect(find.text('300.0'), findsWidgets);
+          expect(find.text('0'), findsWidgets);
+          expect(find.text('3000.00'), findsOneWidget);
 
           setDepth(home, buyPrices: [295, 294]);
           home.refreshMarketDepth();
@@ -600,7 +640,11 @@ void main() {
         await tester.tap(find.text('Market').first);
         await tester.pump();
         expect(find.byKey(TradeOrderForm.priceFieldKey), findsNothing);
-        expect(home.totalAmount, 3020, reason: 'best buy');
+        expect(home.totalAmount, 3020, reason: 'BUY Market = best ask');
+
+        await tester.tap(find.text('Market At Best').first);
+        await tester.pump();
+        expect(home.totalAmount, 3020, reason: 'Market At Best BUY = best ask');
 
         await tester.tap(find.text('Sell').first);
         await tester.pump();
@@ -615,12 +659,14 @@ void main() {
         expect(tester.takeException(), isNull);
       });
 
-      testWidgets('Market: live depth moves the order value', (tester) async {
+      testWidgets('Market At Best: live depth moves the order value', (
+        tester,
+      ) async {
         await resetApp(tester);
         home = setup(c);
         setDepth(home);
         await pumpTrade(tester);
-        await tester.tap(find.text('Market').first);
+        await tester.tap(find.text('Market At Best').first);
         await tester.pump();
         await fill(tester, qty: '10');
         expect(home.totalAmount, 3020);

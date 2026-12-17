@@ -6,6 +6,7 @@ import '../../../core/values/assets.dart';
 import '../../../core/values/colors.dart';
 import '../../../core/values/dimens.dart';
 import '../../../core/values/space.dart';
+import '../../../data/services/session_cleanup.dart';
 import '../../../global_widgets/custom_button.dart';
 import '../../../global_widgets/custom_edit_text_form_field.dart';
 import '../../../core/values/biometric_config.dart';
@@ -184,10 +185,12 @@ class LoginView extends GetView<AuthController> {
                     //  Added Skip Option (Go directly to Home Page without login)
                     TextButton(
                       onPressed: () async {
-                        // ১. গেস্ট মোডে যাওয়ার আগে স্টোরেজ থেকে সমস্ত টোকেন ক্লিয়ার করুন
+                        // ১. গেস্ট মোডে যাওয়ার আগে স্টোরেজ ও কন্ট্রোলার থেকে আগের সেশন ক্লিয়ার করুন
+                        await SessionCleanup.clearSession();
+                        SessionCleanup.prepareForNewLogin();
 
-                        // Clear the previous route stack; its binding disposes
-                        // HomeController after the old widgets are removed.
+                        // Clear the previous route stack; HomeBinding builds a
+                        // fresh guest HomeController.
                         Get.offAllNamed(Routes.HOME);
                       },
                       child: Text(

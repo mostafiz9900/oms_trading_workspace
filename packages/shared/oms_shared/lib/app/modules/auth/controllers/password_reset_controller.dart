@@ -2,6 +2,7 @@ import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/values/biometric_config.dart';
 import '../../../core/values/storage.dart';
 import '../../../data/models/response/user_profile.dart';
+import '../../../data/services/session_cleanup.dart';
 import '../../../data/services/storage_service.dart';
 import 'biometric_controller.dart';
 import '../../../data/repositories/home_repository.dart';
@@ -61,6 +62,7 @@ class PasswordResetController extends GetxController {
           bodyText: "${response.data}",
         );
         FocusManager.instance.primaryFocus?.unfocus();
+        await SessionCleanup.clearSession();
         Get.offAllNamed(Routes.LOGIN);
       } else {
         isLoading = false; // 🚀 FIX: এখানেও false করা হলো

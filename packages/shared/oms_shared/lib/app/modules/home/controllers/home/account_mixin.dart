@@ -214,43 +214,77 @@ mixin AccountMixin on HomeState {
     }
   }
 
+  /// Synchronously wipes every user-scoped field, timer, and authenticated
+  /// socket owned by this [HomeController] so the previous account's data can
+  /// never leak into the outgoing frame or a subsequent login.
+  void clearUserSessionState() {
+    _sessionGeneration++;
+    _orderResponseTimer?.cancel();
+    _orderResponseTimer = null;
+    _orderListRefreshTimer?.cancel();
+    _orderListRefreshTimer = null;
+    _inFlightOrderActions.clear();
+
+    userInfo = UserProfile();
+    isUserInfoLoaded = false;
+    userBalanceData = null;
+    isUserBalanceLoading = false;
+
+    userOrder = UserOrderModel();
+    userOrderList = [];
+    orderAlertsList = [];
+    orderStatusDetails = OrderStatusDetailsModel();
+    isLoadingUserOrder = false;
+    isOrderConfirmLoading = false;
+    selectedInstrument = 'All';
+
+    favCatList.clear();
+    favMarketData.clear();
+    favAllMarketData.clear();
+    favMarketParseList.clear();
+    selectFavCatId = 0;
+    selectedTableId = 0;
+    loadingFav = false;
+    isGetFavCat = false;
+
+    _webSocketService.disconnect(AppConfig.orderConfirmSocketId);
+    _webSocketService.disconnect(AppConfig.userBalanceSocketId);
+    _socketStatus.remove(AppConfig.orderConfirmSocketId);
+    _socketStatus.remove(AppConfig.userBalanceSocketId);
+    _socketData.remove(AppConfig.orderConfirmSocketId);
+    _socketData.remove(AppConfig.userBalanceSocketId);
+    _socketUrls.remove(AppConfig.orderConfirmSocketId);
+    _socketUrls.remove(AppConfig.userBalanceSocketId);
+
+    try {
+      clearOrderQtyFields();
+    } catch (_) {
+      // Trade controllers may not be initialized in minimal unit tests.
+    }
+
+    update([
+      'user_balance_update',
+      AppConstants.orderList,
+      'order_confirm_btn',
+      FavMarketMixin.favListUpdateId,
+    ]);
+    update();
+  }
+
   Future<void> _clearLocal() async {
-    bioCon.clearSensitiveConfirm();
     // Release a focused TextField before replacing the Home route. EditableText
     // can notify its controller while FocusManager is completing the change;
     // keep the controller alive until that focus notification has settled.
     FocusManager.instance.primaryFocus?.unfocus();
 
-    // ১. লোকাল স্টোরেজ ক্লিয়ার করা
-    StorageService.remove(StorageConstants.token);
-    StorageService.remove(StorageConstants.refreshToken);
-    StorageService.remove(StorageConstants.userInfo);
-    StorageService.remove(StorageConstants.orderBookId);
-    StorageService.remove('${StorageConstants.orderBookId}_cse');
-    StorageService.remove(StorageConstants.selectedQuoteOrderBookDse);
-    StorageService.remove(StorageConstants.selectedQuoteOrderBookCse);
-    StorageService.remove(SessionTimeoutConfig.backgroundedAtStorageKey);
-
-    // ২. অন্যান্য কন্ট্রোলার ডিলিট করা
-    // Positions outlive the Home route (put by the tab views): close the
-    // socket and drop this account's holdings, as on session expiry.
-    if (Get.isRegistered<PositionController>()) {
-      Get.find<PositionController>().clearForLogout();
-    }
-    if (Get.isRegistered<TokenController>()) {
-      Get.find<TokenController>().cancelRefresh();
-      Get.delete<TokenController>();
-    }
-
-    // Wait for Keychain/Keystore deletes to finish on disk before leaving.
-    await StorageService.flushSecureQueue();
+    await SessionCleanup.clearSession();
 
     Helpers.snackBarForSuccess2(bodyText: "Logged out successfully");
 
     // ৩. পুরো রাউট স্ট্যাক ক্লিয়ার করে লগইন পেজে পাঠানো
     Get.offAllNamed(Routes.LOGIN);
 
-    // HomeController belongs to the Home route. Let GetX dispose it when
-    // offAllNamed removes that route, after its widgets have unmounted.
+    // HomeController belongs to the Home route (without fenix). GetX disposes
+    // it when offAllNamed removes that route, after its widgets have unmounted.
   }
 }
