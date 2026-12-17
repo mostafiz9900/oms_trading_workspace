@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:oms_shared/oms_shared.dart';
 
 void main() {
-  test('cssl trades on DSE and CSE (DSE | CSE switcher)', () {
+  test('CSSL trades on DSE only', () {
     expect(houseProfile.exchangeMode, ExchangeMode.dseOnly);
   });
 }

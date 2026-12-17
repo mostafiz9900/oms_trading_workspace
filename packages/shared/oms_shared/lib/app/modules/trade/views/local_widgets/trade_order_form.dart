@@ -601,7 +601,10 @@ class _PriceStepper extends StatelessWidget {
                 textInputAction: TextInputAction.done,
                 inputFormatters: [
                   const ZeroPriceInputFormatter(),
-                  FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d?')),
+                  // DSE/CSE tick size is 0.10 BDT: allow whole prices, 1st
+                  // decimal (e.g. 301.5), and trailing 0 (e.g. 301.50) while
+                  // blocking off-tick inputs like .12, .15, .25.
+                  FilteringTextInputFormatter.allow(RegExp(r'^\d*\.?(?:\d0?)?')),
                 ],
                 keyboardType: const TextInputType.numberWithOptions(
                   decimal: true,

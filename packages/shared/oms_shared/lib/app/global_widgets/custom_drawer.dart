@@ -336,7 +336,6 @@ class CustomDrawer extends StatelessWidget {
                               // Shows its own result; nothing else to close.
                               await homeCon.toggleSecureBiometric();
                             } else {
-                              Get.back();
                               final success = await homeCon
                                   .enableDisableBiometric();
                               printLog('success:: $success');

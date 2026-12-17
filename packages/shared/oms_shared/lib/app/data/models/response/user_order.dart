@@ -142,7 +142,9 @@ class UserOrder {
   factory UserOrder.fromJson(Map<String, dynamic> json) => UserOrder(
     traderId: json["trader_id"] as String?,
     boId: json["bo_id"] as String?,
-    orderBookId: json["order_book_id"],
+    orderBookId:
+        marketIdentifierFromJson(json["order_book_id"]) ??
+        json["order_book_id"],
     name: json["name"] as String?,
     side: json["side"] as String?,
     cumQty: json["cumQty"] as int?,

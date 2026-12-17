@@ -123,7 +123,7 @@ class _SectionCard extends StatelessWidget {
                       title!,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Get.context!.textTheme.titleSmall?.copyWith(
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
                         fontSize: 14,
                         fontWeight: FontWeight.w700,
                         color: context.textColor,
@@ -172,7 +172,7 @@ class _Amount extends StatelessWidget {
         children: [
           Text(
             '$prefix${NumberFormatter.bdFormat(value)}',
-            style: Get.context!.textTheme.titleMedium?.copyWith(
+            style: Theme.of(context).textTheme.titleMedium?.copyWith(
               fontSize: fontSize,
               fontWeight: FontWeight.bold,
               color: color ?? context.textColor,
@@ -182,7 +182,7 @@ class _Amount extends StatelessWidget {
           if (showCurrency)
             Text(
               'BDT',
-              style: Get.context!.textTheme.bodySmall?.copyWith(
+              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                 fontSize: (fontSize * 0.45).clamp(10, 14),
                 fontWeight: FontWeight.w600,
                 color: muted,
@@ -205,7 +205,7 @@ class _Label extends StatelessWidget {
       text,
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: Get.context!.textTheme.bodySmall?.copyWith(
+      style: Theme.of(context).textTheme.bodySmall?.copyWith(
         fontSize: 12,
         color: context.textColor.withValues(alpha: 0.6),
       ),
@@ -324,7 +324,7 @@ class _BalanceCard extends StatelessWidget {
                         clientCode.isNotEmpty ? clientCode : 'N/A',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: Get.context!.textTheme.titleMedium?.copyWith(
+                        style: Theme.of(context).textTheme.titleMedium?.copyWith(
                           fontSize: 15,
                           fontWeight: FontWeight.w700,
                           color: context.textColor,
@@ -707,7 +707,7 @@ class _DetailRow extends StatelessWidget {
                   label,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Get.context!.textTheme.bodyMedium?.copyWith(
+                  style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                     fontSize: 13,
                     color: muted,
                   ),
@@ -723,7 +723,7 @@ class _DetailRow extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textAlign: TextAlign.end,
-                        style: Get.context!.textTheme.bodyMedium?.copyWith(
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                           fontSize: 13,
                           fontWeight: FontWeight.w600,
                           color: context.textColor,

@@ -328,16 +328,22 @@ mixin TradeMixin on HomeState {
   }
 
   void onChanged(String value) {
-    tradPrice = double.tryParse(value) ?? 0.0;
+    tradPrice = double.tryParse(value.trim().replaceAll(',', '')) ?? 0.0;
     // No full update() per keystroke; only the total depends on the price.
     calculateTotal();
   }
 
   @override
   void calculateTotal() {
-    double qty = double.tryParse(qtyTextEditField.text) ?? 0.0;
+    double qty =
+        double.tryParse(qtyTextEditField.text.trim().replaceAll(',', '')) ??
+        0.0;
     double price =
-        autoOrderPrice ?? (double.tryParse(tradPriceTextEditField.text) ?? 0.0);
+        autoOrderPrice ??
+        (double.tryParse(
+              tradPriceTextEditField.text.trim().replaceAll(',', ''),
+            ) ??
+            0.0);
     totalAmount = qty * price;
     update(['total_amount_update']);
   }
@@ -455,14 +461,21 @@ mixin TradeMixin on HomeState {
     // second order while the first one is still being prepared.
     if (isOrderConfirmLoading) return;
 
-    final effectiveQtyText = (confirmData?.qty ?? qtyTextEditField.text).trim();
+    final effectiveQtyText = (confirmData?.qty ?? qtyTextEditField.text)
+        .trim()
+        .replaceAll(',', '');
     final effectivePriceText = confirmData?.price != null
         ? confirmData!.price!.toString()
-        : tradPriceTextEditField.text.trim();
+        : tradPriceTextEditField.text.trim().replaceAll(',', '');
     final effectiveDisclosedText =
-        (confirmData?.disclosedQty ?? disclosedQtyTextEditField.text).trim();
+        (confirmData?.disclosedQty ?? disclosedQtyTextEditField.text)
+            .trim()
+            .replaceAll(',', '');
     final effectiveMinQtyText =
-        (confirmData?.minQty ?? minQtyTextEditField.text).trim();
+        (confirmData?.minQty ?? minQtyTextEditField.text).trim().replaceAll(
+          ',',
+          '',
+        );
 
     final effectiveQty = int.tryParse(effectiveQtyText) ?? 0;
     if (!_orderQtyValid(effectiveQty)) return;
@@ -600,19 +613,28 @@ mixin TradeMixin on HomeState {
     OrderConfirmHolder? confirmData,
   }) {
     var traderCode = userInfo.userDetail?.traderCode;
-    var boId = "${userInfo.userDetail?.boId}";
-    var clientCode = userInfo.userDetail?.investorCode;
+    final boId = userInfo.userDetail?.boId?.toString() ?? '';
+    final clientCode = userInfo.userDetail?.investorCode?.toString() ?? '';
     var traderId = userInfo.userDetail?.traderId;
     final effectiveMarket = confirmData?.marketData ?? marketData;
     final effectiveOrderType = confirmData?.orderType ?? selectOrderType;
     final effectiveValidity = confirmData?.validity ?? selectValidity;
     final effectiveType = confirmData?.type ?? selectType;
     final effectiveQty =
-        int.tryParse((confirmData?.qty ?? qtyTextEditField.text).trim()) ?? 0;
+        int.tryParse(
+          (confirmData?.qty ?? qtyTextEditField.text).trim().replaceAll(
+            ',',
+            '',
+          ),
+        ) ??
+        0;
     final effectivePrice = (sendPrice is num)
         ? sendPrice.toDouble()
         : (confirmData?.price ??
-              (double.tryParse(tradPriceTextEditField.text.trim()) ?? 0.0));
+              (double.tryParse(
+                    tradPriceTextEditField.text.trim().replaceAll(',', ''),
+                  ) ??
+                  0.0));
     final effectiveDisclosedText =
         (confirmData?.disclosedQty ?? disclosedQtyTextEditField.text).trim();
     final effectiveMinQtyText =
@@ -634,7 +656,7 @@ mixin TradeMixin on HomeState {
           traderPk: traderId,
           traderId: traderCode,
           boId: boId,
-          clientCode: '$clientCode',
+          clientCode: clientCode,
           branchId: userInfo.userDetail?.branchId,
           userId: userInfo.id,
           orderType: wireOrderType,
@@ -663,8 +685,8 @@ mixin TradeMixin on HomeState {
           action: actionValues[type],
           traderPk: userInfo.userDetail?.traderId,
           traderId: userInfo.userDetail?.traderCode,
-          boId: "${userInfo.userDetail?.boId}",
-          clientCode: '$clientCode',
+          boId: boId,
+          clientCode: clientCode,
           branchId: userInfo.userDetail?.branchId,
           userId: userInfo.id,
           orderType: wireOrderType,

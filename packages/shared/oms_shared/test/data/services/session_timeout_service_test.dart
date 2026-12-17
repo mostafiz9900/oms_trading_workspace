@@ -136,5 +136,29 @@ void main() {
       await tester.pump(const Duration(minutes: 30));
       expect(Get.currentRoute, Routes.LOGIN);
     });
+
+    testWidgets(
+      'guest mode (no token) on Home is not redirected after 5+ min in background',
+      (tester) async {
+        StorageService.remove(StorageConstants.token);
+        StorageService.remove(StorageConstants.refreshToken);
+        await pumpApp(tester, route: Routes.HOME);
+        final service = Get.find<SessionTimeoutService>();
+
+        service.didChangeAppLifecycleState(AppLifecycleState.hidden);
+        expect(
+          StorageService.readSync<int>(
+            SessionTimeoutConfig.backgroundedAtStorageKey,
+          ),
+          isNull,
+        );
+
+        await tester.pump(const Duration(minutes: 6));
+        service.didChangeAppLifecycleState(AppLifecycleState.resumed);
+        await tester.pumpAndSettle();
+
+        expect(Get.currentRoute, Routes.HOME);
+      },
+    );
   });
 }

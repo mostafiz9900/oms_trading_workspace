@@ -1244,8 +1244,6 @@ class _PositionRowTile extends StatelessWidget {
             sourceScope: ExchangeScope.portfolio,
             selectedMarket: marketData,
           );
-          homeCont.tradPriceTextEditField.text =
-              (marketData.last?.toStringAsFixed(2) ?? '0.00');
         }
       },
       child: Container(

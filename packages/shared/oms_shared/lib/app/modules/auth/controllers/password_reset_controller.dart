@@ -85,17 +85,20 @@ class PasswordResetController extends GetxController {
   /// New password: this account's fingerprint login must be turned on again
   /// (the server keeps old biometric keys after a password change).
   Future<void> _turnOffFingerprintLogin() async {
-    if (!BiometricConfig.secureMultiAccount ||
-        !Get.isRegistered<BiometricController>(tag: 'biometric_Con')) {
+    if (!Get.isRegistered<BiometricController>(tag: 'biometric_Con')) {
       return;
     }
+    final bioCon = Get.find<BiometricController>(tag: 'biometric_Con');
     final info = StorageService.getMap(StorageConstants.userInfo);
     if (info == null) return;
     final user = UserProfile.fromJson(info);
-    final boId = user.userDetail?.boId ?? user.username;
-    if (boId == null) return;
-    await Get.find<BiometricController>(tag: 'biometric_Con')
-        .removeAccount(boId);
+    if (BiometricConfig.secureMultiAccount) {
+      final boId = user.userDetail?.boId ?? user.username;
+      if (boId != null && boId.isNotEmpty) {
+        await bioCon.removeAccount(boId);
+      }
+    }
+    await bioCon.clearLegacyLogin(onlyIfOwnerId: user.id);
   }
 
   @override

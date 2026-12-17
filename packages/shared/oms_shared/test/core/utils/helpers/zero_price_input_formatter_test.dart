@@ -6,8 +6,10 @@ import 'package:oms_shared/app/core/utils/helpers/zero_price_input_formatter.dar
 /// had to be deleted before a price could be typed.
 void main() {
   const formatter = ZeroPriceInputFormatter();
-  // The Trade screen's filter, applied after it as in the app.
-  final tradeFilter = FilteringTextInputFormatter.allow(RegExp(r'^\d+\.?\d?'));
+  // The Trade screen's DSE/CSE 0.10 tick-safe filter, applied after it as in the app.
+  final tradeFilter = FilteringTextInputFormatter.allow(
+    RegExp(r'^\d*\.?(?:\d0?)?'),
+  );
 
   TextEditingValue value(String text, [int? cursor]) => TextEditingValue(
     text: text,
@@ -37,12 +39,18 @@ void main() {
     test('"0" + "." -> "0." (to type 0.5)', () => expect(type('0', '.'), '0.'));
     test('"0." + 5 -> "0.5"', () => expect(type('0.', '5'), '0.5'));
     test('"3" + 5 -> "35"', () => expect(type('3', '5'), '35'));
-    test('"30.0" + 5 -> filter as before', () {
+    test('"30.0" + 5 -> off-tick blocked ("30.0")', () {
       expect(type('30.0', '5'), '30.0');
     });
+    test('"30.2" + 5 -> off-tick .25 blocked ("30.2")', () {
+      expect(type('30.2', '5'), '30.2');
+    });
+    test('"30.5" + 0 -> trailing .50 allowed ("30.50")', () {
+      expect(type('30.5', '0'), '30.50');
+    });
     test('"" + 5 -> "5"', () => expect(type('', '5'), '5'));
-    test('"0.00" + letter: not a digit, left to the filter', () {
-      expect(type('0.00', 'a'), '0.0');
+    test('"0.00" + letter: not a digit, rejected cleanly', () {
+      expect(type('0.00', 'a'), '0.00');
     });
     test('deleting from "0.00" is not changed', () {
       final old = value('0.00');

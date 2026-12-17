@@ -11,9 +11,12 @@ import '../../modules/home/controllers/home_controller.dart';
 import '../../modules/limit_request/controllers/limit_request_controller.dart';
 import '../../modules/orders/controllers/order_summary_controller.dart';
 import '../../modules/portfolio/controllers/position_controller.dart';
+import '../../modules/watchlist/controllers/watchlist_controller.dart';
 import '../../modules/watchlist/data/fav_target_alert_service.dart';
 import '../../modules/watchlist/data/fav_target_note_store.dart';
 import '../../modules/withdrawal_request/controllers/withdrawal_request_controller.dart';
+import 'cse_market_service.dart';
+import 'recent_search_service.dart';
 import 'socket_db_service.dart';
 import 'storage_service.dart';
 
@@ -77,9 +80,17 @@ abstract final class SessionCleanup {
     if (_isLive<OrderSummaryController>()) {
       Get.find<OrderSummaryController>().clearForLogout();
     }
+    if (_isLive<WatchListController>()) {
+      Get.find<WatchListController>().clearForLogout();
+    }
 
-    if (disconnectAllSockets && _isLive<WebSocketService>()) {
-      Get.find<WebSocketService>().disconnectAll();
+    if (disconnectAllSockets) {
+      if (_isLive<CseMarketService>()) {
+        Get.find<CseMarketService>().suspend();
+      }
+      if (_isLive<WebSocketService>()) {
+        Get.find<WebSocketService>().disconnectAll();
+      }
     } else {
       disconnectAuthenticatedSockets();
     }
@@ -91,6 +102,9 @@ abstract final class SessionCleanup {
     providerContainer.invalidate(userInfoProvider);
     FavTargetNoteStore.onSessionChanged();
     FavTargetAlertService.onSessionChanged();
+    if (_isLive<RecentSearchService>()) {
+      Get.find<RecentSearchService>().onSessionChanged();
+    }
 
     await StorageService.flushSecureQueue();
   }
@@ -126,9 +140,15 @@ abstract final class SessionCleanup {
     if (Get.isRegistered<PasswordResetController>()) {
       Get.delete<PasswordResetController>(force: true);
     }
+    if (_isLive<WatchListController>()) {
+      Get.find<WatchListController>().clearForLogout();
+    }
 
     providerContainer.invalidate(userInfoProvider);
     FavTargetNoteStore.onSessionChanged();
     FavTargetAlertService.onSessionChanged();
+    if (_isLive<RecentSearchService>()) {
+      Get.find<RecentSearchService>().onSessionChanged();
+    }
   }
 }

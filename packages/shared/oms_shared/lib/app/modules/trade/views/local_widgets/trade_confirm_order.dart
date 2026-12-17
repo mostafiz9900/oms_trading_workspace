@@ -274,11 +274,12 @@ class TradeConfirmOrders extends StatelessWidget {
                     AppSpace.spaceH10,
                     _TitleAndValueRowWidget(
                       title: "Estimated Amount",
-                      value:
-                          ((orderConfirm.price ?? 0) *
-                                  (double.tryParse(orderConfirm.qty ?? '0') ??
-                                      0))
-                              .toStringAsFixed(2),
+                      value: _isMarketWithEmptyDepth(orderConfirm)
+                          ? "Market (TBD)"
+                          : ((orderConfirm.price ?? 0) *
+                                    (double.tryParse(orderConfirm.qty ?? '0') ??
+                                        0))
+                                .toStringAsFixed(2),
                     ),
                     _PostOrderImpactCard(orderConfirm: orderConfirm),
                     AppSpace.spaceH10,
@@ -337,6 +338,12 @@ class TradeConfirmOrders extends StatelessWidget {
   }
 }
 
+bool _isMarketWithEmptyDepth(OrderConfirmHolder holder) {
+  final isNonLimit = !TradeMixin.isLimitOrderType(holder.orderType);
+  final price = holder.price ?? 0.0;
+  return isNonLimit && price <= 0;
+}
+
 /// Compact post-order cash / holding impact summary shown on the Confirm screen.
 class _PostOrderImpactCard extends StatelessWidget {
   const _PostOrderImpactCard({required this.orderConfirm});
@@ -359,7 +366,8 @@ class _PostOrderImpactCard extends StatelessWidget {
 
     final rows = <({String label, String value, Color? valueColor})>[];
 
-    if (isBuy && Get.isRegistered<HomeController>()) {
+    final isMarketEmptyDepth = _isMarketWithEmptyDepth(orderConfirm);
+    if (isBuy && !isMarketEmptyDepth && Get.isRegistered<HomeController>()) {
       // Backend already includes intraday buying power in `amount`.
       final balance = Get.find<HomeController>().userBalanceData?.amount;
       if (balance != null) {

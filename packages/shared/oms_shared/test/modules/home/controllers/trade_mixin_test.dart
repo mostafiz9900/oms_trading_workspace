@@ -1059,4 +1059,306 @@ void main() {
       await finish(tester);
     });
   });
+
+  group('CSE order actions match integer order_book_id against CSE_<id> feed', () {
+    for (final mode in [ExchangeMode.dseAndCse, ExchangeMode.cseOnly]) {
+      testWidgets(
+        '${mode.name}: Modify, Duplicate, Cancel, and Status succeed when feed uses CSE_101001288 and order uses int 101001288',
+        (tester) async {
+          initTestAppConfig(exchangeMode: mode);
+          addTearDown(initTestAppConfig);
+          await startApp(tester);
+          home.userInfo.userDetail!.cseTraderCode = 'CSE-TR9';
+          final exchange = Get.put(ExchangeService());
+          const cseQuote = MarketModel(
+            orderBook: 'CSE_101001288',
+            shortName: 'GP',
+            isinCode: 'BD0001GP0001',
+            group: 'PUBLIC',
+            marketType: 'MAIN',
+            shareType: 'A',
+            last: 302.0,
+            reference: 300.0,
+          );
+          if (mode == ExchangeMode.dseAndCse) {
+            final cseService = Get.put(CseMarketService());
+            cseService.quotes.assignAll([cseQuote]);
+            cseService.session.value = 'CSE_CONTINUOUS';
+            exchange.select(StockExchange.cse, scope: ExchangeScope.portfolio);
+          } else {
+            home.marketListAll.add(cseQuote);
+          }
+
+          final order = UserOrder.fromJson({
+            'orderId': 'CSE-OID-1',
+            'clientOrderId': 'CSE-CL-1',
+            'order_book_id': 101001288,
+            'name': 'GP',
+            'side': 'BUY',
+            'ordType': 'LIMIT',
+            'limit': 301.0,
+            'sentQty': 50,
+            'exchange': 'CSE',
+          });
+
+          // 1. Modify
+          home.orderConfirmSubmittedReplaceOrder(
+            SideType2.BUY,
+            ActionsType.REPLACE_ORDER,
+            order: order,
+            scope: ExchangeScope.portfolio,
+            priceText: '302.00',
+            qtyText: '60',
+          );
+          await pumpFor(tester, const Duration(milliseconds: 50));
+          final socket = sockets.singleWhere(
+            (s) => s.uri.path.contains('/order/'),
+          );
+          socket.open();
+          await pumpFor(tester, const Duration(milliseconds: 200));
+          final modifyPayload =
+              jsonDecode(socket.sent.last as String) as Map<String, dynamic>;
+          expect(modifyPayload['action'], 'ORDER_CANCEL_REPLACE_REQUEST');
+          expect(modifyPayload['symbol'], 'GP');
+          expect(modifyPayload['order_book_id'], 101001288);
+          expect(modifyPayload['exchange'], 'CSE');
+
+          // 2. Duplicate
+          home.orderDuplicateSubmitted(
+            ActionsType.ORDER,
+            order: order,
+            scope: ExchangeScope.portfolio,
+          );
+          await pumpFor(tester, const Duration(milliseconds: 200));
+          final dupPayload =
+              jsonDecode(socket.sent.last as String) as Map<String, dynamic>;
+          expect(dupPayload['action'], 'NEW_ORDER_SINGLE_REQUEST');
+          expect(dupPayload['symbol'], 'GP');
+          expect(dupPayload['order_book_id'], 101001288);
+
+          // 3. Cancel
+          home.orderCancelSubmitted(
+            'ORDER_CANCEL_REQUEST',
+            order,
+            scope: ExchangeScope.portfolio,
+          );
+          await pumpFor(tester, const Duration(milliseconds: 200));
+          final cancelPayload =
+              jsonDecode(socket.sent.last as String) as Map<String, dynamic>;
+          expect(cancelPayload['action'], 'ORDER_CANCEL_REQUEST');
+          expect(cancelPayload['symbol'], 'GP');
+
+          // 4. Order Status
+          home.orderStatusChangeConfirmSubmitted(
+            ActionsType.ORDER_STATUS,
+            order,
+            scope: ExchangeScope.portfolio,
+          );
+          await pumpFor(tester, const Duration(milliseconds: 200));
+          final statusPayload =
+              jsonDecode(socket.sent.last as String) as Map<String, dynamic>;
+          expect(statusPayload['action'], 'ORDER_STATUS_REQUEST');
+          expect(statusPayload['symbol'], 'GP');
+
+          await finish(tester);
+        },
+      );
+    }
+  });
+
+  group('Replace order safety guards (P0-3)', () {
+    testWidgets(
+      'blocks Limit price <= 0, disclosedQty > qty, minQty > qty, and concurrent double replace',
+      (tester) async {
+        await startApp(tester);
+        home.marketListAll.add(home.marketData);
+        final order = UserOrder(
+          orderId: 'OID-9',
+          clientOrderId: 'CL-9',
+          orderBookId: 101,
+          side: 'BUY',
+          ordType: 'LIMIT',
+          limit: 300.0,
+          sentQty: 100,
+        );
+
+        // 1. Zero Limit price blocked.
+        home.orderConfirmSubmittedReplaceOrder(
+          SideType2.BUY,
+          ActionsType.REPLACE_ORDER,
+          order: order,
+          orderType: 'Limit',
+          priceText: '0.00',
+          qtyText: '100',
+        );
+        await pumpFor(tester, const Duration(milliseconds: 100));
+        expect(sockets, isEmpty);
+
+        // 2. Disclosed Qty > Qty blocked.
+        home.orderConfirmSubmittedReplaceOrder(
+          SideType2.BUY,
+          ActionsType.REPLACE_ORDER,
+          order: order,
+          orderType: 'Limit',
+          priceText: '300.00',
+          qtyText: '10',
+          disclosedQtyText: '20',
+        );
+        await pumpFor(tester, const Duration(milliseconds: 100));
+        expect(sockets, isEmpty);
+
+        // 3. Min Qty > Qty blocked.
+        home.orderConfirmSubmittedReplaceOrder(
+          SideType2.BUY,
+          ActionsType.REPLACE_ORDER,
+          order: order,
+          orderType: 'Limit',
+          priceText: '300.00',
+          qtyText: '10',
+          minQtyText: '15',
+        );
+        await pumpFor(tester, const Duration(milliseconds: 100));
+        expect(sockets, isEmpty);
+
+        // 4. Single-flight lock: two back-to-back calls while socket connects send only once.
+        home.orderConfirmSubmittedReplaceOrder(
+          SideType2.BUY,
+          ActionsType.REPLACE_ORDER,
+          order: order,
+          orderType: 'Limit',
+          priceText: '301.00',
+          qtyText: '100',
+        );
+        home.orderConfirmSubmittedReplaceOrder(
+          SideType2.BUY,
+          ActionsType.REPLACE_ORDER,
+          order: order,
+          orderType: 'Limit',
+          priceText: '301.00',
+          qtyText: '100',
+        );
+        final socket = await openOrderSocket(tester);
+        await pumpFor(tester, const Duration(milliseconds: 200));
+        expect(socket.sent, hasLength(1));
+
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'Market & Market At Best modify uses matching live bestAsk/bestBid (else 0.0, never reference YCP or stale limit)',
+      (tester) async {
+        await startApp(tester);
+        home.marketListAll.add(home.marketData);
+        home.sells = [MarketDepthModel(p: 302.5, q: 50)];
+        home.buys = [MarketDepthModel(p: 299.0, q: 50)];
+
+        final buyMarketOrder = UserOrder(
+          orderId: 'OID-M1',
+          clientOrderId: 'CL-M1',
+          orderBookId: 101,
+          side: 'BUY',
+          ordType: 'MARKET',
+          limit: 250.0,
+          sentQty: 100,
+        );
+        final sellMabOrder = UserOrder(
+          orderId: 'OID-M2',
+          clientOrderId: 'CL-M2',
+          orderBookId: 101,
+          side: 'SELL',
+          ordType: 'MARKET_AT_BEST',
+          limit: 250.0,
+          sentQty: 100,
+        );
+
+        // 1. Same instrument depth loaded -> BUY Market uses bestAsk (302.5), SELL MAB uses bestBid (299.0).
+        home.orderConfirmSubmittedReplaceOrder(
+          SideType2.BUY,
+          ActionsType.REPLACE_ORDER,
+          order: buyMarketOrder,
+          orderType: 'Market',
+          priceText: '250.00',
+          qtyText: '100',
+        );
+        final socket = await openOrderSocket(tester);
+        await pumpFor(tester, const Duration(milliseconds: 200));
+        final buySent =
+            jsonDecode(socket.sent.last as String) as Map<String, dynamic>;
+        expect(buySent['order_type'], 'MARKET');
+        expect(buySent['price'], 302.5);
+
+        home.orderConfirmSubmittedReplaceOrder(
+          SideType2.SELL,
+          ActionsType.REPLACE_ORDER,
+          order: sellMabOrder,
+          orderType: 'Market At Best',
+          priceText: '250.00',
+          qtyText: '100',
+        );
+        await pumpFor(tester, const Duration(milliseconds: 200));
+        final sellSent =
+            jsonDecode(socket.sent.last as String) as Map<String, dynamic>;
+        expect(sellSent['order_type'], 'MARKET_AT_BEST');
+        expect(sellSent['price'], 299.0);
+
+        // 2. Different instrument selected on Trade -> must NOT use GP's depth or YCP (300); sends 0.0.
+        home.marketData = const MarketModel(orderBook: 999, shortName: 'OTHER');
+        home.orderConfirmSubmittedReplaceOrder(
+          SideType2.BUY,
+          ActionsType.REPLACE_ORDER,
+          order: buyMarketOrder,
+          orderType: 'Market',
+          priceText: '250.00',
+          qtyText: '100',
+        );
+        await pumpFor(tester, const Duration(milliseconds: 200));
+        final otherDepthSent =
+            jsonDecode(socket.sent.last as String) as Map<String, dynamic>;
+        expect(otherDepthSent['price'], 0.0);
+
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'comma-formatted price/qty parse cleanly and null boId/clientCode never serialize as "null"',
+      (tester) async {
+        await startApp(tester);
+        // Keep boId so the order socket can open, but omit investorCode.
+        home.userInfo = UserProfile(
+          id: 1,
+          userDetail: UserDetail(boId: 'BO-1', investorCode: null),
+        );
+        home.selectOrderType = 'Limit';
+        home.qtyTextEditField.text = '1,000';
+        home.tradPriceTextEditField.text = '1,250.50';
+        home.onChanged('1,250.50');
+
+        expect(home.tradPrice, 1250.50);
+        expect(home.totalAmount, 1250500.0);
+
+        home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
+        final socket = await openOrderSocket(tester);
+        await pumpFor(tester, const Duration(milliseconds: 200));
+        final firstSent =
+            jsonDecode(socket.sent.last as String) as Map<String, dynamic>;
+        expect(firstSent['qty'], 1000);
+        expect(firstSent['price'], 1250.5);
+        expect(firstSent['client_code'], '');
+
+        // Now with socket already open, verify null boId also serializes as ''.
+        home.isOrderConfirmLoading = false;
+        home.userInfo = UserProfile(id: 1, userDetail: UserDetail());
+        home.orderConfirmSubmitted(SideType2.BUY, ActionsType.ORDER);
+        await pumpFor(tester, const Duration(milliseconds: 200));
+        final secondSent =
+            jsonDecode(socket.sent.last as String) as Map<String, dynamic>;
+        expect(secondSent['bo_id'], '');
+        expect(secondSent['client_code'], '');
+
+        await finish(tester);
+      },
+    );
+  });
 }

@@ -84,6 +84,24 @@ class WatchListController extends GetxController {
     update(['watchListUI', 'marketList']);
   }
 
+  /// Resets search query and filter state when switching accounts or logging
+  /// out so the next user/guest starts with a clean Watchlist view.
+  void clearForLogout() {
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    searchController.clear();
+    watchlistTextEditField.clear();
+    currentSearchQuery = '';
+    currentSortCategory = 'A-Z';
+    currentSortOrder = 'ASC';
+    selectSector = 'All';
+    selectedBoard = 'All';
+    selectedMarketType = 'All';
+    selectedShareType = 'All';
+    filteredItems = [];
+    update(['watchListUI', 'sectorSelection']);
+  }
+
   @override
   void onClose() {
     _searchDebounce?.cancel();

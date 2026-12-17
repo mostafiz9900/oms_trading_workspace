@@ -2,6 +2,7 @@ import 'package:broker_config/broker_config.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oms_shared/app/core/values/storage.dart';
 import 'package:oms_shared/app/data/models/response/market_model.dart';
 import 'package:oms_shared/app/data/models/response/position_response.dart';
 import 'package:oms_shared/app/data/models/response/user_balance.dart';
@@ -10,6 +11,7 @@ import 'package:oms_shared/app/data/services/cse_market_service.dart';
 import 'package:oms_shared/app/data/services/exchange_service.dart';
 import 'package:oms_shared/app/data/services/market_socket_service.dart';
 import 'package:oms_shared/app/data/services/socket_db_service.dart';
+import 'package:oms_shared/app/data/services/storage_service.dart';
 import 'package:oms_shared/app/modules/home/controllers/home_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/companies_controller.dart';
 import 'package:oms_shared/app/modules/market/controllers/market_index_controller.dart';
@@ -27,7 +29,13 @@ class _FakeHomeRepository implements HomeRepository {
 }
 
 class _QuietHomeController extends HomeController {
-  _QuietHomeController(HomeRepository repo) : super(homeRepository: repo);
+  _QuietHomeController(HomeRepository repo) : super(homeRepository: repo) {
+    disclosedQtyTextEditField = TextEditingController();
+    qtyTextEditField = TextEditingController();
+    minQtyTextEditField = TextEditingController();
+    tradPriceTextEditField = TextEditingController();
+    tradePriceFocusNode = FocusNode();
+  }
 
   @override
   // ignore: must_call_super
@@ -300,6 +308,83 @@ void main() {
       expect(find.textContaining('+2,500.00'), findsOneWidget);
       expect(tester.takeException(), isNull);
       await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  testWidgets(
+    'AccountSummaryTabWidget renders safely without Get.context (plain MaterialApp)',
+    (tester) async {
+      final f = await setupFixture();
+      f.home.userBalanceData = UserBalance(
+        clientCode: 'INV-1001',
+        amount: 25000.0,
+        intradayAmount: 5000.0,
+        canUsedIntradayAmount: true,
+      );
+
+      await tester.pumpWidget(
+        const MaterialApp(
+          builder: testLegacyMaterialBuilder,
+          home: Scaffold(body: AccountSummaryTabWidget()),
+        ),
+      );
+      await tester.pump();
+
+      expect(find.text('INV-1001'), findsOneWidget);
+      expect(tester.takeException(), isNull);
+    },
+  );
+
+  testWidgets(
+    'PositionTabWidget tap on untraded stock keeps activePrice (reference) instead of overwriting with 0.00',
+    (tester) async {
+      final f = await setupFixture();
+      await StorageService.save(StorageConstants.token, 'test-token');
+
+      f.home.marketList.add(
+        const MarketModel(
+          orderBook: 104,
+          isinCode: 'ISIN_UNTRADED',
+          shortName: 'NEWCO',
+          fullName: 'NewCo Untraded Ltd',
+          sector: 'IT',
+          group: 'PUBLIC',
+          last: null,
+          reference: 25.4,
+        ),
+      );
+      f.pos.positions = PositionResponse(
+        data: [
+          PositionModel(
+            id: 4,
+            isin: 'ISIN_UNTRADED',
+            securityCode: 'NEWCO',
+            totalQty: 200,
+            sellablePosition: 200,
+            avgPrice: 24.0,
+            totalCost: 4800.0,
+            realizedPnl: 0.0,
+          ),
+        ],
+      );
+
+      await tester.pumpWidget(
+        const GetMaterialApp(
+          builder: testLegacyMaterialBuilder,
+          home: Scaffold(body: PositionTabWidget()),
+        ),
+      );
+      await tester.pump();
+
+      await tester.tap(find.text('NEWCO'));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 600));
+
+      expect(f.home.currentIndex, 5);
+      expect(f.home.tradPriceTextEditField.text, '25.40');
+      expect(tester.takeException(), isNull);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pump(const Duration(milliseconds: 600));
     },
   );
 }

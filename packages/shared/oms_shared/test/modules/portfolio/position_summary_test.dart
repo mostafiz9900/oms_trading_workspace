@@ -161,6 +161,69 @@ void main() {
     expect(positions.summaryGain, closeTo(29400 - 29000, 0.001));
     await finish(tester);
   });
+
+  testWidgets(
+    'SME (SPUBLIC), ATB fallback, PUBLIC > BLOCK priority, and case-insensitive ISIN resolve live prices',
+    (tester) async {
+      final positions = await start(tester);
+      final home = Get.find<HomeController>();
+      home.marketList = [
+        // BLOCK listed BEFORE PUBLIC for the same ISIN: PUBLIC must still win.
+        const MarketModel(
+          isinCode: 'BD01MAIN001',
+          group: 'BLOCK',
+          shortName: 'MAIN_BLK',
+          last: 999.0,
+        ),
+        const MarketModel(
+          isinCode: 'BD01MAIN001',
+          group: 'PUBLIC',
+          shortName: 'MAIN',
+          last: 100.0,
+        ),
+        const MarketModel(
+          isinCode: 'BD01SME0001',
+          group: 'SPUBLIC',
+          shortName: 'SMESTOCK',
+          last: 25.5,
+        ),
+        const MarketModel(
+          isinCode: 'BD01ATB0001',
+          group: 'ATB',
+          shortName: 'ATBSTOCK',
+          last: 12.0,
+        ),
+      ];
+      positions.positions = PositionResponse(
+        data: [
+          PositionModel(
+            isin: 'BD01MAIN001',
+            totalQty: 10,
+            totalCost: 900.0,
+          ),
+          // Lowercase + spaces in SME ISIN must match normalized key.
+          PositionModel(
+            isin: ' bd01sme0001 ',
+            totalQty: 100,
+            totalCost: 2000.0,
+          ),
+          PositionModel(
+            isin: 'BD01ATB0001',
+            totalQty: 50,
+            totalCost: 500.0,
+          ),
+        ],
+      );
+
+      expect(positions.getMarketData('BD01MAIN001').shortName, 'MAIN');
+      expect(positions.getMarketData(' bd01sme0001 ').last, 25.5);
+      expect(positions.getMarketData('BD01ATB0001').last, 12.0);
+      // 10*100 + 100*25.5 + 50*12 = 1000 + 2550 + 600 = 4150
+      expect(positions.currentPortfolioValue, closeTo(4150.0, 0.01));
+      expect(positions.totalUnrealizedPnL, closeTo(4150.0 - 3400.0, 0.01));
+      await finish(tester);
+    },
+  );
 }
 
 class _PositionsWithoutLoad extends PositionController {

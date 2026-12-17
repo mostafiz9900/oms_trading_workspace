@@ -90,4 +90,40 @@ void main() {
     exchange.select(StockExchange.cse, scope: ExchangeScope.search);
     expect(again.recentOrderBookIds, isEmpty);
   });
+
+  test('isolates recent searches per logged-in user and preserves each user on return', () async {
+    final service = await start();
+
+    // User A searches 101.
+    await StorageService.saveMap('userInfo', {
+      'id': 1,
+      'user_detail': {'investor_code': 'INV-A'},
+    });
+    service.onSessionChanged();
+    service.addToRecentSearch(101);
+    expect(service.recentOrderBookIds, [101]);
+
+    // Logout -> guest sees empty.
+    StorageService.remove('userInfo');
+    service.onSessionChanged();
+    expect(service.recentOrderBookIds, isEmpty);
+
+    // User B logs in -> does not see User A's 101, saves 202.
+    await StorageService.saveMap('userInfo', {
+      'id': 2,
+      'user_detail': {'investor_code': 'INV-B'},
+    });
+    service.onSessionChanged();
+    expect(service.recentOrderBookIds, isEmpty);
+    service.addToRecentSearch(202);
+    expect(service.recentOrderBookIds, [202]);
+
+    // User A returns -> gets their own [101] back.
+    await StorageService.saveMap('userInfo', {
+      'id': 1,
+      'user_detail': {'investor_code': 'INV-A'},
+    });
+    service.onSessionChanged();
+    expect(service.recentOrderBookIds, [101]);
+  });
 }

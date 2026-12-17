@@ -245,4 +245,51 @@ void main() {
     expect(bio.accounts.map((a) => a.boId), ['B']);
     await finish(tester);
   });
+
+  testWidgets(
+    'password change clears legacy biometric key for owner and loginBiometric resets isLoading to false',
+    (tester) async {
+      await pump(tester);
+      await StorageService.save(StorageConstants.deviceSecIdKey, 'legacy-k1');
+      await bio.enableBiometric();
+      await bio.rememberOwner(1);
+      expect(bio.hasLegacyLogin, isTrue);
+
+      // Different user (id 2) changing password must NOT wipe user 1's legacy key.
+      await StorageService.saveMap(
+        StorageConstants.userInfo,
+        UserProfile(
+          id: 2,
+          username: 'B',
+          userDetail: UserDetail(boId: 'B'),
+        ).toJson(),
+      );
+      final reset = PasswordResetController(_HomeRepo());
+      await reset.changePassword();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(bio.hasLegacyLogin, isTrue);
+
+      // Owner (id 1) changing password MUST revoke their legacy key.
+      await StorageService.saveMap(
+        StorageConstants.userInfo,
+        UserProfile(
+          id: 1,
+          username: 'A',
+          userDetail: UserDetail(boId: 'A'),
+        ).toJson(),
+      );
+      await reset.changePassword();
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(bio.hasLegacyLogin, isFalse);
+      expect(await StorageService.read(StorageConstants.deviceSecIdKey), isNull);
+
+      // Successful loginBiometric leaves isLoading == false.
+      final account = await enabled('C');
+      final auth = AuthController(authRepository: _AuthRepo({'key-C': 'C'}));
+      await auth.loginWithSecureBiometric(account);
+      await tester.pump(const Duration(milliseconds: 100));
+      expect(auth.isLoading, isFalse);
+      await finish(tester);
+    },
+  );
 }

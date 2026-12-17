@@ -28,3 +28,19 @@ int? cseOrderBookIdToInt(Object? value) {
   }
   return null;
 }
+
+/// Returns true when two exchange order-book identifiers refer to the same
+/// instrument (for example `101001462`, `'101001462'`, and `'CSE_101001462'`
+/// on CSE).
+bool sameMarketOrderBook(Object? a, Object? b, {bool isCse = false}) {
+  if (a == null || b == null) return false;
+  if (a == b) return true;
+  if (isCse) {
+    final intA = cseOrderBookIdToInt(a);
+    final intB = cseOrderBookIdToInt(b);
+    if (intA != null && intB != null) return intA == intB;
+  }
+  final normA = marketIdentifierFromJson(a);
+  final normB = marketIdentifierFromJson(b);
+  return normA != null && normA == normB;
+}

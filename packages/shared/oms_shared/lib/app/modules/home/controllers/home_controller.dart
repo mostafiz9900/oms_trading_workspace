@@ -15,7 +15,7 @@ import 'package:hooks_riverpod/hooks_riverpod.dart';
 import '../../../data/models/request/add_fav_item_request.dart'
     show AddFavItemRequest;
 import '../../../data/models/market_identifier.dart'
-    show MarketIdentifier, marketIdentifierFromJson;
+    show MarketIdentifier, marketIdentifierFromJson, sameMarketOrderBook;
 import '../../../data/models/response/fav_market_response.dart'
     show FavMarketResponse;
 import '../../../data/models/response/market_depth_model.dart'
@@ -226,6 +226,7 @@ class HomeController extends HomeState
     _indexUpdateTimer?.cancel();
     _orderResponseTimer?.cancel();
     _orderListRefreshTimer?.cancel();
+    _cancelFavPendingWork();
     _inFlightOrderActions.clear();
     _timeSalesThrottle.cancel();
     _marketDepthThrottle.cancel();

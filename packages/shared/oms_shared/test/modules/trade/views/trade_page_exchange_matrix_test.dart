@@ -523,6 +523,8 @@ void main() {
               isTrue,
               reason: 'no price needed',
             );
+            expect(find.text('Market (TBD)'), findsOneWidget);
+            expect(find.text('Est. Remaining Cash'), findsNothing);
             await tester.tap(find.text('Confirm Order').last);
             final sent = await sentOrder(tester);
             expect(sent['side'], sell ? 'SELL' : 'BUY');

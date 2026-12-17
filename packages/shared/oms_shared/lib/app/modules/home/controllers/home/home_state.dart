@@ -387,7 +387,8 @@ abstract class HomeState extends SuperController {
   /// a number). Replace / duplicate are not checked: a Market order can
   /// carry a limit of 0 there.
   bool _orderPriceValid(String text) {
-    if ((double.tryParse(text.trim()) ?? 0) > 0) return true;
+    final parsed = double.tryParse(text.trim().replaceAll(',', '')) ?? 0;
+    if (parsed.isFinite && parsed > 0) return true;
     _showOrderAlert('Order not sent', zeroPriceMessage);
     return false;
   }
@@ -475,10 +476,14 @@ abstract class HomeState extends SuperController {
   void _resetQuoteForExchange();
   bool get _quoteReselectPending;
   void _rebuildFavAfterExchangeSwitch();
+  void _cancelFavPendingWork();
   void onShownFeedFlushed();
   Future<void> _selectQuoteAfterExchangeSwitch();
   void getUserInfo();
-  MarketModel getMarketByOrderBookId(MarketIdentifier orderBookId);
+  MarketModel getMarketByOrderBookId(
+    MarketIdentifier orderBookId, {
+    bool isCse = false,
+  });
   void _handleOrderConfirmMessage(String message);
   Future<void> getUserOrder();
   int? _parseNullableInt(String value);

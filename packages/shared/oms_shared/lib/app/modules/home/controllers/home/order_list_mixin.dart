@@ -24,12 +24,13 @@ mixin OrderListMixin on HomeState {
     MarketIdentifier orderBookId, {
     ExchangeScope scope = ExchangeScope.quoteTrade,
   }) {
-    if (!isCseOrderFor(scope) || !_cseFeedApart) {
-      return getMarketByOrderBookId(orderBookId);
+    final isCse = isCseOrderFor(scope);
+    if (!isCse || !_cseFeedApart) {
+      return getMarketByOrderBookId(orderBookId, isCse: isCse);
     }
     final quotes = Get.find<CseMarketService>().quotes;
     final exactMatch = quotes.firstWhereOrNull(
-      (m) => m.orderBook == orderBookId,
+      (m) => sameMarketOrderBook(m.orderBook, orderBookId, isCse: true),
     );
     return exactMatch ?? MarketModel();
   }
@@ -38,18 +39,30 @@ mixin OrderListMixin on HomeState {
   String _symbolForOrderBook(
     MarketIdentifier? orderBookId, {
     ExchangeScope scope = ExchangeScope.quoteTrade,
+    String? fallbackName,
   }) {
-    if (isCseOrderFor(scope) && _cseFeedApart) {
+    final isCse = isCseOrderFor(scope);
+    final String? found;
+    if (isCse && _cseFeedApart) {
       final quotes = Get.find<CseMarketService>().quotes;
-      final exactMatch = quotes.firstWhereOrNull(
-        (m) => m.orderBook == orderBookId,
-      );
-      return exactMatch?.shortName ?? '';
+      found = quotes
+          .firstWhereOrNull(
+            (m) => sameMarketOrderBook(m.orderBook, orderBookId, isCse: true),
+          )
+          ?.shortName;
+    } else {
+      found = marketListAll
+          .firstWhereOrNull(
+            (market) => sameMarketOrderBook(
+              market.orderBook,
+              orderBookId,
+              isCse: isCse,
+            ),
+          )
+          ?.shortName;
     }
-    return marketListAll
-            .firstWhereOrNull((market) => market.orderBook == orderBookId)
-            ?.shortName ??
-        '';
+    if (found != null && found.isNotEmpty) return found;
+    return fallbackName?.trim() ?? '';
   }
 
   /// False (and the user is told) when [order] is on the other exchange.
@@ -514,123 +527,166 @@ mixin OrderListMixin on HomeState {
   }) async {
     if (order != null && !_orderOnSelectedExchange(order, scope: scope)) return;
     if (_blockCseOrderWithoutTraderCode(scope: scope)) return;
-    //  1. SAFEGUARD: Check internet
-    if (!await _orderNetworkAvailable()) return;
-
-    //  2. SAFEGUARD: A replace order MUST have an existing order to replace.
-    if (order == null || order.orderId == null || order.orderId!.isEmpty) {
-      printLog(
-        '❌ Error: Cannot replace order because original order data is missing.',
-      );
-      Get.snackbar(
-        "Invalid Order",
-        "Cannot replace this order because original data is missing.",
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
-      return;
-    }
-
-    printLog('🔄 Initiating Replace Order Request...');
-
-    //  3. SAFEGUARD: Handle orderBookId safely.
-    final safeOrderBookId = order.orderBookId ?? 0;
-    final marketFindByOrderBookId = _marketForOrderBook(
-      safeOrderBookId,
-      scope: scope,
-    );
-
-    //  4. SAFEGUARD: Check if market data was actually found
-    if (marketFindByOrderBookId.orderBook == null ||
-        marketFindByOrderBookId.shortName == null) {
-      printLog(
-        '❌ Error: Market data not found for OrderBookId: $safeOrderBookId',
-      );
-      Get.snackbar(
-        "Invalid Market Data",
-        "Market data not found for this order. Please try again.",
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
-      return; // Stop execution here. Do not send invalid data to the socket!
-    }
-
-    final userDetail = userInfo.userDetail;
-    final traderCode = userDetail?.traderCode ?? '';
-    final boId = userDetail?.boId ?? '';
-    final clientCode = userDetail?.investorCode ?? '';
-
-    //  5. SAFEGUARD: Ensure price and qty are parsed safely.
-    final effectivePriceText = priceText ?? tradPriceTextEditField.text;
-    final effectiveQtyText = qtyText ?? qtyTextEditField.text;
-    final effectiveDisclosedQtyText =
-        disclosedQtyText ?? disclosedQtyTextEditField.text;
-    final effectiveMinQtyText = minQtyText ?? minQtyTextEditField.text;
-    final effectiveOrderType = orderType ?? selectOrderType;
-
-    final price = double.tryParse(effectivePriceText) ?? 0.0;
-    final qty = int.tryParse(effectiveQtyText) ?? 0;
-    if (!_orderQtyValid(qty)) return;
-    final filledQty = order.cumQty ?? 0;
-    if (filledQty > 0 && qty <= filledQty) {
-      Get.snackbar(
-        'Invalid Quantity',
-        'Qty. must be greater than filled qty ($filledQty). Min qty: ${filledQty + 1}',
-        backgroundColor: Colors.red,
-        colorText: Colors.white,
-      );
-      return;
-    }
-
-    // Fetch the reference price safely
-    final marketPrice = marketFindByOrderBookId.reference ?? 0.0;
-
-    final sendPrice =
-        (effectiveOrderType?.toUpperCase() != 'LIMIT' &&
-            sideType == SideType2.BUY)
-        ? marketPrice
-        : price;
-
-    final requestBody = OrderConfirmRequest(
-      action: actionValues[action],
-      traderPk: userDetail?.traderId,
-      traderId: traderCode,
-      boId: boId,
-      clientCode: clientCode,
-      orderId: order.orderId ?? '',
-      clientOrderId: order.clientOrderId ?? '',
-      branchId: userDetail?.branchId,
-      userId: userInfo.id,
-      orderType: TradeMixin.orderTypePayloadValue(effectiveOrderType),
-      qty: qty,
-      price: sendPrice,
-      symbol: marketFindByOrderBookId.shortName,
-      side: sideTypeEnumMap[sideType],
-      isin: marketFindByOrderBookId.isinCode,
-      assetClass: marketFindByOrderBookId.instrumentType,
-      securityCode: marketFindByOrderBookId.ticker,
-      orderBookId: marketFindByOrderBookId.orderBook,
-      board: marketFindByOrderBookId.board,
-      session: orderSessionFor(scope),
-      exchange: orderExchangeFor(scope),
-      cseTraderCode: orderCseTraderCodeFor(scope),
-      category: marketFindByOrderBookId.shareType?.toUpperCase(),
-      marketType: marketFindByOrderBookId.marketType,
-      group: marketFindByOrderBookId.group?.toUpperCase(),
-      timeInForce: TradeMixin.timeInForcePayloadValue(
-        validityText ?? order.timeInForce ?? selectValidity,
-      ),
-      displayQty: _parseNullableInt(effectiveDisclosedQtyText),
-      execInst: TradeMixin.execInstPayloadValue(
-        typeText ?? order.execInst ?? selectType,
-      ),
-      minQty: _parseNullableInt(effectiveMinQtyText),
-    );
-
-    final jsonRequest = jsonEncode(requestBody.toJsonReplaceOrder());
-    printWrapped('📤 Sending replace order: $jsonRequest');
-
+    final actionKey =
+        'replace:${order?.clientOrderId ?? order?.orderId ?? order.hashCode}';
+    if (!_inFlightOrderActions.add(actionKey)) return;
     try {
+      //  1. SAFEGUARD: Check internet
+      if (!await _orderNetworkAvailable()) return;
+
+      //  2. SAFEGUARD: A replace order MUST have an existing order to replace.
+      if (order == null || order.orderId == null || order.orderId!.isEmpty) {
+        printLog(
+          '❌ Error: Cannot replace order because original order data is missing.',
+        );
+        Get.snackbar(
+          "Invalid Order",
+          "Cannot replace this order because original data is missing.",
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
+        return;
+      }
+
+      printLog('🔄 Initiating Replace Order Request...');
+
+      //  3. SAFEGUARD: Handle orderBookId safely.
+      final safeOrderBookId = order.orderBookId ?? 0;
+      final marketFindByOrderBookId = _marketForOrderBook(
+        safeOrderBookId,
+        scope: scope,
+      );
+
+      //  4. SAFEGUARD: Check if market data was actually found
+      if (marketFindByOrderBookId.orderBook == null ||
+          marketFindByOrderBookId.shortName == null) {
+        printLog(
+          '❌ Error: Market data not found for OrderBookId: $safeOrderBookId',
+        );
+        Get.snackbar(
+          "Invalid Market Data",
+          "Market data not found for this order. Please try again.",
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
+        return; // Stop execution here. Do not send invalid data to the socket!
+      }
+
+      final userDetail = userInfo.userDetail;
+      final traderCode = userDetail?.traderCode ?? '';
+      final boId = userDetail?.boId ?? '';
+      final clientCode = userDetail?.investorCode ?? '';
+
+      //  5. SAFEGUARD: Ensure price and qty are parsed safely.
+      final effectivePriceText = (priceText ?? tradPriceTextEditField.text)
+          .trim()
+          .replaceAll(',', '');
+      final effectiveQtyText = (qtyText ?? qtyTextEditField.text).trim();
+      final effectiveDisclosedQtyText =
+          (disclosedQtyText ?? disclosedQtyTextEditField.text).trim();
+      final effectiveMinQtyText = (minQtyText ?? minQtyTextEditField.text)
+          .trim();
+      final effectiveOrderType = orderType ?? selectOrderType;
+
+      final price = double.tryParse(effectivePriceText) ?? 0.0;
+      if (TradeMixin.isLimitOrderType(effectiveOrderType) && price <= 0) {
+        await _showOrderAlert('Order not sent', HomeState.zeroPriceMessage);
+        return;
+      }
+      final qty = int.tryParse(effectiveQtyText) ?? 0;
+      if (!_orderQtyValid(qty)) return;
+      final filledQty = order.cumQty ?? 0;
+      if (filledQty > 0 && qty <= filledQty) {
+        Get.snackbar(
+          'Invalid Quantity',
+          'Qty. must be greater than filled qty ($filledQty). Min qty: ${filledQty + 1}',
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
+        return;
+      }
+      final disclosedQty = _parseNullableInt(effectiveDisclosedQtyText);
+      if (disclosedQty != null && disclosedQty > qty) {
+        Get.snackbar(
+          'Invalid Quantity',
+          'Qty. cannot be less than Disclosed Qty. ($disclosedQty)',
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
+        return;
+      }
+      final minQty = _parseNullableInt(effectiveMinQtyText);
+      if (minQty != null && minQty > qty) {
+        Get.snackbar(
+          'Invalid Quantity',
+          'Qty. cannot be less than Min Qty. ($minQty)',
+          backgroundColor: Colors.red,
+          colorText: Colors.white,
+        );
+        return;
+      }
+
+      // Match Trade page's unified Market / Market At Best touchline rule:
+      // use live bestAsk/bestBid only when the loaded depth matches this exact
+      // instrument, else 0.0 (never stale reference/YCP or old order.limit).
+      final double sendPrice;
+      if (TradeMixin.isLimitOrderType(effectiveOrderType)) {
+        sendPrice = price;
+      } else {
+        final depthMatchesOrder = sameMarketOrderBook(
+          marketData.orderBook,
+          marketFindByOrderBookId.orderBook,
+          isCse: isCseOrderFor(scope),
+        );
+        final resolved = TradeMixin.resolveAutoOrderPriceInfo(
+          orderType: effectiveOrderType,
+          side: sideType,
+          market: marketFindByOrderBookId,
+          bestBuy: depthMatchesOrder ? TradeMixin.bestAsk(shownMarket.sells) : null,
+          bestSell: depthMatchesOrder ? TradeMixin.bestBid(shownMarket.buys) : null,
+        );
+        sendPrice = resolved?.price ?? 0.0;
+      }
+
+      final requestBody = OrderConfirmRequest(
+        action: actionValues[action],
+        traderPk: userDetail?.traderId,
+        traderId: traderCode,
+        boId: boId,
+        clientCode: clientCode,
+        orderId: order.orderId ?? '',
+        clientOrderId: order.clientOrderId ?? '',
+        branchId: userDetail?.branchId,
+        userId: userInfo.id,
+        orderType: TradeMixin.orderTypePayloadValue(effectiveOrderType),
+        qty: qty,
+        price: sendPrice,
+        symbol: marketFindByOrderBookId.shortName,
+        side: sideTypeEnumMap[sideType],
+        isin: marketFindByOrderBookId.isinCode,
+        assetClass: marketFindByOrderBookId.instrumentType,
+        securityCode: marketFindByOrderBookId.ticker,
+        orderBookId: marketFindByOrderBookId.orderBook,
+        board: marketFindByOrderBookId.board,
+        session: orderSessionFor(scope),
+        exchange: orderExchangeFor(scope),
+        cseTraderCode: orderCseTraderCodeFor(scope),
+        category: marketFindByOrderBookId.shareType?.toUpperCase(),
+        marketType: marketFindByOrderBookId.marketType,
+        group: marketFindByOrderBookId.group?.toUpperCase(),
+        timeInForce: TradeMixin.timeInForcePayloadValue(
+          validityText ?? order.timeInForce ?? selectValidity,
+        ),
+        displayQty: disclosedQty,
+        // Never fall back to the Trade tab's `selectType`: a normal Placed order
+        // has `order.execInst == null` and must stay Placed (`execInst: null`).
+        execInst: TradeMixin.execInstPayloadValue(typeText ?? order.execInst),
+        minQty: minQty,
+      );
+
+      final jsonRequest = jsonEncode(requestBody.toJsonReplaceOrder());
+      printWrapped('📤 Sending replace order: $jsonRequest');
+
       //  6. SAFEGUARD: Socket Connection Check & Auto-Reconnect
       if (!isSocketConnected(AppConfig.orderConfirmSocketId)) {
         printLog('🔌 Order Socket is disconnected. Reconnecting...');
@@ -667,6 +723,8 @@ mixin OrderListMixin on HomeState {
         backgroundColor: Colors.red,
         colorText: Colors.white,
       );
+    } finally {
+      _inFlightOrderActions.remove(actionKey);
     }
   }
 
@@ -700,7 +758,11 @@ mixin OrderListMixin on HomeState {
       var clientCode = userInfo.userDetail?.investorCode ?? '';
 
       //  ৩. Symbol (shortName) বের করা হচ্ছে
-      final shortName = _symbolForOrderBook(order.orderBookId, scope: scope);
+      final shortName = _symbolForOrderBook(
+        order.orderBookId,
+        scope: scope,
+        fallbackName: order.name,
+      );
 
       if (shortName.isEmpty) {
         printLog(
@@ -784,7 +846,11 @@ mixin OrderListMixin on HomeState {
     var boId = userInfo.userDetail?.boId ?? '';
 
     //  ২. Symbol (shortName) বের করা হচ্ছে
-    final shortName = _symbolForOrderBook(order.orderBookId, scope: scope);
+    final shortName = _symbolForOrderBook(
+      order.orderBookId,
+      scope: scope,
+      fallbackName: order.name,
+    );
 
     if (shortName.isEmpty) {
       printLog(

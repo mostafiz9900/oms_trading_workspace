@@ -315,29 +315,60 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('DSE modify keeps existing Qty behavior', (tester) async {
-    setTestNetwork('none');
-    Get.find<ExchangeService>().select(StockExchange.dse);
-    await openDialog(tester);
+  testWidgets(
+    'DSE modify rejects Limit price <= 0, Qty < Disclosed Qty, and Qty < Min Qty',
+    (tester) async {
+      setTestNetwork('none');
+      Get.find<ExchangeService>().select(StockExchange.dse);
+      await openDialog(tester);
 
-    await tester.enterText(dialogField('Qty.'), '2');
-    await tester.pump();
-    expect(
-      find.text('Qty. cannot be less than Disclosed Qty. (3)'),
-      findsNothing,
-    );
+      // 1. Qty below Disclosed Qty (3) is blocked on DSE too.
+      await tester.enterText(dialogField('Qty.'), '2');
+      await tester.pump();
+      await tester.tap(find.text('Submit'));
+      await tester.pump();
+      expect(home.replaceCalls, isEmpty);
+      expect(
+        find.text('Qty. cannot be less than Disclosed Qty. (3)'),
+        findsOneWidget,
+      );
 
-    await tester.tap(find.text('Submit'));
-    await tester.pump();
-    expect(home.replaceCalls, hasLength(1));
-    expect(home.replaceCalls.single['qtyText'], '2');
-    expect(home.qtyTextEditField.text, '7');
-    for (var i = 0; i < 40; i++) {
-      await tester.pump(const Duration(milliseconds: 100));
-    }
-    Get.closeAllSnackbars();
-    await tester.pumpAndSettle();
-  });
+      // 2. Qty below Min Qty is blocked on DSE & CSE.
+      Get.closeAllSnackbars();
+      await tester.enterText(dialogField('Qty.'), '4');
+      await tester.enterText(dialogField('Min Qty.'), '5');
+      await tester.pump();
+      await tester.tap(find.text('Submit'));
+      await tester.pump();
+      expect(home.replaceCalls, isEmpty);
+      expect(find.text('Qty. cannot be less than Min Qty. (5)'), findsOneWidget);
+
+      // 3. Limit price <= 0 is blocked.
+      Get.closeAllSnackbars();
+      await tester.enterText(dialogField('Qty.'), '5');
+      await tester.enterText(dialogField('0.00'), '0.00');
+      await tester.pump();
+      await tester.tap(find.text('Submit'));
+      await tester.pump();
+      expect(home.replaceCalls, isEmpty);
+      expect(find.text('Enter a valid limit price'), findsOneWidget);
+
+      // 4. Valid price & qty submits cleanly.
+      Get.closeAllSnackbars();
+      await tester.enterText(dialogField('0.00'), '251.00');
+      await tester.pump();
+      await tester.tap(find.text('Submit'));
+      await tester.pump();
+      expect(home.replaceCalls, hasLength(1));
+      expect(home.replaceCalls.single['qtyText'], '5');
+      expect(home.replaceCalls.single['priceText'], '251.00');
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      Get.closeAllSnackbars();
+      await tester.pumpAndSettle();
+    },
+  );
 
   testWidgets('Cancel leaves the Trade page fields intact', (tester) async {
     await openDialog(tester);
@@ -504,6 +535,119 @@ void main() {
         Get.closeAllSnackbars();
         await tester.pumpAndSettle();
       }
+    },
+  );
+
+  testWidgets(
+    'Modify dialog prefills Placed (never bleeds Trade tab Park/Unpark) when order.execInst is null',
+    (tester) async {
+      setTestNetwork('none');
+      home.selectType = 'Park';
+      await tester.pumpWidget(
+        ProviderScope(
+          child: GetMaterialApp(
+            builder: testLegacyMaterialBuilder,
+            home: const Scaffold(body: SizedBox.shrink()),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 1));
+      });
+
+      // 1. Normal Placed order (execInst: null) must prefill Placed, not Park.
+      showOrderFormDialog(
+        UserOrder(
+          side: 'BUY',
+          ordType: 'LIMIT',
+          timeInForce: '0',
+          execInst: null,
+          sentQty: 100,
+          leavesQty: 100,
+          limit: 120.0,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Placed'), findsOneWidget);
+      expect(find.text('Park'), findsNothing);
+
+      await tester.tap(find.text('Submit'));
+      await tester.pump();
+      expect(home.replaceCalls, hasLength(1));
+      expect(home.replaceCalls.single['typeText'], 'Placed');
+      expect(
+        TradeMixin.execInstPayloadValue(
+          home.replaceCalls.single['typeText'] as String?,
+        ),
+        isNull,
+      );
+      for (var i = 0; i < 40; i++) {
+        await tester.pump(const Duration(milliseconds: 100));
+      }
+      Get.closeAllSnackbars();
+      await tester.pumpAndSettle();
+
+      // 2. An actually parked order (execInst: 'S') still prefills Park.
+      home.replaceCalls.clear();
+      home.selectType = 'Placed';
+      showOrderFormDialog(
+        UserOrder(
+          side: 'BUY',
+          ordType: 'LIMIT',
+          timeInForce: '0',
+          execInst: 'S',
+          sentQty: 100,
+          leavesQty: 100,
+          limit: 120.0,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('Park'), findsOneWidget);
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
+    },
+  );
+
+  testWidgets(
+    'Modify dialog hides Limit price field and shows Price: 0 banner for Market and Market At Best orders',
+    (tester) async {
+      await tester.pumpWidget(
+        ProviderScope(
+          child: GetMaterialApp(
+            builder: testLegacyMaterialBuilder,
+            home: const Scaffold(body: SizedBox.shrink()),
+          ),
+        ),
+      );
+      await tester.pump(const Duration(milliseconds: 1));
+      addTearDown(() async {
+        await tester.pumpWidget(const SizedBox.shrink());
+        await tester.pump(const Duration(milliseconds: 1));
+      });
+
+      showOrderFormDialog(
+        UserOrder(
+          side: 'BUY',
+          ordType: 'MARKET',
+          timeInForce: '0',
+          sentQty: 50,
+          leavesQty: 50,
+          limit: 0.0,
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const Key('modify_market_price_banner')),
+        findsOneWidget,
+      );
+      expect(find.text('Market Price'), findsOneWidget);
+      expect(find.text('Price: 0'), findsOneWidget);
+      expect(dialogField('0.00'), findsNothing);
+
+      await tester.tap(find.text('Cancel'));
+      await tester.pumpAndSettle();
     },
   );
 }

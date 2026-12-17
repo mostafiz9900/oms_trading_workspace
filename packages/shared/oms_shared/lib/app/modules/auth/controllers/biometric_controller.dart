@@ -269,6 +269,22 @@ class BiometricController extends GetxController implements GetxService {
   /// delete the plain-storage key.
   Future<void> adoptLegacy(BiometricAccount account) async {
     await saveAccount(account);
+    await clearLegacyLogin();
+  }
+
+  /// Drops any un-migrated legacy single-key biometric login (for example after
+  /// a password change or reset). When [onlyIfOwnerId] is supplied and a
+  /// different legacy owner is recorded, the other account's key is left alone.
+  Future<void> clearLegacyLogin({int? onlyIfOwnerId}) async {
+    if (!hasLegacyLogin) return;
+    if (onlyIfOwnerId != null) {
+      final recordedOwner = StorageService.readSync<String>(_ownerKey);
+      if (recordedOwner != null &&
+          recordedOwner.isNotEmpty &&
+          recordedOwner != '$onlyIfOwnerId') {
+        return;
+      }
+    }
     StorageService.remove(StorageConstants.deviceSecIdKey);
     StorageService.remove(_ownerKey);
     await StorageService.save(_storageKey, 'false');

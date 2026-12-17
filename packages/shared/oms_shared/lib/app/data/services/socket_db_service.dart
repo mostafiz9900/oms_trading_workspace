@@ -376,14 +376,23 @@ class WebSocketService extends GetxService with WidgetsBindingObserver {
   }
 
   void disconnectAll() {
-    final activeSockets = _channels.keys.toList();
-    for (final socketId in activeSockets) {
+    final socketIds = <String>{
+      ..._channels.keys,
+      ..._reconnectTimers.keys,
+      ..._subscriptions.keys,
+    };
+    for (final socketId in socketIds) {
       _closeChannel(socketId);
       _cancelReconnectTimer(socketId);
+      _removeCallbacks(socketId);
     }
     _messageHandlers.clear();
+    _connectedCallbacks.clear();
+    _disconnectedCallbacks.clear();
+    _errorCallbacks.clear();
     _socketUrls.clear();
     _urlBuilders.clear();
+    _retryCount.clear();
     _connecting.clear();
   }
 

@@ -197,7 +197,7 @@ class AuthController extends GetxController {
             Get.find<SessionTimeoutService>().resetForNewSession();
           }
           SessionCleanup.prepareForNewLogin();
-          isLoading = true;
+          isLoading = false;
           update();
           Get.offAllNamed(Routes.HOME);
         } else {
@@ -711,6 +711,7 @@ class AuthController extends GetxController {
           if (BiometricConfig.secureMultiAccount) {
             await bioCon.removeByEmail(email);
           }
+          await bioCon.clearLegacyLogin();
 
           // 🚀 ফিক্স ১: গ্লোবালি ফোকাস এবং কীবোর্ড হাইড করা হলো
           FocusManager.instance.primaryFocus?.unfocus();

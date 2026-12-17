@@ -444,10 +444,12 @@ class _FavMarketViewState extends State<FavMarketView> {
                                           //       selectedMarket: item,
                                           //     ),
                                           onFavoriteTap: () {
+                                            final fvbId = item.fvbId;
+                                            if (fvbId == null) return;
                                             // 🚀 এখানে ফেভারিট রিমুভ করার লজিক
                                             Helpers.openCustomAlertDialog(() {
                                               liveCon.unfavoriteMarketData(
-                                                item.fvbId!,
+                                                fvbId,
                                               );
                                             }, title: 'Are You Sure Delete?');
                                           },

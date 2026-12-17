@@ -2,7 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:getxify/getxify.dart';
-import 'package:broker_config/broker_config.dart' show StockExchange;
 
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/utils/helpers/hex_color.dart';
@@ -44,6 +43,7 @@ class _OrderModifyDialog extends StatefulWidget {
 
 class _OrderModifyDialogState extends State<_OrderModifyDialog> {
   bool _hasQuantityError = false;
+  bool _hasPriceError = false;
   bool _isSubmitting = false;
   bool _initializedDropdowns = false;
   String? _selectedOrderType;
@@ -88,7 +88,6 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
     final orderTypes = container.read(orderTypeProvider);
     final validities = container.read(validityProvider);
     final types = container.read(typeProvider);
-    final homeCon = Get.find<HomeController>();
     _selectedOrderType = _matchOption(
       TradeMixin.orderTypeLabelFromValue(widget.order.ordType) ??
           widget.order.ordType,
@@ -99,10 +98,10 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
           widget.order.timeInForce,
       validities,
     );
+    // Never bleed the Trade tab's `selectType` (e.g. Park/Unpark) into a live
+    // Placed order whose backend `execInst` is null.
     _selectedType = _matchOption(
-      widget.order.execInst != null
-          ? TradeMixin.execInstLabelFromValue(widget.order.execInst)
-          : homeCon.selectType,
+      TradeMixin.execInstLabelFromValue(widget.order.execInst),
       types,
     );
     _orderTypeNotifier.value = _selectedOrderType;
@@ -133,6 +132,18 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
     return cum > 0 ? cum : 0;
   }
 
+  String? get _priceErrorMessage {
+    final effectiveOrderType = _selectedOrderType ?? widget.order.ordType;
+    if (!TradeMixin.isLimitOrderType(effectiveOrderType)) return null;
+    final parsed = double.tryParse(
+      _priceController.text.trim().replaceAll(',', ''),
+    );
+    if (parsed == null || parsed <= 0) {
+      return 'Enter a valid limit price';
+    }
+    return null;
+  }
+
   String? get _quantityErrorMessage {
     final quantity = int.tryParse(_qtyController.text.trim());
     if (quantity == null || quantity <= 0) {
@@ -142,18 +153,34 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
     if (filledQty > 0 && quantity <= filledQty) {
       return 'Qty. must be greater than filled qty ($filledQty). Min qty: ${filledQty + 1}';
     }
-    if (ExchangeService.currentFor(widget.scope) == StockExchange.cse) {
-      final disclosedQty =
-          int.tryParse(_disclosedQtyController.text.trim()) ?? 0;
-      if (disclosedQty > 0 && quantity < disclosedQty) {
-        return 'Qty. cannot be less than Disclosed Qty. ($disclosedQty)';
-      }
+    final disclosedQty =
+        int.tryParse(_disclosedQtyController.text.trim()) ?? 0;
+    if (disclosedQty > 0 && quantity < disclosedQty) {
+      return 'Qty. cannot be less than Disclosed Qty. ($disclosedQty)';
+    }
+    final minQty = int.tryParse(_minQtyController.text.trim()) ?? 0;
+    if (minQty > 0 && quantity < minQty) {
+      return 'Qty. cannot be less than Min Qty. ($minQty)';
     }
     return null;
   }
 
   void _clearQuantityError() {
     if (_hasQuantityError) setState(() => _hasQuantityError = false);
+  }
+
+  void _clearPriceError() {
+    if (_hasPriceError) setState(() => _hasPriceError = false);
+  }
+
+  void _showPriceError(String message) {
+    setState(() => _hasPriceError = true);
+    Get.snackbar(
+      'Invalid Price',
+      message,
+      backgroundColor: Colors.red,
+      colorText: Colors.white,
+    );
   }
 
   void _showQuantityError(String message) {
@@ -216,7 +243,12 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                             child: OrderTypeDropdownListWidget(
                               valueChanged: (String? value) {
                                 if (value != null) {
-                                  setState(() => _selectedOrderType = value);
+                                  setState(() {
+                                    _selectedOrderType = value;
+                                    if (!TradeMixin.isLimitOrderType(value)) {
+                                      _hasPriceError = false;
+                                    }
+                                  });
                                   _orderTypeNotifier.value = value;
                                 }
                               },
@@ -268,6 +300,7 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                                 onChanged: (_) => _clearQuantityError(),
                                 inputFormatters: [
                                   FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(9),
                                 ],
                                 style: TextStyle(color: context.textColor),
                                 decoration: InputDecoration(
@@ -333,6 +366,7 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                                 onChanged: (_) => _clearQuantityError(),
                                 inputFormatters: [
                                   FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(9),
                                 ],
                                 style: TextStyle(color: context.textColor),
                                 decoration: InputDecoration(
@@ -365,8 +399,10 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                               child: TextFormField(
                                 controller: _minQtyController,
                                 keyboardType: TextInputType.number,
+                                onChanged: (_) => _clearQuantityError(),
                                 inputFormatters: [
                                   FilteringTextInputFormatter.digitsOnly,
+                                  LengthLimitingTextInputFormatter(9),
                                 ],
                                 style: TextStyle(color: context.textColor),
                                 decoration: InputDecoration(
@@ -407,142 +443,203 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                       ),
                     AppSpace.spaceH10,
 
-                    //  Trade Price with +/- 0.10 Buttons
+                    //  Trade Price with +/- 0.10 Buttons (Limit) or read-only
+                    //  Market / Market At Best price banner (matches Trade form)
                     Padding(
                       padding: const EdgeInsets.symmetric(horizontal: 10),
-                      child: Row(
-                        children: [
-                          Expanded(
-                            child: Container(
+                      child: !TradeMixin.isLimitOrderType(
+                            _selectedOrderType ?? order.ordType,
+                          )
+                          ? Container(
+                              key: const Key('modify_market_price_banner'),
+                              height: AppDimens.space50,
                               padding: const EdgeInsets.symmetric(
-                                horizontal: 5,
+                                horizontal: 12,
                               ),
                               alignment: Alignment.center,
-                              height: AppDimens.space50,
                               decoration: BoxDecoration(
                                 color: context.tapBg,
                                 borderRadius: BorderRadius.circular(6),
                                 border: Border.all(
-                                  color: context.textColor.withAlpha(26),
+                                  color: headerBgColor.withAlpha(90),
                                 ),
                               ),
                               child: Row(
+                                mainAxisAlignment:
+                                    MainAxisAlignment.spaceBetween,
                                 children: [
-                                  InkWell(
-                                    onTap: () {
-                                      double currentVal =
-                                          double.tryParse(
-                                            _priceController.text,
-                                          ) ??
-                                          0.0;
-                                      if (currentVal > 0) {
-                                        //  Math Fix: Floating point precision issue এড়াতে
-                                        double newVal = double.parse(
-                                          (currentVal - 0.10).toStringAsFixed(
-                                            2,
-                                          ),
-                                        );
-                                        if (newVal < 0) newVal = 0;
-
-                                        String newText = newVal.toStringAsFixed(
-                                          2,
-                                        );
-                                        //  Cursor Fix: টেক্সট আপডেট হওয়ার পর কার্সারটি একদম শেষে রাখার লজিক
-                                        _priceController
-                                            .value = TextEditingValue(
-                                          text: newText,
-                                          selection: TextSelection.collapsed(
-                                            offset: newText.length,
-                                          ),
-                                        );
-                                      }
-                                    },
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(8),
-                                      child: Icon(
-                                        Icons.remove,
+                                  Flexible(
+                                    child: Text(
+                                      TradeMixin.isMarketOrderType(
+                                            _selectedOrderType ?? order.ordType,
+                                          )
+                                          ? 'Market Price'
+                                          : 'Market At Best',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        fontSize: 13,
+                                        fontWeight: FontWeight.w700,
                                         color: context.textColor,
                                       ),
                                     ),
                                   ),
-
-                                  // 💵 Price Input Field
-                                  Expanded(
-                                    child: TextFormField(
-                                      controller: _priceController,
-                                      inputFormatters: [
-                                        const ZeroPriceInputFormatter(),
-                                        FilteringTextInputFormatter.allow(
-                                          RegExp(r'^\d*\.?\d{0,2}'),
-                                        ),
-                                      ],
-                                      keyboardType:
-                                          const TextInputType.numberWithOptions(
-                                            decimal: true,
-                                          ),
-                                      textAlign: TextAlign.center,
-                                      decoration: const InputDecoration(
-                                        border: InputBorder.none,
-                                        enabledBorder: InputBorder.none,
-                                        focusedBorder: InputBorder.none,
-                                        filled: true,
-                                        fillColor: Colors.transparent,
-                                        contentPadding: EdgeInsets.only(
-                                          bottom: 11,
-                                          top: 11,
-                                        ),
-                                        hintText: "0.00",
-                                      ),
-                                      style: Theme.of(context)
-                                          .textTheme
-                                          .titleLarge
-                                          ?.copyWith(
-                                            fontSize: AppDimens.space19,
-                                            fontWeight: FontWeight.w600,
-                                            color: context.textColor,
-                                          ),
-                                    ),
-                                  ),
-
-                                  InkWell(
-                                    onTap: () {
-                                      double currentVal =
-                                          double.tryParse(
-                                            _priceController.text,
-                                          ) ??
-                                          0.0;
-                                      //  Math Fix
-                                      double newVal = double.parse(
-                                        (currentVal + 0.10).toStringAsFixed(2),
-                                      );
-
-                                      String newText = newVal.toStringAsFixed(
-                                        2,
-                                      );
-                                      //  Cursor Fix
-                                      _priceController.value = TextEditingValue(
-                                        text: newText,
-                                        selection: TextSelection.collapsed(
-                                          offset: newText.length,
-                                        ),
-                                      );
-                                    },
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: Container(
-                                      padding: const EdgeInsets.all(8),
-                                      child: Icon(
-                                        Icons.add,
-                                        color: context.textColor,
-                                      ),
+                                  const SizedBox(width: 8),
+                                  Text(
+                                    'Price: 0',
+                                    style: TextStyle(
+                                      fontSize: 13.5,
+                                      fontWeight: FontWeight.w800,
+                                      color: headerBgColor,
                                     ),
                                   ),
                                 ],
                               ),
+                            )
+                          : Row(
+                              children: [
+                                Expanded(
+                                  child: Container(
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 5,
+                                    ),
+                                    alignment: Alignment.center,
+                                    height: AppDimens.space50,
+                                    decoration: BoxDecoration(
+                                      color: context.tapBg,
+                                      borderRadius: BorderRadius.circular(6),
+                                      border: Border.all(
+                                        color: _hasPriceError
+                                            ? Colors.red
+                                            : context.textColor.withAlpha(26),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        InkWell(
+                                          onTap: () {
+                                            _clearPriceError();
+                                            double currentVal =
+                                                double.tryParse(
+                                                  _priceController.text,
+                                                ) ??
+                                                0.0;
+                                            if (currentVal > 0) {
+                                              //  Math Fix: Floating point precision issue এড়াতে
+                                              double newVal = double.parse(
+                                                (currentVal - 0.10)
+                                                    .toStringAsFixed(2),
+                                              );
+                                              if (newVal < 0) newVal = 0;
+
+                                              String newText = newVal
+                                                  .toStringAsFixed(2);
+                                              //  Cursor Fix: টেক্সট আপডেট হওয়ার পর কার্সারটি একদম শেষে রাখার লজিক
+                                              _priceController
+                                                  .value = TextEditingValue(
+                                                text: newText,
+                                                selection:
+                                                    TextSelection.collapsed(
+                                                      offset: newText.length,
+                                                    ),
+                                              );
+                                            }
+                                          },
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.all(8),
+                                            child: Icon(
+                                              Icons.remove,
+                                              color: context.textColor,
+                                            ),
+                                          ),
+                                        ),
+
+                                        // 💵 Price Input Field
+                                        Expanded(
+                                          child: TextFormField(
+                                            controller: _priceController,
+                                            onChanged: (_) =>
+                                                _clearPriceError(),
+                                            inputFormatters: [
+                                              const ZeroPriceInputFormatter(),
+                                              FilteringTextInputFormatter.allow(
+                                                RegExp(r'^\d*\.?\d{0,2}'),
+                                              ),
+                                            ],
+                                            keyboardType:
+                                                const TextInputType.numberWithOptions(
+                                                  decimal: true,
+                                                ),
+                                            textAlign: TextAlign.center,
+                                            decoration: const InputDecoration(
+                                              border: InputBorder.none,
+                                              enabledBorder: InputBorder.none,
+                                              focusedBorder: InputBorder.none,
+                                              filled: true,
+                                              fillColor: Colors.transparent,
+                                              contentPadding: EdgeInsets.only(
+                                                bottom: 11,
+                                                top: 11,
+                                              ),
+                                              hintText: "0.00",
+                                            ),
+                                            style: Theme.of(context)
+                                                .textTheme
+                                                .titleLarge
+                                                ?.copyWith(
+                                                  fontSize: AppDimens.space19,
+                                                  fontWeight: FontWeight.w600,
+                                                  color: context.textColor,
+                                                ),
+                                          ),
+                                        ),
+
+                                        InkWell(
+                                          onTap: () {
+                                            _clearPriceError();
+                                            double currentVal =
+                                                double.tryParse(
+                                                  _priceController.text,
+                                                ) ??
+                                                0.0;
+                                            //  Math Fix
+                                            double newVal = double.parse(
+                                              (currentVal + 0.10)
+                                                  .toStringAsFixed(2),
+                                            );
+
+                                            String newText = newVal
+                                                .toStringAsFixed(2);
+                                            //  Cursor Fix
+                                            _priceController
+                                                .value = TextEditingValue(
+                                              text: newText,
+                                              selection:
+                                                  TextSelection.collapsed(
+                                                    offset: newText.length,
+                                                  ),
+                                            );
+                                          },
+                                          borderRadius: BorderRadius.circular(
+                                            4,
+                                          ),
+                                          child: Container(
+                                            padding: const EdgeInsets.all(8),
+                                            child: Icon(
+                                              Icons.add,
+                                              color: context.textColor,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
                             ),
-                          ),
-                        ],
-                      ),
                     ),
                     AppSpace.spaceH10,
 
@@ -575,6 +672,12 @@ class _OrderModifyDialogState extends State<_OrderModifyDialog> {
                           ElevatedButton(
                             onPressed: () {
                               if (_isSubmitting) return;
+                              final priceError = _priceErrorMessage;
+                              if (priceError != null) {
+                                _showPriceError(priceError);
+                                return;
+                              }
+                              _clearPriceError();
                               final quantityError = _quantityErrorMessage;
                               if (quantityError != null) {
                                 _showQuantityError(quantityError);

@@ -164,9 +164,9 @@ class _NewsWidget extends StatelessWidget {
               const SizedBox(height: 8),
               Text(
                 "No news available at the moment",
-                style: Get.context!.textTheme.bodyMedium?.copyWith(
-                  color: Colors.grey,
-                ),
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
                 textAlign: TextAlign.center,
               ),
             ],

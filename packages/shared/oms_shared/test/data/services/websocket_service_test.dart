@@ -231,4 +231,27 @@ void main() {
     await tester.pump(const Duration(seconds: 30));
     expect(opened.length, 2, reason: 'no reconnect triggered by the old one');
   });
+
+  testWidgets(
+    'disconnectAll cancels pending reconnect timers even for sockets already dropped',
+    (tester) async {
+      await connect(tester);
+      opened.last.fail(); // channel removed, reconnect timer scheduled
+      await tester.pump();
+      final before = opened.length;
+
+      service.disconnectAll();
+      await tester.pump(const Duration(minutes: 2));
+      online.add(false);
+      online.add(true);
+      service.didChangeAppLifecycleState(AppLifecycleState.resumed);
+      await tester.pump();
+
+      expect(
+        opened.length,
+        before,
+        reason: 'disconnectAll must cancel reconnect timers for dropped sockets',
+      );
+    },
+  );
 }

@@ -327,9 +327,13 @@ mixin QuoteMixin on HomeState {
   }
 
   @override
-  MarketModel getMarketByOrderBookId(MarketIdentifier orderBookId) {
+  MarketModel getMarketByOrderBookId(
+    MarketIdentifier orderBookId, {
+    bool isCse = false,
+  }) {
     return marketListAll.firstWhere(
-      (market) => market.orderBook == orderBookId,
+      (market) =>
+          sameMarketOrderBook(market.orderBook, orderBookId, isCse: isCse),
       orElse: () => MarketModel(),
     );
   }

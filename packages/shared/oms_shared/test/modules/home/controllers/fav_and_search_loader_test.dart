@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:oms_shared/app/data/models/response/fav_market_response.dart';
 import 'package:oms_shared/app/data/models/response/favourite_model.dart';
 import 'package:oms_shared/app/data/models/response/market_model.dart';
 import 'package:oms_shared/app/data/repositories/home_repository.dart';
@@ -18,11 +19,26 @@ import '../../../helpers/fake_socket.dart';
 import '../../../helpers/fake_storage.dart';
 import '../../../helpers/test_env.dart';
 
-/// A user with no favourite tables yet.
+/// A user with no favourite tables yet, or null-data responses.
 class _NoTablesRepository implements HomeRepository {
+  List<FavouriteModel>? tablesResponse = <FavouriteModel>[];
+  bool returnNullFavMarketData = false;
+  bool returnNullAllFavData = false;
+
   @override
   Future<ApiResponse<List<FavouriteModel>>?> getFavTables() async =>
-      ApiResponse.success(<FavouriteModel>[]);
+      ApiResponse.success(tablesResponse);
+
+  @override
+  Future<ApiResponse<List<FavMarketResponse>>?> favMarketData(
+    int tableId,
+  ) async => ApiResponse.success(
+    returnNullFavMarketData ? null : <FavMarketResponse>[],
+  );
+
+  @override
+  Future<ApiResponse<List<FavMarketResponse>>?> favoriteAllMarketData() async =>
+      ApiResponse.success(returnNullAllFavData ? null : <FavMarketResponse>[]);
 
   @override
   dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
@@ -87,6 +103,33 @@ void main() {
     expect(home.isGetFavCat, isFalse);
     expect(home.favCatList, isEmpty);
   });
+
+  test(
+    'favourites: null API data and null category id do not throw or stall loader',
+    () async {
+      final repo = Get.find<HomeRepository>() as _NoTablesRepository;
+      repo.tablesResponse = [FavouriteModel(id: null, name: 'Broken')];
+      repo.returnNullFavMarketData = true;
+      repo.returnNullAllFavData = true;
+
+      await home.getFavCategory();
+      expect(home.isGetFavCat, isFalse);
+      expect(home.favCatList, hasLength(1));
+
+      await home.getFavMarketData(1);
+      expect(home.loadingFav, isFalse);
+      expect(home.favMarketData, isEmpty);
+      // List stays mutable for later removeWhere updates.
+      expect(() => home.favMarketData.removeWhere((_) => false), returnsNormally);
+
+      await home.getFavoriteAllMarketData();
+      expect(home.favAllMarketData, isEmpty);
+      expect(
+        () => home.favAllMarketData.removeWhere((_) => false),
+        returnsNormally,
+      );
+    },
+  );
 
   group('search watch list', () {
     // Let the view's and Home's delayed timers finish inside the test.

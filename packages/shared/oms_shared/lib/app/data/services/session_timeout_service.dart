@@ -100,6 +100,7 @@ class SessionTimeoutService extends GetxService with WidgetsBindingObserver {
 
   void _startCountdown() {
     if (_backgroundedAt != null) return;
+    if (StorageService.readSync<String>(StorageConstants.token) == null) return;
     final storedTimestamp = StorageService.readSync<dynamic>(
       SessionTimeoutConfig.backgroundedAtStorageKey,
     );
@@ -119,10 +120,12 @@ class SessionTimeoutService extends GetxService with WidgetsBindingObserver {
     final remaining =
         SessionTimeoutConfig.backgroundLogoutTimeout -
         DateTime.now().difference(_backgroundedAt!);
-    _timer = Timer(
-      remaining.isNegative ? Duration.zero : remaining,
-      _logoutAfterTimeout,
-    );
+    _timer = Timer(remaining.isNegative ? Duration.zero : remaining, () {
+      if (StorageService.readSync<String>(StorageConstants.token) == null) {
+        return;
+      }
+      _logoutAfterTimeout();
+    });
     printLog('🔒 Session background timeout started');
   }
 
@@ -130,6 +133,14 @@ class SessionTimeoutService extends GetxService with WidgetsBindingObserver {
     // SplashController owns cold-start recovery and will route once, after it
     // has checked the saved background timestamp.
     if (Get.currentRoute == Routes.SPLASH) return;
+
+    if (StorageService.readSync<String>(StorageConstants.token) == null) {
+      _timer?.cancel();
+      _timer = null;
+      _backgroundedAt = null;
+      StorageService.remove(SessionTimeoutConfig.backgroundedAtStorageKey);
+      return;
+    }
 
     final storedTimestamp = StorageService.readSync<dynamic>(
       SessionTimeoutConfig.backgroundedAtStorageKey,

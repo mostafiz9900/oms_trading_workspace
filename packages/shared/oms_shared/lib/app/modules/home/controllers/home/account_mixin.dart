@@ -224,6 +224,7 @@ mixin AccountMixin on HomeState {
     _orderListRefreshTimer?.cancel();
     _orderListRefreshTimer = null;
     _inFlightOrderActions.clear();
+    _cancelFavPendingWork();
 
     userInfo = UserProfile();
     isUserInfoLoaded = false;

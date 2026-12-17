@@ -652,12 +652,19 @@ class PositionController extends GetxController {
     if (existing != null) return existing;
 
     final map = <String, MarketModel>{};
+    final fallback = <String, MarketModel>{};
     for (final market in homeCont.portfolioFeed.quotes) {
-      if (market.group != 'PUBLIC') continue;
-      final code = market.isinCode?.trim();
-      if (code != null && code.isNotEmpty) {
+      final code = _normalizeIsin(market.isinCode);
+      if (code.isEmpty) continue;
+      final group = (market.group ?? '').trim().toUpperCase();
+      if (group == 'PUBLIC' || group == 'SPUBLIC') {
         map.putIfAbsent(code, () => market);
+      } else {
+        fallback.putIfAbsent(code, () => market);
       }
+    }
+    for (final entry in fallback.entries) {
+      map.putIfAbsent(entry.key, () => entry.value);
     }
     _isinMarketIndex = map;
     scheduleMicrotask(() => _isinMarketIndex = null);
@@ -668,7 +675,7 @@ class PositionController extends GetxController {
   /// before; CSE selected: the CSE feed — user decision 2026-10-24).
   MarketModel getMarketData(String? isin) {
     if (isin == null) return MarketModel();
-    final key = isin.trim();
+    final key = _normalizeIsin(isin);
     if (key.isEmpty) return MarketModel();
     return _ensureIsinMarketIndex()[key] ?? MarketModel();
   }
