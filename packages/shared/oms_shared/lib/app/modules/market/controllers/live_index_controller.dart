@@ -1,27 +1,60 @@
+import 'package:dio/dio.dart';
+
 import '../../../data/models/response/index_candle_model.dart'
     show IndexCandleModel, indexCandleModelFromJson;
 
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:get/get.dart';
+import 'package:broker_config/broker_config.dart' show StockExchange;
+
+import 'package:getxify/getxify.dart';
 
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/utils/helpers/update_throttle.dart';
 import '../../../core/values/app_config.dart';
+import '../../../data/api/tls_pinning.dart';
 import '../../../data/models/response/index_model.dart';
+import '../../../data/services/exchange_service.dart';
 import '../../../data/services/socket_db_service.dart';
 
 class LiveIndexController extends GetxController {
   final WebSocketService _webSocketService = WebSocketService.instance;
-  final _connection = GetConnect();
+  final _connection = TlsPinning.pin(
+    Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 20),
+        receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.json,
+        validateStatus: (status) => status != null,
+      ),
+    ),
+  );
 
   // ================= State Variables =================
   List<IndexModel> indexList = <IndexModel>[];
   List<IndexCandleModel> indexCandleList = <IndexCandleModel>[];
-  String selectedSn = 'DSEX';
+  String selectedSn = defaultIndexFor(
+    ExchangeService.currentFor(ExchangeScope.market),
+  );
   String selectedChartParam = "1D";
-  IndexModel? newArr = IndexModel(sn: "DSEX");
+  IndexModel? newArr = IndexModel(
+    sn: defaultIndexFor(ExchangeService.currentFor(ExchangeScope.market)),
+  );
+
+  /// Main indices of each exchange, in list order; the first is selected at
+  /// start. CSE names are those CSE publishes; if its feed uses others, the
+  /// first index it sends is selected instead (see [_followCseFeed]).
+  static const Map<StockExchange, List<String>> baseIndicesByExchange = {
+    StockExchange.dse: ['DSEX', 'DSES', 'DS30', 'DSMEX'],
+    StockExchange.cse: ['CASPI', 'CSE30', 'CSCX', 'CSE50', 'CSI'],
+  };
+
+  static String defaultIndexFor(StockExchange exchange) =>
+      baseIndicesByExchange[exchange]!.first;
+
+  /// The user tapped an index; it is not changed for them any more.
+  bool _userPickedIndex = false;
 
   DateTime? lastIndexUpdateTime;
   DateTime _lastIndexUIUpdateTime = DateTime.now();
@@ -124,12 +157,39 @@ class LiveIndexController extends GetxController {
     super.onInit();
     _initializeIndexWebSocket();
     fetchIndexCandleData(selectedSn, selectedChartParam);
+    // DSE/CSE switch: reload the indices of the chosen exchange.
+    if (Get.isRegistered<ExchangeService>()) {
+      _exchangeWorker = ever(
+        Get.find<ExchangeService>().selection(ExchangeScope.market),
+        (_) => reloadIndexForExchange(),
+      );
+    }
+  }
+
+  Worker? _exchangeWorker;
+
+  /// Drops the old exchange's index values and connects to the new feed.
+  void reloadIndexForExchange() {
+    indexList.clear();
+    // Each exchange has its own indices: start on its main one, without the
+    // old exchange's chart.
+    selectedSn = defaultIndexFor(
+      ExchangeService.currentFor(ExchangeScope.market),
+    );
+    _userPickedIndex = false;
+    indexCandleList.clear();
+    newArr = IndexModel(sn: selectedSn);
+    update();
+    _initializeIndexWebSocket();
+    fetchIndexCandleData(selectedSn, selectedChartParam);
   }
 
   @override
   void onClose() {
+    _exchangeWorker?.dispose();
     _indexUpdateTimer?.cancel();
     _chartThrottle.cancel();
+    _connection.close(force: true);
     _webSocketService.disconnect(AppConfig.indexSocketId);
     super.onClose();
   }
@@ -145,9 +205,11 @@ class LiveIndexController extends GetxController {
       printLog('Fetching Index Chart Data: $url');
 
       final response = await _connection.get(url);
-      printLog(response.body);
-      if (response.isOk) {
-        final data = response.body;
+      printLog(response.data);
+      if (response.statusCode != null &&
+          response.statusCode! >= 200 &&
+          response.statusCode! < 300) {
+        final data = response.data;
         List<IndexCandleModel> tempList = [];
 
         if (data != null && data is List) {
@@ -174,8 +236,31 @@ class LiveIndexController extends GetxController {
     }
   }
 
+  /// CSE only, until the user picks an index: select the main index the
+  /// feed actually sends (the first listed one present, else the first
+  /// index received). DSE keeps DSEX as before.
+  void _followCseFeed(List<String> baseIndices) {
+    if (ExchangeService.currentFor(ExchangeScope.market) != StockExchange.cse ||
+        _userPickedIndex) {
+      return;
+    }
+    final present = visibleIndexList.map((e) => e.sn!).toList();
+    if (present.isEmpty) return;
+    final preferred = baseIndices.firstWhere(
+      present.contains,
+      orElse: () => present.first,
+    );
+    if (preferred == selectedSn) return;
+    selectedSn = preferred;
+    newArr = selectedIndexData ?? IndexModel(sn: preferred);
+    indexCandleList.clear();
+    update(['index_list', 'index_chart']);
+    fetchIndexCandleData(selectedSn, selectedChartParam);
+  }
+
   // ================= User Actions =================
   void selectSn(String sn) {
+    _userPickedIndex = true;
     selectedSn = sn;
     newArr = selectedIndexData ?? IndexModel(sn: sn);
     indexCandleList.clear();
@@ -193,6 +278,7 @@ class LiveIndexController extends GetxController {
 
   void getSumOfAllIndex(IndexModel? newIndexData) {
     if (newIndexData == null || newIndexData.sn == null) return;
+    _userPickedIndex = true;
 
     newArr = newIndexData;
     if (selectedSn != newIndexData.sn) {
@@ -256,11 +342,14 @@ class LiveIndexController extends GetxController {
 
   // ================= Socket Connection & Handler =================
   void _initializeIndexWebSocket() {
-    if (AppConfig.indexUrl.isEmpty || AppConfig.indexUrl == 'null') return;
+    final url = AppConfig.indexUrlFor(
+      ExchangeService.currentFor(ExchangeScope.market),
+    );
+    if (url.isEmpty || url == 'null') return;
 
     _webSocketService.connect(
       socketId: AppConfig.indexSocketId,
-      url: AppConfig.indexUrl,
+      url: url,
       onMessage: _handleIndexMessage,
       onConnected: () => printLog('✅ Index Socket Connected'),
       onDisconnected: () => printLog('📡 Index Socket Disconnected'),
@@ -278,8 +367,18 @@ class LiveIndexController extends GetxController {
       }
 
       if (messageType == null) {
-        const baseIndices = ['DSEX', 'DSES', 'DS30', 'DSMEX'];
+        final baseIndices =
+            baseIndicesByExchange[ExchangeService.currentFor(
+              ExchangeScope.market,
+            )]!;
         var index = IndexModel.fromJson(jsonResponse);
+        // CSE shows only its main indices (its feed also sends sectors, test
+        // and DSE names). DSE keeps every index as before.
+        if (ExchangeService.currentFor(ExchangeScope.market) ==
+                StockExchange.cse &&
+            !baseIndices.contains(index.sn)) {
+          return;
+        }
 
         if (baseIndices.contains(index.sn)) {
           final indexPos = baseIndices.indexOf(index.sn!);
@@ -304,6 +403,7 @@ class LiveIndexController extends GetxController {
         if (newArr?.sn == index.sn) {
           newArr = index;
         }
+        _followCseFeed(baseIndices);
 
         if (selectedChartParam == "1D" &&
             selectedSn == index.sn &&

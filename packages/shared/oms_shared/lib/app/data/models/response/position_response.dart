@@ -127,23 +127,40 @@ class PositionModel {
     totalQty: totalQty ?? this.totalQty,
   );
 
+  static int? _asInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    final text = value.toString().trim();
+    if (text.isEmpty) return null;
+    return int.tryParse(text) ?? double.tryParse(text)?.toInt();
+  }
+
+  static double? _asDouble(dynamic value) {
+    if (value == null) return null;
+    if (value is num) return value.toDouble();
+    final text = value.toString().trim();
+    if (text.isEmpty) return null;
+    return double.tryParse(text);
+  }
+
   factory PositionModel.fromJson(Map<String, dynamic> json) => PositionModel(
-    id: json["id"],
-    investorName: json["investor_name"],
-    clientCode: json["client_code"],
-    securityCode: json["security_code"],
-    isin: json["isin"],
-    initialQuantity: json["initial_quantity"],
-    quantity: json["quantity"],
-    totalCost: json["total_cost"]?.toDouble(),
-    avgPrice: json["avg_price"]?.toDouble(),
-    sellablePosition: json["sellable_position"],
-    intradayBuyQuantity: json["intraday_buy_quantity"],
-    intradayBuyPriceAvg: json["intraday_buy_price_avg"]?.toDouble(),
-    intradaySellQuantity: json["intraday_sell_quantity"],
-    intradaySellPriceAvg: json["intraday_sell_price_avg"]?.toDouble(),
-    realizedPnl: json["realized_pnl"]?.toDouble(), // Fixed: added ?.toDouble()
-    totalQty: json["total_qty"],
+    id: _asInt(json["id"]),
+    investorName: json["investor_name"]?.toString(),
+    clientCode: json["client_code"]?.toString(),
+    securityCode: json["security_code"]?.toString(),
+    isin: json["isin"]?.toString(),
+    initialQuantity: _asInt(json["initial_quantity"]),
+    quantity: _asInt(json["quantity"]),
+    totalCost: _asDouble(json["total_cost"]),
+    avgPrice: _asDouble(json["avg_price"]),
+    sellablePosition: _asInt(json["sellable_position"]),
+    intradayBuyQuantity: _asInt(json["intraday_buy_quantity"]),
+    intradayBuyPriceAvg: _asDouble(json["intraday_buy_price_avg"]),
+    intradaySellQuantity: _asInt(json["intraday_sell_quantity"]),
+    intradaySellPriceAvg: _asDouble(json["intraday_sell_price_avg"]),
+    realizedPnl: _asDouble(json["realized_pnl"]),
+    totalQty: _asInt(json["total_qty"]),
   );
 
   Map<String, dynamic> toJson() => {

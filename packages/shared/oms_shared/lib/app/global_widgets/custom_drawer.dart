@@ -1,11 +1,12 @@
 import 'dart:math';
 
-
 import '../core/theme/theme_service.dart';
 import '../core/utils/extensions/app_context.dart';
 import '../core/utils/helpers/app_helper.dart';
+import '../core/utils/helpers/formatter_helper.dart';
 import '../core/utils/helpers/log_helper.dart';
 import '../core/values/assets.dart';
+import '../core/values/biometric_config.dart';
 import '../core/values/colors.dart';
 import '../core/values/space.dart';
 import '../core/values/storage.dart';
@@ -13,14 +14,14 @@ import '../data/services/storage_service.dart';
 import 'common_widget.dart';
 import 'custom_button.dart';
 import 'custom_edit_text_form_field.dart';
+import 'visible_get_builder.dart';
 import '../modules/home/controllers/home_controller.dart';
 import '../routes/app_routes.dart';
-import 'package:localization/localization.dart';
 
 import 'package:oms_shared/generated/assets.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:get/get.dart';
+import 'package:getxify/getxify.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
 import '../modules/auth/controllers/password_reset_controller.dart';
@@ -34,9 +35,15 @@ class CustomDrawer extends StatelessWidget {
   Widget build(BuildContext context) {
     Get.find<HomeController>();
     final ThemeServices themeController = Get.find();
-    bool isDark = Get.isDarkMode;
-    Widget customDivider = Divider(color: Colors.grey.shade300, height: 1, thickness: 1, indent: 1, endIndent: 1);
-    return GetBuilder<HomeController>(
+    final bool isDark = Theme.of(context).brightness == Brightness.dark;
+    Widget customDivider = Divider(
+      color: Colors.grey.shade300,
+      height: 1,
+      thickness: 1,
+      indent: 1,
+      endIndent: 1,
+    );
+    return VisibleGetBuilder<HomeController>(
       builder: (homeCon) {
         return Drawer(
           elevation: 0,
@@ -52,15 +59,84 @@ class CustomDrawer extends StatelessWidget {
                 Column(
                   children: [
                     if (homeCon.userInfo.userDetail?.investorName != null) ...[
-                      Text(
-                        homeCon.userInfo.userDetail?.investorName ?? "",
-                        textAlign: TextAlign.center,
-                        style: Get.textTheme.bodyLarge!.copyWith(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w600,
-                          color: context.textColor,
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        child: Text(
+                          homeCon.userInfo.userDetail?.investorName ?? "",
+                          textAlign: TextAlign.center,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: Theme.of(context).textTheme.bodyLarge
+                              ?.copyWith(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w600,
+                                color: context.textColor,
+                              ),
                         ),
                       ),
+                      if ((homeCon.userInfo.userDetail?.investorCode ?? '')
+                              .isNotEmpty ||
+                          homeCon.userBalanceData != null) ...[
+                        const SizedBox(height: 4),
+                        Wrap(
+                          spacing: 6,
+                          runSpacing: 4,
+                          alignment: WrapAlignment.center,
+                          children: [
+                            if ((homeCon.userInfo.userDetail?.investorCode ??
+                                    '')
+                                .isNotEmpty)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: ColorConstants.secondaryColorLight
+                                      .withValues(alpha: isDark ? 0.2 : 0.1),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'ID: ${homeCon.userInfo.userDetail!.investorCode}',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color:
+                                            ColorConstants.secondaryColorLight,
+                                      ),
+                                ),
+                              ),
+                            if (homeCon.userBalanceData?.amount != null)
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 8,
+                                  vertical: 2,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: Colors.green.withValues(
+                                    alpha: isDark ? 0.2 : 0.1,
+                                  ),
+                                  borderRadius: BorderRadius.circular(6),
+                                ),
+                                child: Text(
+                                  'Cash: ${NumberFormatter.bdFormat(homeCon.userBalanceData!.amount!)}',
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? Colors.greenAccent.shade400
+                                            : Colors.green.shade700,
+                                        fontFeatures: const [
+                                          FontFeature.tabularFigures(),
+                                        ],
+                                      ),
+                                ),
+                              ),
+                          ],
+                        ),
+                      ],
                       AppSpace.spaceH6,
                       customDivider,
                     ],
@@ -161,7 +237,10 @@ class CustomDrawer extends StatelessWidget {
                         onTap: () {
                           Get.back();
                           int uniqueId = Random().nextInt(1000000);
-                          homeCon.subscribeTimeAndSalesNews('news', '$uniqueId');
+                          homeCon.subscribeTimeAndSalesNews(
+                            'news',
+                            '$uniqueId',
+                          );
                           Get.to(() => NotificationView());
                         },
                       ),
@@ -198,6 +277,16 @@ class CustomDrawer extends StatelessWidget {
                       ),
                       customDrawerItem(
                         context,
+                        image: Assets.svgImageOrderList,
+                        title: 'Order Summary',
+                        onTap: () {
+                          Get.back();
+                          homeCon.changeTabPortfolio(3);
+                          homeCon.changeCurrentIndex(4);
+                        },
+                      ),
+                      customDrawerItem(
+                        context,
                         image: Assets.svgImageTradeIcon,
                         title: 'Trade',
                         onTap: () {
@@ -207,13 +296,12 @@ class CustomDrawer extends StatelessWidget {
                       ),
                       customDrawerItem(
                         context,
-                        image: Assets.svgImageMarketLine,
-                        title: 'News',
+                        image: Assets.svgImageOrderList,
+                        title: 'Order Alerts',
+                        isLogin: true,
                         onTap: () {
                           Get.back();
-                          int uniqueId = Random().nextInt(1000000);
-                          Get.find<HomeController>().subscribeTimeAndSalesNews('news', '$uniqueId');
-                          Get.to(() => NotificationView());
+                          Get.toNamed(Routes.ORDER_ALERT);
                         },
                       ),
                       customDrawerItem(
@@ -230,21 +318,35 @@ class CustomDrawer extends StatelessWidget {
                       if (homeCon.userInfo.id != null) ...[
                         customDrawerItem(
                           context,
-                          image: GetPlatform.isIOS ? Assets.svgImageFaceId : Assets.svgImageFingerScan,
-                          title: homeCon.userInfo.b == false ? "Biometric Enable" : 'Biometric Disable',
+                          image: GetPlatform.isIOS
+                              ? Assets.svgImageFaceId
+                              : Assets.svgImageFingerScan,
+                          title: _biometricIsOn(homeCon)
+                              ? 'Biometric Disable'
+                              : "Biometric Enable",
                           onTap: () async {
                             printLog('${homeCon.userInfo.b}');
                             Get.back();
-                            if (await StorageService.read(StorageConstants.token) == null) {
+                            if (await StorageService.read(
+                                  StorageConstants.token,
+                                ) ==
+                                null) {
                               Helpers.showLoginRequiredDialog();
+                            } else if (BiometricConfig.secureMultiAccount) {
+                              // Shows its own result; nothing else to close.
+                              await homeCon.toggleSecureBiometric();
                             } else {
-                              Get.back();
-                              final success = await homeCon.enableDisableBiometric();
+                              final success = await homeCon
+                                  .enableDisableBiometric();
                               printLog('success:: $success');
                               if (success) {
-                                Helpers.snackBarForSuccess2(bodyText: "Biometric auth seccess");
+                                Helpers.snackBarForSuccess2(
+                                  bodyText: "Biometric auth success",
+                                );
                               } else {
-                                Helpers.snackbarForErorr2(bodyText: "Biometric auth failed");
+                                Helpers.snackbarForErorr2(
+                                  bodyText: "Biometric auth failed",
+                                );
                               }
                             }
                           },
@@ -272,11 +374,12 @@ class CustomDrawer extends StatelessWidget {
                           ),
                           title: Text(
                             isDark ? "Switch to Light" : "Switch to Dark",
-                            style: Get.textTheme.bodyMedium!.copyWith(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w400,
-                              color: context.textColor,
-                            ),
+                            style: Theme.of(context).textTheme.bodyMedium
+                                ?.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w400,
+                                  color: context.textColor,
+                                ),
                           ),
                           trailing: Switch(
                             value: isDark,
@@ -291,11 +394,13 @@ class CustomDrawer extends StatelessWidget {
                       customDrawerItem(
                         context,
                         image: Assets.svgImageLogout,
-                        title: homeCon.userInfo.id == null ? 'Login' : 'Log out',
+                        title: homeCon.userInfo.id == null
+                            ? 'Login'
+                            : 'Log out',
                         onTap: () {
                           Get.back();
                           if (homeCon.userInfo.id == null) {
-                            Get.offNamed(Routes.LOGIN);
+                            Get.offAllNamed(Routes.LOGIN);
                           } else {
                             showLogoutDialog(context);
                           }
@@ -316,7 +421,9 @@ class CustomDrawer extends StatelessWidget {
 
   void showChangePasswordBottomSheet(BuildContext context) {
     // 🚀 1. Controller ইনিশিয়ালাইজ করা হলো এবং HomeRepository পাস করা হলো
-    final passResetCon = Get.put(PasswordResetController(Get.find<HomeController>().homeRepository));
+    final passResetCon = Get.put(
+      PasswordResetController(Get.find<HomeController>().homeRepository),
+    );
 
     // 🚀 2. ডায়ালগ ওপেন হওয়ার আগে আগের ডেটা ক্লিয়ার করা হলো
     passResetCon.oldPasswordController.clear();
@@ -331,7 +438,12 @@ class CustomDrawer extends StatelessWidget {
           return Builder(
             builder: (ctx) {
               return Container(
-                padding: const .all(16),
+                padding: EdgeInsets.fromLTRB(
+                  16,
+                  16,
+                  16,
+                  16 + MediaQuery.viewInsetsOf(ctx).bottom,
+                ),
                 decoration: BoxDecoration(
                   color: ctx.bgColor,
                   borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
@@ -346,7 +458,13 @@ class CustomDrawer extends StatelessWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            const Text('Change Password', style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold)),
+                            const Text(
+                              'Change Password',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                             const SizedBox(height: 16),
 
                             // 🟢 Old Password
@@ -383,13 +501,20 @@ class CustomDrawer extends StatelessWidget {
                                   : AssetsConstants.passwordVisibleSvg,
                               suffixOnTap: controller.togglePassword,
                               validator: (value) {
-                                if (value == null || value.isEmpty) return 'Password is required';
-                                if (value.length < 8) return 'Must be at least 8 characters long';
+                                if (value == null || value.isEmpty) {
+                                  return 'Password is required';
+                                }
+                                if (value.length < 8) {
+                                  return 'Must be at least 8 characters long';
+                                }
                                 if (!RegExp(r'(?=.*?[A-Z])').hasMatch(value)) {
                                   return 'Must contain at least 1 uppercase letter';
                                 }
-                                if (!RegExp(r'(?=.*?[0-9])').hasMatch(value)) return 'Must contain at least 1 number';
-                                if (!RegExp(r'(?=.*?[!@#\$&*~])').hasMatch(value)) {
+                                if (!RegExp(r'(?=.*?[0-9])').hasMatch(value)) {
+                                  return 'Must contain at least 1 number';
+                                }
+                                if (!RegExp(r'(?=.*?[!@#\$&*~])')
+                                    .hasMatch(value)) {
                                   return 'Must contain at least 1 special character';
                                 }
                                 return null;
@@ -402,7 +527,8 @@ class CustomDrawer extends StatelessWidget {
                               controller: controller.confirmPasswordController,
                               hintText: 'Confirm Password',
                               onChanged: (value) {},
-                              passwordVisible: !controller.confirmPasswordVisible,
+                              passwordVisible:
+                                  !controller.confirmPasswordVisible,
                               keyboardType: TextInputType.text,
                               prefixIcon: AssetsConstants.passwordIconSvg,
                               suffixIcon: controller.confirmPasswordVisible
@@ -410,8 +536,13 @@ class CustomDrawer extends StatelessWidget {
                                   : AssetsConstants.passwordVisibleSvg,
                               suffixOnTap: controller.toggleConfirmPassword,
                               validator: (value) {
-                                if (value == null || value.isEmpty) return 'Please confirm your password';
-                                if (value != controller.passwordController.text) return 'Passwords do not match';
+                                if (value == null || value.isEmpty) {
+                                  return 'Please confirm your password';
+                                }
+                                if (value !=
+                                    controller.passwordController.text) {
+                                  return 'Passwords do not match';
+                                }
                                 return null;
                               },
                             ),
@@ -422,11 +553,15 @@ class CustomDrawer extends StatelessWidget {
                             CustomButton(
                               isLoading: controller.isLoading,
                               onPressed: () {
-                                if (controller.formKey.currentState?.validate() ?? false) {
+                                if (controller.isLoading) return;
+                                if (controller.formKey.currentState
+                                        ?.validate() ??
+                                    false) {
+                                  FocusManager.instance.primaryFocus?.unfocus();
                                   controller.changePassword();
                                 }
                               },
-                              title: AppTranslations.login.tr,
+                              title: 'Change Password',
                             ),
                             AppSpace.spaceH20,
                             const SizedBox(height: 16),
@@ -439,7 +574,10 @@ class CustomDrawer extends StatelessWidget {
                       top: -15,
                       child: IconButton(
                         icon: const Icon(Icons.close, color: Colors.red),
-                        onPressed: () => Get.back(),
+                        onPressed: () {
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          Get.back();
+                        },
                       ),
                     ),
                   ],
@@ -462,7 +600,11 @@ class CustomDrawer extends StatelessWidget {
       alignment: Alignment.centerLeft,
       child: Text(
         title.toUpperCase(),
-        style: Get.textTheme.titleMedium!.copyWith(fontSize: 16, fontWeight: FontWeight.w400, color: Colors.white),
+        style: Theme.of(context).textTheme.titleMedium?.copyWith(
+          fontSize: 16,
+          fontWeight: FontWeight.w400,
+          color: Colors.white,
+        ),
       ),
     );
   }
@@ -497,7 +639,7 @@ class CustomDrawer extends StatelessWidget {
             AppSpace.spaceW6,
             Text(
               title,
-              style: Get.textTheme.bodyMedium!.copyWith(
+              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                 fontSize: 14,
                 fontWeight: FontWeight.w400,
                 color: context.textColor,
@@ -508,10 +650,22 @@ class CustomDrawer extends StatelessWidget {
       ),
     );
   }
+
+  /// Secure flow: on when this phone has fingerprint login for the signed-in
+  /// account. Previous flow: the server flag, as before.
+  static bool _biometricIsOn(HomeController homeCon) {
+    if (!BiometricConfig.secureMultiAccount) {
+      return homeCon.userInfo.b != false;
+    }
+    final user = homeCon.userInfo;
+    return homeCon.bioCon.accountFor(user.userDetail?.boId ?? user.username) !=
+        null;
+  }
 }
 
-final refreshTokenProvider = FutureProvider<String?>((ref) {
-  return StorageService.read(StorageConstants.refreshToken).then((value) => value as String?);
+final refreshTokenProvider = FutureProvider.autoDispose<String?>((ref) {
+  return StorageService.read(StorageConstants.refreshToken)
+      .then((value) => value as String?);
 });
 
 class CheckTokenWidget extends ConsumerWidget {

@@ -1,9 +1,9 @@
 import 'dart:math' as math;
 
 import 'package:dropdown_button2/dropdown_button2.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/svg.dart';
-import 'package:get/get.dart';
+import 'package:getxify/getxify.dart';
 
 import '../core/utils/extensions/app_context.dart';
 import '../core/utils/extensions/market_model_extensions.dart';
@@ -42,111 +42,105 @@ class CommonMinimalDropdown extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = context.isDark;
+    final buttonHeight = heightDropdownButton ?? 30.0;
 
-    return DropdownButtonHideUnderline(
-      child: DropdownButton2<String>(
-        customButton: Container(
-          height: heightDropdownButton,
-          width: isExpanded ? double.infinity : null,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
-          decoration: BoxDecoration(
+    return DropdownButton2<String>(
+      underline: const SizedBox.shrink(),
+      customButton: Container(
+        height: buttonHeight,
+        width: isExpanded ? double.infinity : null,
+        padding: const EdgeInsets.symmetric(horizontal: 10),
+        decoration: BoxDecoration(
+          color: isDark ? Colors.white.withValues(alpha: 0.05) : context.tapBg,
+          borderRadius: BorderRadius.circular(buttonHeight >= 50 ? 14 : 8),
+          border: Border.all(
             color: isDark
-                ? Colors.white.withValues(alpha: 0.05)
-                : context.tapBg,
-            borderRadius: BorderRadius.circular(
-              heightDropdownButton! >= 50 ? 14 : 8,
-            ),
-            border: Border.all(
-              color: isDark
-                  ? Colors.white.withValues(alpha: 0.08)
-                  : Colors.grey.shade200,
-              width: 1,
-            ),
-          ),
-          child: Row(
-            mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
-            mainAxisAlignment: isExpanded
-                ? MainAxisAlignment.spaceBetween
-                : MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              Text(
-                currentValue,
-                style: TextStyle(
-                  fontSize: heightDropdownButton! >= 50 ? 13 : 12,
-                  fontWeight: FontWeight.w600,
-                  color: context.textColor,
-                ),
-              ),
-              if (!isExpanded) const SizedBox(width: 4),
-              Icon(
-                Icons.keyboard_arrow_down_rounded,
-                size: heightDropdownButton! >= 50 ? 20 : 16,
-                color: Colors.grey[600],
-              ),
-            ],
+                ? Colors.white.withValues(alpha: 0.08)
+                : Colors.grey.shade200,
+            width: 1,
           ),
         ),
-        items: items.map((item) {
-          final isSelected = currentValue == item;
-          final isLast = item == items.last;
-          return DropdownItem<String>(
-            value: item,
-            child: Container(
-              alignment: Alignment.centerLeft,
-              decoration: BoxDecoration(
-                border: isLast
-                    ? null
-                    : Border(
-                        bottom: BorderSide(
-                          color: isDark
-                              ? Colors.white.withValues(alpha: 0.05)
-                              : Colors.grey.shade200,
-                        ),
-                      ),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Text(
-                    item,
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isSelected ? Colors.blueAccent : context.textColor,
-                      fontWeight: isSelected
-                          ? FontWeight.w600
-                          : FontWeight.w400,
-                    ),
-                  ),
-                  if (isSelected)
-                    const Icon(
-                      Icons.check_rounded,
-                      color: Colors.blueAccent,
-                      size: 16,
-                    ),
-                ],
+        child: Row(
+          mainAxisSize: isExpanded ? MainAxisSize.max : MainAxisSize.min,
+          mainAxisAlignment: isExpanded
+              ? MainAxisAlignment.spaceBetween
+              : MainAxisAlignment.center,
+          crossAxisAlignment: CrossAxisAlignment.center,
+          children: [
+            Text(
+              currentValue,
+              style: TextStyle(
+                fontSize: buttonHeight >= 50 ? 13 : 12,
+                fontWeight: FontWeight.w600,
+                color: context.textColor,
               ),
             ),
-          );
-        }).toList(),
-        onChanged: (value) {
-          if (value != null) onSelected(value);
-        },
-        dropdownStyleData: DropdownStyleData(
-          width: widthDropdown,
-          padding: EdgeInsets.zero,
-          offset: const Offset(0, -4),
-          decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(10),
-            color: context.cardColor,
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.1),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            if (!isExpanded) const SizedBox(width: 4),
+            Icon(
+              Icons.keyboard_arrow_down_rounded,
+              size: buttonHeight >= 50 ? 20 : 16,
+              color: Colors.grey[600],
+            ),
+          ],
+        ),
+      ),
+      items: items.map((item) {
+        final isSelected = currentValue == item;
+        final isLast = items.isNotEmpty && item == items.last;
+        return DropdownItem<String>(
+          value: item,
+          child: Container(
+            alignment: Alignment.centerLeft,
+            decoration: BoxDecoration(
+              border: isLast
+                  ? null
+                  : Border(
+                      bottom: BorderSide(
+                        color: isDark
+                            ? Colors.white.withValues(alpha: 0.05)
+                            : Colors.grey.shade200,
+                      ),
+                    ),
+            ),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  item,
+                  style: TextStyle(
+                    fontSize: 13,
+                    color: isSelected ? Colors.blueAccent : context.textColor,
+                    fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
+                  ),
+                ),
+                if (isSelected)
+                  const Icon(
+                    Icons.check_rounded,
+                    color: Colors.blueAccent,
+                    size: 16,
+                  ),
+              ],
+            ),
           ),
+        );
+      }).toList(),
+      onChanged: (value) {
+        if (value != null) onSelected(value);
+      },
+      dropdownStyleData: DropdownStyleData(
+        width: widthDropdown,
+        padding: EdgeInsets.zero,
+        offset: const Offset(0, -4),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(10),
+          color: context.cardColor,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.1),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
       ),
     );
@@ -301,7 +295,9 @@ class SharedMarketListItem extends StatelessWidget {
     final double chartHigh = math.max(high, ycp);
     final double chartLow = math.min(low, ycp);
 
-    final int seed = item.orderBook ?? (item.shortName?.hashCode ?? 0);
+    final int seed = item.orderBook is int
+        ? item.orderBook as int
+        : item.orderBook?.hashCode ?? (item.shortName?.hashCode ?? 0);
     final random = math.Random(seed);
 
     // 🚀 সরাসরি absoluteChange থেকে বুলিশ/বেয়ারিশ নির্ণয়
@@ -387,7 +383,7 @@ class SharedMarketListItem extends StatelessWidget {
                       if (model.shareType != null)
                         TextSpan(
                           text: ' [${model.shareType}]',
-                          style: Get.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -396,7 +392,7 @@ class SharedMarketListItem extends StatelessWidget {
                       if (model.marketType != null)
                         TextSpan(
                           text: ' [${model.marketType}]',
-                          style: Get.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -493,7 +489,7 @@ class SharedMarketListItem extends StatelessWidget {
                       if (model.shareType != null)
                         TextSpan(
                           text: ' [${model.shareType}]',
-                          style: Get.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -502,7 +498,7 @@ class SharedMarketListItem extends StatelessWidget {
                       if (model.marketType != null)
                         TextSpan(
                           text: ' [${model.marketType}]',
-                          style: Get.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -647,7 +643,7 @@ class SharedMarketListItem extends StatelessWidget {
                             ),
                             TextSpan(
                               text: ' [${model.shareType}]',
-                              style: Get.textTheme.bodySmall?.copyWith(
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 fontSize: 8,
                                 color: context.textColor,
                                 fontFeatures: const [
@@ -657,7 +653,7 @@ class SharedMarketListItem extends StatelessWidget {
                             ),
                             TextSpan(
                               text: ' [${model.marketType}]',
-                              style: Get.textTheme.bodySmall?.copyWith(
+                              style: Theme.of(context).textTheme.bodySmall?.copyWith(
                                 fontSize: 8,
                                 color: context.textColor,
                                 fontFeatures: const [
@@ -673,7 +669,7 @@ class SharedMarketListItem extends StatelessWidget {
                       trackValue: absoluteChange,
                       child: Text(
                         NumberHelper.formatSigned(absoluteChange),
-                        style: Get.textTheme.titleSmall!.copyWith(
+                        style: Theme.of(context).textTheme.titleSmall!.copyWith(
                           color: NumberHelper.getColor(absoluteChange),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -692,7 +688,7 @@ class SharedMarketListItem extends StatelessWidget {
                         trackValue: (model.volume ?? 0).toDouble(),
                         child: Text(
                           "${index + 1} | Vol:${NumberFormatter.fixedDecimal2(model.volume ?? 0.0, decimal: 0)}, ",
-                          style: Get.textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                             fontSize: 12,
                           ),
@@ -702,7 +698,7 @@ class SharedMarketListItem extends StatelessWidget {
                         trackValue: model.val ?? 0.0,
                         child: Text(
                           "Val:${NumberFormatter.croreFormat(model.val ?? 0.0)}, ",
-                          style: Get.textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                             fontSize: 12,
                           ),
@@ -714,7 +710,7 @@ class SharedMarketListItem extends StatelessWidget {
                         child: Text(
                           'Trd:${(model.trades ?? 0).toStringAsFixed(0)}',
                           maxLines: 1,
-                          style: Get.textTheme.bodyMedium?.copyWith(
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                             fontWeight: FontWeight.w500,
                             fontSize: 12,
                           ),
@@ -750,7 +746,7 @@ class SharedMarketListItem extends StatelessWidget {
                 trackValue: currentPrice,
                 child: Text(
                   currentPrice.toStringAsFixed(2),
-                  style: Get.textTheme.titleSmall!.copyWith(
+                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
                   ),
@@ -764,7 +760,7 @@ class SharedMarketListItem extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Text(
                   '${NumberHelper.formatSigned(percentChange)}%',
-                  style: Get.textTheme.titleSmall!.copyWith(
+                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
                     color: Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -850,7 +846,7 @@ class SharedMarketGridItem extends StatelessWidget {
                   Expanded(
                     child: Text(
                       model.displayName,
-                      style: Get.textTheme.titleMedium?.copyWith(
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
                         color: context.textColor,
                         fontWeight: FontWeight.w500,
                         fontSize: 14,
@@ -893,30 +889,33 @@ class SharedMarketGridItem extends StatelessWidget {
                             trackValue: (model.volume ?? 0).toDouble(),
                             child: Text(
                               'Vol: ${model.volume ?? '0'}',
-                              style: Get.textTheme.bodyMedium?.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w300,
-                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w300,
+                                  ),
                             ),
                           ),
                           LiveProBlinker(
                             trackValue: model.val ?? 0.0,
                             child: Text(
                               'Val: ${NumberFormatter.croreFormat(model.val ?? 0.0)}',
-                              style: Get.textTheme.bodyMedium?.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w300,
-                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w300,
+                                  ),
                             ),
                           ),
                           LiveProBlinker(
                             trackValue: (model.trades ?? 0).toDouble(),
                             child: Text(
                               'Trd: ${model.trades ?? "0"}',
-                              style: Get.textTheme.bodyMedium?.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w300,
-                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w300,
+                                  ),
                             ),
                           ),
                           AppSpace.spaceH4,
@@ -930,11 +929,12 @@ class SharedMarketGridItem extends StatelessWidget {
                             ),
                             child: Text(
                               '${percentChange.toStringAsFixed(2)}%',
-                              style: Get.textTheme.bodyMedium?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 11,
-                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 11,
+                                  ),
                             ),
                           ),
                         ],
@@ -950,10 +950,11 @@ class SharedMarketGridItem extends StatelessWidget {
                             trackValue: currentPrice,
                             child: Text(
                               NumberFormatter.bdFormat(currentPrice),
-                              style: Get.textTheme.bodyMedium?.copyWith(
-                                fontSize: 11,
-                                fontWeight: FontWeight.w500,
-                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                  ),
                             ),
                           ),
                           AppSpace.spaceH2,
@@ -961,14 +962,14 @@ class SharedMarketGridItem extends StatelessWidget {
                             Helpers.formatTimeToString(
                               model.lastTradeTime ?? '',
                             ),
-                            style: Get.textTheme.bodyMedium?.copyWith(
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               fontSize: 11,
                             ),
                           ),
                           AppSpace.spaceH2,
                           Text(
                             model.group ?? "",
-                            style: Get.textTheme.bodyMedium?.copyWith(
+                            style: Theme.of(context).textTheme.bodyMedium?.copyWith(
                               fontSize: 11,
                               fontWeight: FontWeight.w300,
                             ),
@@ -984,11 +985,12 @@ class SharedMarketGridItem extends StatelessWidget {
                             ),
                             child: Text(
                               absoluteChange.toStringAsFixed(2),
-                              style: Get.textTheme.bodyMedium?.copyWith(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w500,
-                                fontSize: 11,
-                              ),
+                              style: Theme.of(context).textTheme.bodyMedium
+                                  ?.copyWith(
+                                    color: Colors.white,
+                                    fontWeight: FontWeight.w500,
+                                    fontSize: 11,
+                                  ),
                             ),
                           ),
                         ],

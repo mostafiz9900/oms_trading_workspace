@@ -1,6 +1,4 @@
-
 import 'package:oms_shared/app/modules/market/controllers/live_index_controller.dart';
-import 'package:flutter_hooks/flutter_hooks.dart';
 
 import '/app/modules/market/views/local_widgets/watchlist_distribution_page.dart';
 import '../../../core/utils/extensions/app_context.dart';
@@ -8,20 +6,25 @@ import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/app_config.dart';
 import '../../../core/values/assets.dart';
 import '../../../core/values/colors.dart';
+import '../../../core/values/constants.dart';
 import '../../../core/values/space.dart';
 import '../../../data/models/response/index_model.dart';
 import '../../../global_widgets/custom_app_bar.dart';
 import '../../../global_widgets/custom_drawer.dart';
+import '../../../global_widgets/visible_get_builder.dart';
+import '../../../global_widgets/exchange/exchange_switcher.dart';
+import '../../../data/services/exchange_service.dart';
 import '../../global_search/controllers/global_search_controller.dart';
 import '../../home/controllers/home_controller.dart';
 import '../../../routes/app_routes.dart';
-import 'package:flutter/material.dart';
+
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:get/get.dart';
+import 'package:getxify/getxify.dart';
 import 'package:intl/intl.dart';
 import 'package:syncfusion_flutter_charts/charts.dart';
+
 import 'local_widgets/home_pie_chart.dart';
-import 'local_widgets/sector_horizontal_list.dart';
 import 'local_widgets/top_sector_by_category_widget.dart';
 import 'local_widgets/top_sector_by_gainer_widget.dart';
 
@@ -35,12 +38,20 @@ import 'local_widgets/market_sentiment_ratio_chart.dart';
 import 'local_widgets/clickable_marquee_text_list.dart';
 import '../../../global_widgets/loaders/index_value_loader.dart';
 
-class MarketWidget extends StatelessWidget {
+class MarketWidget extends StatefulWidget {
   const MarketWidget({super.key});
 
   @override
+  State<MarketWidget> createState() => _MarketWidgetState();
+}
+
+class _MarketWidgetState extends State<MarketWidget> {
+  // Made once: a new key on every build threw the whole tab (drawer,
+  // inner tabs, scroll) away and rebuilt it on every Home update.
+  final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
+
+  @override
   Widget build(BuildContext context) {
-    final GlobalKey<ScaffoldState> scaffoldKey = GlobalKey<ScaffoldState>();
     return SafeArea(
       child: Column(
         children: [
@@ -61,43 +72,52 @@ class MarketWidget extends StatelessWidget {
                     state.openDrawer();
                   }
                 },
-                right: GetBuilder<HomeController>(
-                  builder: (homeNotifyCont) {
-                    return Row(
-                      children: [
-                        NotificationIcon(
-                          notificationCount: 0, //homeNotifyCont.news.length,
-                          onTap: () {
-                            Get.toNamed(Routes.ORDER_ALERT);
-                          },
-                        ),
-                        IconButton(
-                          onPressed: () async {
-                            final result = await SearchHelper.open();
+                right: Row(
+                  children: [
+                    // DSE | CSE; shows only for houses on both exchanges.
+                    const ExchangeSwitcher(scope: ExchangeScope.market),
+                    VisibleGetBuilder<HomeController>(
+                      id: AppConstants.orderAlertsUpdate,
+                      builder: (homeCon) => NotificationIcon(
+                        notificationCount: homeCon.orderAlertsList.length,
+                        onTap: () {
+                          Get.toNamed(Routes.ORDER_ALERT);
+                        },
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () async {
+                        final result = await SearchHelper.open();
 
-                            if (result != null) {
-                              printLog("Selected Market: ${result.shortName}");
-                              printLog("Selected Market to map: ${result.toJson()}");
-                              if (result.orderBook != null && result.shortName != null) {
-                                homeNotifyCont.goBottomNabBarPage(1, result.orderBook!);
-                              }
-                            }
-                          },
-                          icon: SvgPicture.asset(
-                            AssetsConstants.searchIconSvg,
-                            width: 18,
-                            height: 18,
-                            colorFilter: ColorFilter.mode(context.textColor, BlendMode.srcIn),
-                          ),
+                        if (result != null) {
+                          printLog("Selected Market: ${result.shortName}");
+                          printLog(
+                            "Selected Market to map: ${result.toJson()}",
+                          );
+                          if (result.orderBook != null &&
+                              result.shortName != null) {
+                            Get.find<HomeController>().goBottomNabBarPage(
+                              1,
+                              result.orderBook!,
+                              selectedMarket: result,
+                            );
+                          }
+                        }
+                      },
+                      icon: SvgPicture.asset(
+                        AssetsConstants.searchIconSvg,
+                        width: 20,
+                        height: 20,
+                        colorFilter: ColorFilter.mode(
+                          context.iconDefColor,
+                          BlendMode.srcIn,
                         ),
-                      ],
-                    );
-                  },
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              body: SizedBox(
-                child: _BodyWidget(),
-              ),
+              body: SizedBox(child: _BodyWidget()),
             ),
           ),
         ],
@@ -111,9 +131,6 @@ class _BodyWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // ১. GetBuilder এর বদলে সরাসরি কন্ট্রোলার ফাইন্ড করে নিন
-    final homeCon = Get.find<HomeController>();
-
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       mainAxisAlignment: MainAxisAlignment.start,
@@ -121,7 +138,11 @@ class _BodyWidget extends StatelessWidget {
       children: [
         AppSpace.spaceH6,
 
-        ClickableMarqueeTextList(homeCon: homeCon),
+        // Fills in once the market feed arrives (see flushListDataToUI).
+        GetBuilder<HomeController>(
+          id: 'marquee',
+          builder: (con) => ClickableMarqueeTextList(homeCon: con),
+        ),
 
         // শুধুমাত্র তাকে আলাদাভাবে GetBuilder দিয়ে র‍্যাপ করুন।
         GetBuilder<HomeController>(
@@ -135,13 +156,31 @@ class _BodyWidget extends StatelessWidget {
   }
 }
 
-class _CustomTabWidget extends HookWidget {
+class _CustomTabWidget extends StatefulWidget {
   const _CustomTabWidget();
 
   @override
-  Widget build(BuildContext context) {
-    final tabController = useTabController(initialLength: 3);
+  State<_CustomTabWidget> createState() => _CustomTabWidgetState();
+}
 
+class _CustomTabWidgetState extends State<_CustomTabWidget>
+    with SingleTickerProviderStateMixin {
+  late final TabController tabController;
+
+  @override
+  void initState() {
+    super.initState();
+    tabController = TabController(length: 3, vsync: this);
+  }
+
+  @override
+  void dispose() {
+    tabController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
     return Expanded(
       child: Column(
         children: [
@@ -155,9 +194,18 @@ class _CustomTabWidget extends HookWidget {
               indicatorSize: TabBarIndicatorSize.tab,
               labelColor: Colors.white,
               unselectedLabelColor: context.textColor,
-              labelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w500),
-              unselectedLabelStyle: const TextStyle(fontSize: 14, fontWeight: FontWeight.w400),
-              indicator: BoxDecoration(borderRadius: BorderRadius.circular(0), color: ColorConstants.buttonColorLight),
+              labelStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+              unselectedLabelStyle: const TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w400,
+              ),
+              indicator: BoxDecoration(
+                borderRadius: BorderRadius.circular(0),
+                color: ColorConstants.buttonColorLight,
+              ),
               onTap: (index) {
                 if (index == 1) {
                   // "Top Stocks" এ ক্লিক করলে নতুন পেজে যাবে
@@ -205,18 +253,17 @@ class _MarketTabWidget extends StatelessWidget {
         children: [
           TradeSummaryGridWidget(),
           MarketIndexListWidget(),
-          IndexChartWidget(), //lastly added
+          IndexChartWidget(),
           AppSpace.spaceH10,
           const TopSectorByGainerWidget(),
           const TopSectorByCategoryWidget(),
           AppSpace.spaceH10,
-          ProSectorHorizontalList(),
+          // ProSectorHorizontalList(),
 
           WatchlistDistributionPage(),
 
           MarketMapWidget(),
           AppSpace.spaceH20,
-
         ],
       ),
     );
@@ -267,7 +314,9 @@ class _IndicesTabWidget extends StatelessWidget {
 
     // 🚀 কালার লজিক সহজ ও নিখুঁত করা হয়েছে
     final bool isUpToday = ivd >= 0;
-    final Color todayColor = isUpToday ? hexToColor('#22C665') : hexToColor('#F54D64');
+    final Color todayColor = isUpToday
+        ? hexToColor('#22C665')
+        : hexToColor('#F54D64');
     final Color yesterdayColor = hexToColor('#177DFF');
 
     return InkWell(
@@ -284,10 +333,11 @@ class _IndicesTabWidget extends StatelessWidget {
           border: Border.all(color: ctx.borderSideColor.withAlpha(128)),
         ),
         child: SfCartesianChart(
-          plotAreaBorderWidth: 0, // 🚀 চার্টের ভেতরের চারপাশের বর্ডার লাইন রিমুভ করা হয়েছে
+          plotAreaBorderWidth:
+              0, // 🚀 চার্টের ভেতরের চারপাশের বর্ডার লাইন রিমুভ করা হয়েছে
           title: ChartTitle(
             text: '${controller.selectedSn} Analysis',
-            textStyle: Get.textTheme.titleMedium?.copyWith(
+            textStyle: Get.context!.textTheme.titleMedium?.copyWith(
               fontWeight: FontWeight.bold,
               fontSize: 16,
               color: ctx.textColor,
@@ -297,17 +347,28 @@ class _IndicesTabWidget extends StatelessWidget {
             isVisible: true,
             position: LegendPosition.top,
             overflowMode: LegendItemOverflowMode.wrap,
-            textStyle: TextStyle(color: ctx.textColor, fontWeight: FontWeight.w500), // 🚀 লিজেন্ড টেক্সট কালার
+            textStyle: TextStyle(
+              color: ctx.textColor,
+              fontWeight: FontWeight.w500,
+            ), // 🚀 লিজেন্ড টেক্সট কালার
           ),
           primaryXAxis: CategoryAxis(
-            majorGridLines: const MajorGridLines(width: 0), // 🚀 X-অক্ষের গ্রিডলাইন হাইড
+            majorGridLines: const MajorGridLines(
+              width: 0,
+            ), // 🚀 X-অক্ষের গ্রিডলাইন হাইড
             axisLine: const AxisLine(width: 0), // 🚀 X-অক্ষের মূল লাইন হাইড
-            labelStyle: TextStyle(fontWeight: FontWeight.w600, color: ctx.textColor),
+            labelStyle: TextStyle(
+              fontWeight: FontWeight.w600,
+              color: ctx.textColor,
+            ),
           ),
           primaryYAxis: NumericAxis(
             title: AxisTitle(
               text: 'Index Value',
-              textStyle: TextStyle(fontSize: 12, color: ctx.textColor.withAlpha(153)),
+              textStyle: TextStyle(
+                fontSize: 12,
+                color: ctx.textColor.withAlpha(153),
+              ),
             ),
             numberFormat: NumberFormat('#,##0.00'),
             minimum: null,
@@ -319,31 +380,48 @@ class _IndicesTabWidget extends StatelessWidget {
               dashArray: const <double>[5, 5],
               color: ctx.dividerColor.withAlpha(102),
             ),
-            labelStyle: TextStyle(fontWeight: FontWeight.w500, color: ctx.textColor.withAlpha(204)),
+            labelStyle: TextStyle(
+              fontWeight: FontWeight.w500,
+              color: ctx.textColor.withAlpha(204),
+            ),
           ),
           tooltipBehavior: TooltipBehavior(
             enable: true,
-            builder: (dynamic data, dynamic point, dynamic series, int pointIndex, int seriesIndex) {
-              // 🚀 ডার্ক এবং লাইট মোড সাপোর্টেড কাস্টম টুলটিপ
-              return Container(
-                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-                decoration: BoxDecoration(
-                  color: ctx.isDark ? Colors.grey.shade800 : Colors.white,
-                  borderRadius: BorderRadius.circular(6),
-                  boxShadow: [
-                    BoxShadow(color: Colors.black.withAlpha(38), blurRadius: 6, offset: const Offset(0, 3)),
-                  ],
-                ),
-                child: Text(
-                  '${series.name}: ${point.y.toStringAsFixed(2)}',
-                  style: TextStyle(
-                    color: ctx.isDark ? Colors.white : Colors.black87,
-                    fontWeight: FontWeight.bold,
-                    fontSize: 12,
-                  ),
-                ),
-              );
-            },
+            builder:
+                (
+                  dynamic data,
+                  dynamic point,
+                  dynamic series,
+                  int pointIndex,
+                  int seriesIndex,
+                ) {
+                  // 🚀 ডার্ক এবং লাইট মোড সাপোর্টেড কাস্টম টুলটিপ
+                  return Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: ctx.isDark ? Colors.grey.shade800 : Colors.white,
+                      borderRadius: BorderRadius.circular(6),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withAlpha(38),
+                          blurRadius: 6,
+                          offset: const Offset(0, 3),
+                        ),
+                      ],
+                    ),
+                    child: Text(
+                      '${series.name}: ${point.y.toStringAsFixed(2)}',
+                      style: TextStyle(
+                        color: ctx.isDark ? Colors.white : Colors.black87,
+                        fontWeight: FontWeight.bold,
+                        fontSize: 12,
+                      ),
+                    ),
+                  );
+                },
           ),
           series: <CartesianSeries<IndexModel, String>>[
             ColumnSeries<IndexModel, String>(
@@ -354,7 +432,9 @@ class _IndicesTabWidget extends StatelessWidget {
               color: yesterdayColor,
               width: 0.5,
               spacing: 0.2, // 🚀 কলামগুলোর মাঝের দূরত্ব ঠিক করা হয়েছে
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)), // 🚀 কলামের মাথা রাউন্ড করা হয়েছে
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(4),
+              ), // 🚀 কলামের মাথা রাউন্ড করা হয়েছে
             ),
             ColumnSeries<IndexModel, String>(
               name: 'Today',
@@ -364,7 +444,9 @@ class _IndicesTabWidget extends StatelessWidget {
               color: todayColor,
               width: 0.5,
               spacing: 0.2,
-              borderRadius: const BorderRadius.vertical(top: Radius.circular(4)), // 🚀 কলামের মাথা রাউন্ড করা হয়েছে
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(4),
+              ), // 🚀 কলামের মাথা রাউন্ড করা হয়েছে
             ),
           ],
         ),

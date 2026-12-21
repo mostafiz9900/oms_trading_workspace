@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/request/add_fav_item_request.dart' show AddFavItemRequest;
+import '../models/market_identifier.dart';
 import '../models/response/fav_market_response.dart' show FavMarketResponse;
 import '../models/response/index_chart_model.dart' show IndexChartModel;
 import '../models/response/index_chart_model2.dart' show IndexChartModel2;
@@ -104,11 +105,11 @@ class HomeRepository
   Future<ApiResponse<dynamic>?> refreshTokenIfNeeded(String accessToken) async {
     var url = ApiUrl.tokenRefresh;
     final res = await homeProvider.refreshTokenIfNeeded(url, accessToken);
-    printLog('refreshTokenIfNeeded;:: ${res.body}');
+    printLog('refreshTokenIfNeeded status: ${res.statusCode}');
     try {
       if (res.statusCode == 200) {
         var result = res.body;
-        printLog('refreshTokenIfNeeded result :: ${res.body}');
+        printLog('refreshTokenIfNeeded ok');
         return ApiResponse.success(result);
       } else {
         return ApiResponse.error('${res.body['message']}');
@@ -163,7 +164,7 @@ class HomeRepository
   @override
   Future<ApiResponse<PriceTableResponse>?> getHistoricalVolume(
     String tickerName,
-    int orderBook,
+    MarketIdentifier orderBook,
   ) async {
     return _marketChartRepository.getHistoricalVolume(tickerName, orderBook);
   }
@@ -233,7 +234,7 @@ class HomeRepository
 
     try {
       if (res.statusCode == 200) {
-        //  ১. GetConnect অটোমেটিক JSON কে Map এ কনভার্ট করে ফেলে
+        // Dio decodes JSON responses to maps when the server sends JSON content.
         var responseData = res.body['data'];
         printLog('getWithdrawList data :: $responseData');
 

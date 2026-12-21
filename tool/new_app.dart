@@ -1,7 +1,8 @@
 // Creates a new broker-house app under apps/<id> from an existing app.
 //
 //   make new-app ID=fakhrul NAME="Fakhrul Securities" \
-//     ANDROID_ID=com.fakhrulsecurities.app IOS_ID=com.fakhrulsecurities.app
+//     ANDROID_ID=com.fakhrulsecurities.app IOS_ID=com.fakhrulsecurities.app \
+//     [EXCHANGE=dse|cse|both]   (default dse)
 //
 // Copies the template app's tracked files (never env profiles, signing keys
 // or Firebase files), swaps every native identity, and prints what is left
@@ -16,13 +17,22 @@ void main(List<String> args) {
   final androidId = options['android-id'];
   final iosId = options['ios-id'];
   final from = options['from'] ?? 'benemoy';
+  final exchange = options['exchange'] ?? 'dse';
 
   if (id == null || name == null || androidId == null || iosId == null) {
     _fail(
       'Usage: dart run tool/new_app.dart --id <id> --name "<Display Name>" '
-      '--android-id <com.x.app> --ios-id <com.x.app> [--from benemoy]',
+      '--android-id <com.x.app> --ios-id <com.x.app> '
+      '[--exchange dse|cse|both] [--from benemoy]',
     );
   }
+  const exchangeModes = {
+    'dse': 'dseOnly',
+    'cse': 'cseOnly',
+    'both': 'dseAndCse',
+  };
+  final exchangeMode = exchangeModes[exchange];
+  if (exchangeMode == null) _fail('exchange must be dse, cse or both');
   if (!RegExp(r'^[a-z][a-z0-9_]*$').hasMatch(id)) {
     _fail('id must be lowercase letters, digits and _ (e.g. fakhrul)');
   }
@@ -78,6 +88,12 @@ void main(List<String> args) {
   }
 
   final quotedName = name.contains(' ') ? '"$name"' : name;
+  // Info.plist and AndroidManifest.xml are XML: "&" must be "&amp;".
+  final xmlName = name
+      .replaceAll('&', '&amp;')
+      .replaceAll('<', '&lt;')
+      .replaceAll('>', '&gt;')
+      .replaceAll('"', '&quot;');
   _edit('$target/pubspec.yaml', [
     (RegExp(r'^name: .*$', multiLine: true), 'name: $id'),
     (
@@ -92,7 +108,7 @@ void main(List<String> args) {
   _edit('$target/android/app/src/main/AndroidManifest.xml', [
     (
       RegExp('android:label="${RegExp.escape(sourceName)}"'),
-      'android:label="$name"',
+      'android:label="$xmlName"',
     ),
   ]);
   _edit('$target/ios/Runner.xcodeproj/project.pbxproj', [
@@ -110,16 +126,13 @@ void main(List<String> args) {
     _edit('$target/$file', [
       (RegExp(RegExp.escape('"$sourceAndroidId"')), '"$androidId"'),
       (RegExp(RegExp.escape('"$sourceIosId"')), '"$iosId"'),
-      (
-        RegExp(r'(?<=(IOS_TEAM_ID = |team_id\())"[A-Z0-9]+"'),
-        '"TODO_TEAM_ID"',
-      ),
+      (RegExp(r'(?<=(IOS_TEAM_ID = |team_id\())"[A-Z0-9]+"'), '"TODO_TEAM_ID"'),
     ]);
   }
   _edit('$target/ios/Runner/Info.plist', [
     (
       RegExp('<string>${RegExp.escape(sourceName)}</string>'),
-      '<string>$name</string>',
+      '<string>$xmlName</string>',
     ),
     // Version comes from pubspec.yaml for new apps.
     (
@@ -134,9 +147,10 @@ void main(List<String> args) {
     ..createSync(recursive: true)
     ..writeAsStringSync('''package $androidId
 
-import io.flutter.embedding.android.FlutterActivity
+import io.flutter.embedding.android.FlutterFragmentActivity
 
-class MainActivity : FlutterActivity()
+// FlutterFragmentActivity: required by local_auth (biometric login).
+class MainActivity : FlutterFragmentActivity()
 ''');
 
   File('$target/lib/firebase_options.dart').writeAsStringSync(
@@ -159,7 +173,7 @@ class DefaultFirebaseOptions {
 /// Server URLs, app name and colors live in `env/uat.json` / `env/prod.json`.
 const houseProfile = HouseProfile(
   houseId: '$id',
-  legalName: 'TODO $name Ltd',
+  legalName: 'TODO $name',
   companyName: '$name',
   contact: HouseContact(
     phone: 'TODO',
@@ -178,6 +192,8 @@ const houseProfile = HouseProfile(
         'https://play.google.com/store/apps/details?id=$androidId',
     appStoreShareUrl: 'TODO',
   ),
+  // dseOnly (default) | cseOnly | dseAndCse
+  exchangeMode: ExchangeMode.$exchangeMode,
 );
 ''');
 

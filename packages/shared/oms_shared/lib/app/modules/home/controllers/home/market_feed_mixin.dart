@@ -10,7 +10,7 @@ mixin MarketFeedMixin on HomeState {
     try {
       event = MarketTickMessage.decode(message.toString());
     } on Exception catch (e) {
-      printLog('Error processing market message: $e');
+      debugLog(() => 'Error processing market message: $e');
       return;
     }
     try {
@@ -29,14 +29,14 @@ mixin MarketFeedMixin on HomeState {
       // Update sector filters
       _updateSectorFilters(jsonResponse);
     } on Exception catch (e) {
-      printLog('Error processing market message: $e');
+      debugLog(() => 'Error processing market message: $e');
     }
     // Top Stocks uses the same feed; it used to open a second socket for it.
     // Kept separate so a failure there can never affect the home screen.
     try {
       marketService.onMarketPayload(event.payload);
     } catch (e) {
-      printLog('Error in Top Stocks feed: $e');
+      debugLog(() => 'Error in Top Stocks feed: $e');
     }
   }
 
@@ -56,49 +56,57 @@ mixin MarketFeedMixin on HomeState {
 
       final latestValues = _marketTickStore.quotes.toList();
       marketList.assignAll(latestValues);
-      marketFeedList.assignAll(latestValues);
       marketListAll.assignAll(latestValues);
-      marketListForDilog.assignAll(latestValues);
+      FavTargetAlertService.evaluateQuotes(
+        latestValues,
+        exchange: AppConfig.hasDse ? 'DSE' : 'CSE',
+      );
 
       if (!_firstDataLoaded && marketList.isNotEmpty) {
         _firstDataLoaded = true;
         _finalizeInitialData();
       }
+      _selectQuoteAfterExchangeSwitch();
+      _rebuildFavAfterExchangeSwitch();
+
+      if (ExchangeService.currentFor(ExchangeScope.portfolio) ==
+              StockExchange.dse &&
+          Get.isRegistered<PositionController>()) {
+        Get.find<PositionController>().update();
+      }
 
       if (Get.isRegistered<WatchListController>()) {
-        Get.find<WatchListController>().applyFilters();
+        if (currentIndex == 2 || isFirstTime) {
+          _watchlistDirty = false;
+          Get.find<WatchListController>().applyFilters();
+        } else {
+          _watchlistDirty = true;
+        }
       }
-      if (Get.isRegistered<GlobalSearchController>()) {
+      if (ExchangeService.currentFor(ExchangeScope.search) ==
+              StockExchange.dse &&
+          Get.isRegistered<GlobalSearchController>()) {
         Get.find<GlobalSearchController>().syncLiveData();
       }
 
-      update(['marketList', 'indexList']);
-    }
+      // Keep the selected Details/Trade stock live on DSE ticks so LTP, Vol,
+      // High/Low, and circuit limits do not freeze at the initial snapshot.
+      var selectedUpdated = false;
+      final selectedOrderBook = marketData.orderBook;
+      if (selectedOrderBook != null && !CseMarketService.isShown) {
+        final latestSelected = _marketTickStore.quoteFor(selectedOrderBook);
+        if (latestSelected != null && !identical(latestSelected, marketData)) {
+          marketData = latestSelected;
+          selectedUpdated = true;
+        }
+      }
 
-    // --- Helper 2: Heavy Chart Calculation Function ---
-    void runHeavyCalculations() {
-      if (isClosed || marketListAll.isEmpty) return;
-
-      //  Microtask: মেইন UI থ্রেডকে ব্লক না করে ব্যাকগ্রাউন্ডে ক্যালকুলেট করবে
-      Future.microtask(() {
-        chartData = _marketSnapshotAnalytics.calculateSectorGainers(
-          marketListAll,
-        );
-        chartDataShareType = _marketSnapshotAnalytics
-            .calculateSectorShareTypeValues(marketListAll);
-
-        //  নতুন Distribution Calculation কল করা হলো
-        _calculateDistributionCounts(marketListAll);
-        sectorSummaryList = generateSectorSummary(marketListAll);
-
-        //  distributionChartUpdate ট্যাগ যুক্ত করা হলো
-        update([
-          'marketListByGainer',
-          'marketListByShareType',
-          'sectorListUpdate',
-          'distributionChartUpdate',
-        ]);
-      });
+      update([
+        'marketList',
+        'indexList',
+        'marquee',
+        if (selectedUpdated) 'trade_ticker_data',
+      ]);
     }
 
     // ২. Medium Track (Throttling 500ms): লিস্ট আপডেট
@@ -107,19 +115,77 @@ mixin MarketFeedMixin on HomeState {
       _marketUpdateTimer?.cancel();
       flushListDataToUI();
       _lastListUpdateTime = now;
-    } else {
-      _marketUpdateTimer?.cancel();
+    } else if (_marketUpdateTimer?.isActive != true) {
+      // One pending trailing flush is enough: it reads the tick store when it
+      // fires, so re-creating the timer on every tick added nothing.
       _marketUpdateTimer = Timer(const Duration(milliseconds: 500), () {
         flushListDataToUI();
-        runHeavyCalculations(); // মার্কেট শেষে চার্টও একবার ফাইনাল সিঙ্ক হবে
+        if (currentIndex == 0 || _refreshSectorSummaryAfterSwitch) {
+          _runHeavyMarketCalculations();
+        } else {
+          _heavyAnalyticsDirty = true;
+        }
       });
     }
 
-    // ৩. Slow Track (Throttling 2000ms): হেভি ক্যালকুলেশন
+    // ৩. Slow Track (Throttling 2000ms): হেভি ক্যালকুলেশন (only while Market
+    // tab is active or on initial/exchange-switch refresh; otherwise deferred
+    // until the user returns to Market).
     if (isFirstTime ||
-        now.difference(_lastHeavyTaskTime).inMilliseconds > 2000) {
-      runHeavyCalculations();
+        _refreshSectorSummaryAfterSwitch ||
+        (currentIndex == 0 &&
+            now.difference(_lastHeavyTaskTime).inMilliseconds > 2000)) {
+      _runHeavyMarketCalculations();
       _lastHeavyTaskTime = now;
+    } else if (currentIndex != 0) {
+      _heavyAnalyticsDirty = true;
+    }
+  }
+
+  void _runHeavyMarketCalculations() {
+    if (isClosed || marketListAll.isEmpty) return;
+    _heavyAnalyticsDirty = false;
+
+    Future.microtask(() {
+      if (isClosed || marketListAll.isEmpty) return;
+      chartData = _marketSnapshotAnalytics.calculateSectorGainers(
+        marketListAll,
+      );
+      chartDataShareType = _marketSnapshotAnalytics
+          .calculateSectorShareTypeValues(marketListAll);
+
+      _calculateDistributionCounts(marketListAll);
+      sectorSummaryList = generateSectorSummary(marketListAll);
+
+      update([
+        'marketListByGainer',
+        'marketListByShareType',
+        'sectorListUpdate',
+        'distributionChartUpdate',
+      ]);
+      if (_refreshSectorSummaryAfterSwitch && sectorSummaryList.isNotEmpty) {
+        _refreshSectorSummaryAfterSwitch = false;
+        update(['sectorSummary']);
+      }
+    });
+  }
+
+  @override
+  void _flushPendingTabWork() {
+    if (isClosed) return;
+    if (currentIndex == 0) {
+      if (_heavyAnalyticsDirty) {
+        _runHeavyMarketCalculations();
+        _lastHeavyTaskTime = DateTime.now();
+      }
+      if (CseMarketService.isShownFor(ExchangeScope.market)) {
+        Get.find<CseMarketService>().refreshMarketAnalyticsIfNeeded();
+      }
+    } else if (currentIndex == 2 && _watchlistDirty) {
+      _watchlistDirty = false;
+      if (Get.isRegistered<WatchListController>()) {
+        Get.find<WatchListController>().applyFilters();
+      }
     }
   }
 
@@ -154,33 +220,54 @@ mixin MarketFeedMixin on HomeState {
     MarketModel selectedItem,
     List<MarketModel> allItems,
   ) {
-    if (selectedItem.sector == null || selectedItem.sector!.isEmpty) return [];
+    final targetSector = selectedItem.sector?.trim().toLowerCase() ?? '';
+    if (targetSector.isEmpty) return [];
 
-    final Set<String> seenShortNames = {}; //  ডুপ্লিকেট ট্র্যাক করার জন্য Set
-    final List<MarketModel> uniqueRelatedList = [];
+    final selectedShort = selectedItem.shortName?.trim().toUpperCase();
+    final Map<String, MarketModel> bySymbol = {};
 
-    for (var item in allItems) {
-      // ১. একই সেক্টর হতে হবে
-      bool isSameSector = item.sector == selectedItem.sector;
+    for (final item in allItems) {
+      // ১. একই সেক্টর (case-insensitive & trimmed)
+      final sector = item.sector?.trim().toLowerCase() ?? '';
+      if (sector != targetSector) continue;
 
-      // ২. একই ইন্সট্রুমেন্ট টাইপ হতে হবে
-      bool isSameType = item.instrumentType == selectedItem.instrumentType;
+      // ২. একই ইন্সট্রুমেন্ট টাইপ
+      if (item.instrumentType != selectedItem.instrumentType) continue;
 
-      // ৩. নিজে নিজেকে যেন সাজেস্ট না করে
-      bool isNotSelf = item.shortName != selectedItem.shortName;
+      // ৩. নিজে নিজেকে সাজেস্ট না করা (orderBook + shortName উভয় চেক)
+      final short = item.shortName?.trim().toUpperCase();
+      if (short == null || short.isEmpty) continue;
+      if (item.orderBook == selectedItem.orderBook || short == selectedShort) {
+        continue;
+      }
 
-      if (isSameSector && isSameType && isNotSelf) {
-        //  ৪. ডুপ্লিকেট চেক: যদি shortName আগে থেকে Set-এ না থাকে, তবেই লিস্টে অ্যাড হবে
-        if (item.shortName != null &&
-            !seenShortNames.contains(item.shortName)) {
-          seenShortNames.add(item.shortName!); // Set-এ নাম সেভ করে রাখা হলো
-          uniqueRelatedList.add(item);
+      // ৪. ডুপ্লিকেট হলে PUBLIC বোর্ড বা বেশি ভলিউমের বোর্ড অগ্রাধিকার পাবে
+      final existing = bySymbol[short];
+      if (existing == null) {
+        bySymbol[short] = item;
+      } else {
+        final existingIsPublic =
+            (existing.marketType ?? existing.group ?? '').toUpperCase() ==
+            'PUBLIC';
+        final incomingIsPublic =
+            (item.marketType ?? item.group ?? '').toUpperCase() == 'PUBLIC';
+        if (incomingIsPublic && !existingIsPublic) {
+          bySymbol[short] = item;
+        } else if (incomingIsPublic == existingIsPublic &&
+            (item.volume ?? 0) > (existing.volume ?? 0)) {
+          bySymbol[short] = item;
         }
       }
     }
 
-    //  ৫. সবচেয়ে অ্যাক্টিভ রিলেটেড স্টকগুলো আগে দেখানোর জন্য ভলিউম অনুযায়ী সর্ট করা
-    uniqueRelatedList.sort((a, b) => (b.volume ?? 0).compareTo(a.volume ?? 0));
+    final uniqueRelatedList = bySymbol.values.toList();
+
+    // ৫. সবচেয়ে অ্যাক্টিভ ট্রেন্ডিং স্টকগুলো আগে দেখানোর জন্য ভলিউম (tie-break value) অনুযায়ী সর্ট
+    uniqueRelatedList.sort((a, b) {
+      final volCmp = (b.volume ?? 0).compareTo(a.volume ?? 0);
+      if (volCmp != 0) return volCmp;
+      return (b.val ?? 0).compareTo(a.val ?? 0);
+    });
 
     // টপ ১০টি ইউনিক রিলেটেড স্টক রিটার্ন করা
     return uniqueRelatedList.take(10).toList();
@@ -197,23 +284,29 @@ mixin MarketFeedMixin on HomeState {
       d: incoming.d,
     );
     // marqueeList is kept sorted by shortName, so the marquee can index it
-    // directly instead of copying and sorting it for every item it builds.
-    final idx = marqueeList.indexWhere((m) => m.shortName == holder.shortName);
-    if (idx >= 0) {
-      marqueeList[idx] = holder;
-    } else {
-      final key = holder.shortName ?? '';
-      var lo = 0, hi = marqueeList.length;
-      while (lo < hi) {
-        final mid = (lo + hi) >> 1;
-        if ((marqueeList[mid].shortName ?? '').compareTo(key) < 0) {
-          lo = mid + 1;
-        } else {
-          hi = mid;
-        }
+    // directly instead of copying and sorting it for every item it builds,
+    // and a tick finds its row by binary search instead of a full scan.
+    final key = holder.shortName ?? '';
+    var lo = 0, hi = marqueeList.length;
+    while (lo < hi) {
+      final mid = (lo + hi) >> 1;
+      if ((marqueeList[mid].shortName ?? '').compareTo(key) < 0) {
+        lo = mid + 1;
+      } else {
+        hi = mid;
       }
-      marqueeList.insert(lo, holder);
     }
+    for (
+      var i = lo;
+      i < marqueeList.length && (marqueeList[i].shortName ?? '') == key;
+      i++
+    ) {
+      if (marqueeList[i].shortName == holder.shortName) {
+        marqueeList[i] = holder;
+        return;
+      }
+    }
+    marqueeList.insert(lo, holder);
   }
 
   // Share Type (Category) চার্টের ডেটা
@@ -229,7 +322,6 @@ mixin MarketFeedMixin on HomeState {
 
   void _finalizeInitialData() {
     isMarket = false;
-    filteredItems = List.from(marketList);
     update(['marketList']);
     update();
     printLog('Market data initialized with ${marketList.length} items');
@@ -239,10 +331,9 @@ mixin MarketFeedMixin on HomeState {
   void _resetMarketState() {
     _firstDataLoaded = false;
     marketList.clear();
-    filteredItems.clear();
     _marketTickStore.clear();
     isMarket = true;
-    update(['marketList']);
+    update(['marketList', 'marquee']);
   }
 
   @override
@@ -255,5 +346,4 @@ mixin MarketFeedMixin on HomeState {
   // sector summary map
   Map<String, Map<String, int>> get sectorSummary =>
       _marketStatistics.sectorSummary;
-
 }

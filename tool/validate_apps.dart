@@ -14,6 +14,8 @@ const brandAssets = {
   'OMS_BRAND_DARK_SPLASH_ASSET': 'assets/brand/splash_dark.svg',
   'OMS_BRAND_ONBOARDING_FIRST_ASSET': 'assets/brand/onboarding_first.png',
   'OMS_BRAND_ONBOARDING_SECOND_ASSET': 'assets/brand/onboarding_second.png',
+  // App icon as a Flutter asset (PDF reports); same image as the launcher icon.
+  'OMS_BRAND_APP_ICON_ASSET': 'assets/brand/app_icon.png',
 };
 
 const httpKeys = [
@@ -29,6 +31,14 @@ const socketKeys = [
   'OMS_SOCKET_INDEX_URL',
   'OMS_SOCKET_MARKET_DEPTH_URL',
   'OMS_SOCKET_NEWS_TIME_SALES_URL',
+];
+
+/// Optional: CSE feeds. Absent means "CSE uses the DSE feed".
+const optionalSocketKeys = [
+  'OMS_CSE_SOCKET_MARKET_URL',
+  'OMS_CSE_SOCKET_INDEX_URL',
+  'OMS_CSE_SOCKET_MARKET_DEPTH_URL',
+  'OMS_CSE_SOCKET_NEWS_TIME_SALES_URL',
 ];
 
 const colorKeys = [
@@ -141,12 +151,18 @@ void _validateApp(Directory app) {
       where,
       'OMS_DEFAULT_LOCALE must be en_US or bn_BD',
     );
+    // API and sockets: TLS only (the contract page below may still be http).
     for (final key in httpKeys) {
-      _expectUrl(env[key], where, key, const {'http', 'https'});
+      _expectUrl(env[key], where, key, const {'https'});
     }
     for (final key in socketKeys) {
-      _expectUrl(env[key], where, key, const {'ws', 'wss'});
+      _expectUrl(env[key], where, key, const {'wss'});
     }
+    for (final key in optionalSocketKeys) {
+      if (env[key] == null || '${env[key]}'.isEmpty) continue;
+      _expectUrl(env[key], where, key, const {'wss'});
+    }
+    _validateTlsPinning(env, where);
     for (final key in colorKeys) {
       _expect(
         env[key] is String &&
@@ -187,6 +203,10 @@ void _validateApp(Directory app) {
   );
   _unique(_androidIds, androidId, name, 'Android applicationId');
   _unique(_iosIds, iosId, name, 'iOS bundle id');
+  _validateMainActivity(app, name);
+  _validateNoBackup(app, name);
+  _validateNoCleartext(app, name);
+  _validateStoragePermissions(app, name);
   _expect(
     File('${app.path}/android/app/google-services.json').existsSync(),
     name,
@@ -196,6 +216,155 @@ void _validateApp(Directory app) {
     File('${app.path}/ios/Runner/GoogleService-Info.plist').existsSync(),
     name,
     'missing ios/Runner/GoogleService-Info.plist (run flutterfire configure)',
+  );
+}
+
+/// Biometric login (local_auth) needs the Android activity the manifest
+/// starts (`.MainActivity` in the Gradle namespace) to be a
+/// FlutterFragmentActivity; with FlutterActivity every fingerprint prompt
+/// fails.
+/// `OMS_TLS_PINNING` (off / enforce) and `OMS_TLS_PINNED_CAS` (ids of
+/// `PinnedCertificateAuthorities.pems` in packages/core/broker_config — keep
+/// [pinnableCas] in step). Both optional. Before enforcing: `make check-pins`.
+const pinnableCas = {'isrg', 'gts'};
+
+void _validateTlsPinning(Map<String, dynamic> env, String where) {
+  final mode = env['OMS_TLS_PINNING'];
+  _expect(
+    mode == null || const {'', 'off', 'enforce'}.contains(mode),
+    where,
+    'OMS_TLS_PINNING must be off or enforce',
+  );
+  final cas = env['OMS_TLS_PINNED_CAS'];
+  if (cas == null || '$cas'.trim().isEmpty) return;
+  for (final id in '$cas'.split(',').map((id) => id.trim())) {
+    _expect(
+      pinnableCas.contains(id),
+      where,
+      'OMS_TLS_PINNED_CAS: unknown CA "$id" (known: ${pinnableCas.join(', ')})',
+    );
+  }
+}
+
+void _validateMainActivity(Directory app, String name) {
+  final namespace =
+      _match(
+        '${app.path}/android/app/build.gradle',
+        r'''namespace\s*=?\s*["']([^"']+)["']''',
+      ) ??
+      _match(
+        '${app.path}/android/app/build.gradle.kts',
+        r'''namespace\s*=?\s*["']([^"']+)["']''',
+      );
+  if (namespace == null) {
+    _errors.add('$name: could not read the Android namespace');
+    return;
+  }
+  final sources = Directory('${app.path}/android/app/src/main');
+  final activity = sources.existsSync()
+      ? sources
+            .listSync(recursive: true)
+            .whereType<File>()
+            .where((f) => f.path.endsWith('/MainActivity.kt'))
+            .map((f) => f.readAsStringSync())
+            .where(
+              (source) => RegExp(
+                '^package ${RegExp.escape(namespace)}\\s*\$',
+                multiLine: true,
+              ).hasMatch(source),
+            )
+            .firstOrNull
+      : null;
+  _expect(
+    activity != null,
+    name,
+    'no MainActivity.kt in package $namespace (the manifest starts .MainActivity)',
+  );
+  if (activity == null) return;
+  _expect(
+    RegExp(r'class\s+MainActivity\s*:\s*FlutterFragmentActivity\b')
+        .hasMatch(activity),
+    name,
+    'MainActivity must extend FlutterFragmentActivity (biometric login)',
+  );
+}
+
+/// Tokens, saved login data and biometric keys must not leave the phone
+/// through Android cloud backup or a device-to-device transfer.
+/// Trading traffic must be HTTPS / WSS only: no cleartext on Android and no
+/// App Transport Security exception on iOS.
+/// Old storage permissions do nothing on newer Android: each must carry a
+/// maxSdkVersion so new phones never get them (OWASP L-2).
+void _validateStoragePermissions(Directory app, String name) {
+  final manifest = File('${app.path}/android/app/src/main/AndroidManifest.xml');
+  if (!manifest.existsSync()) return;
+  final permissions = RegExp(
+    r'<uses-permission[^>]*(READ|WRITE)_EXTERNAL_STORAGE[^>]*>',
+  ).allMatches(manifest.readAsStringSync());
+  for (final permission in permissions) {
+    _expect(
+      permission[0]!.contains('android:maxSdkVersion='),
+      name,
+      '${permission[1]}_EXTERNAL_STORAGE needs android:maxSdkVersion',
+    );
+  }
+}
+
+void _validateNoCleartext(Directory app, String name) {
+  final manifest = File('${app.path}/android/app/src/main/AndroidManifest.xml');
+  if (manifest.existsSync()) {
+    _expect(
+      manifest.readAsStringSync().contains(
+        'android:usesCleartextTraffic="false"',
+      ),
+      name,
+      'AndroidManifest.xml must set android:usesCleartextTraffic="false"',
+    );
+  }
+  final plist = File('${app.path}/ios/Runner/Info.plist');
+  if (plist.existsSync()) {
+    _expect(
+      !plist.readAsStringSync().contains('NSAllowsArbitraryLoads'),
+      name,
+      'ios/Runner/Info.plist must not set NSAllowsArbitraryLoads (ATS)',
+    );
+  }
+}
+
+void _validateNoBackup(Directory app, String name) {
+  final manifest = File('${app.path}/android/app/src/main/AndroidManifest.xml');
+  if (!manifest.existsSync()) {
+    _errors.add('$name: missing android/app/src/main/AndroidManifest.xml');
+    return;
+  }
+  final source = manifest.readAsStringSync();
+  _expect(
+    source.contains('android:allowBackup="false"'),
+    name,
+    'AndroidManifest.xml must set android:allowBackup="false"',
+  );
+  _expect(
+    source.contains('android:dataExtractionRules="@xml/data_extraction_rules"'),
+    name,
+    'AndroidManifest.xml must set android:dataExtractionRules '
+    '(device transfers ignore allowBackup on Android 12+)',
+  );
+  for (final permission in ['ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION']) {
+    _expect(
+      RegExp('android\\.permission\\.$permission"\\s+tools:node="remove"')
+          .hasMatch(source),
+      name,
+      'AndroidManifest.xml must remove $permission (added by safe_device)',
+    );
+  }
+  final rules = File(
+    '${app.path}/android/app/src/main/res/xml/data_extraction_rules.xml',
+  );
+  _expect(
+    rules.existsSync() &&
+        rules.readAsStringSync().contains('<device-transfer>'),
+    name,
+    'res/xml/data_extraction_rules.xml must exclude device transfers',
   );
 }
 

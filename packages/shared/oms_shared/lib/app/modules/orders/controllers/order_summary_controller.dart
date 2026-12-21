@@ -1,21 +1,31 @@
-import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:getxify/getxify.dart';
+import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/values/app_config.dart';
+import '../../../core/values/storage.dart';
 import '../../../data/models/response/order_summary_model.dart';
+import '../../../data/models/response/user_profile.dart';
 import '../../../data/services/socket_db_service.dart';
+import '../../../data/services/storage_service.dart';
 import '../../home/controllers/home_controller.dart';
+import '../../../core/utils/helpers/log_helper.dart';
 
 class OrderSummaryController extends GetxController {
   final String _socketId = 'order_summary_socket';
-  final homeController = Get.find<HomeController>();
+  HomeController _homeController = Get.find<HomeController>();
+
+  /// Follows the live HomeController: logout deletes it and login puts a new
+  /// one, while this controller can outlive it.
+  HomeController get homeController =>
+      _homeController = HomeController.live ?? _homeController;
 
   // 🚀 States for Clean UI Management
   bool isLoading = true;
   bool hasError = false;
   String errorMessage = '';
   OrderSummaryData? orderSummaryData;
+  int _sessionGeneration = 0;
 
   @override
   void onInit() {
@@ -23,22 +33,47 @@ class OrderSummaryController extends GetxController {
     _connectToOrderSummarySocket();
   }
 
+  /// Logout / account switch: disconnect socket and drop the previous
+  /// account's order summary so the next account starts clean.
+  void clearForLogout() {
+    _sessionGeneration++;
+    orderSummaryData = null;
+    isLoading = false;
+    hasError = false;
+    errorMessage = '';
+    if (Get.isRegistered<WebSocketService>()) {
+      WebSocketService.instance.disconnect(_socketId);
+    }
+    update();
+  }
+
   @override
   void onClose() {
-    WebSocketService.instance.disconnect(_socketId);
+    _sessionGeneration++;
+    if (Get.isRegistered<WebSocketService>()) {
+      WebSocketService.instance.disconnect(_socketId);
+    }
     super.onClose();
   }
 
   Future<void> _connectToOrderSummarySocket() async {
+    final gen = _sessionGeneration;
     try {
       _setLoadingState();
 
       // 🚀 ডাইনামিক টোকেন এবং ইনভেস্টর কোড রিড করা
-      String token =
-          'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJ0b2tlbl90eXBlIjoiYWNjZXNzIiwiZXhwIjoxNzg3MjE5MTMxLCJpYXQiOjE3ODcxOTc1MzEsImp0aSI6ImRmYzdiZmU1MzY0OTQ2YzJiOGFhMWQxNWU5YmVkM2U1IiwidXNlcl9pZCI6Nn0.zRE8vxMFFtid72tszTqZ4QVASHkILsa_-1ormc3xCy8';
-      String investorCode = "311";
+      String token = await StorageService.read(StorageConstants.token) ?? '';
+      if (isClosed || gen != _sessionGeneration) return;
+      final code = summaryCodeFor(homeController.userInfo.userDetail);
 
-      if (token.isEmpty || investorCode.isEmpty) {
+      // TEMP (testing only, do not commit): full token. printLog masks JWTs,
+      // so debugPrint; kDebugMode keeps it out of release builds.
+      if (kDebugMode) {
+        debugPrint('order summary token: $token');
+        debugPrint('order summary code: $code');
+      }
+
+      if (token.isEmpty || code == null) {
         _setErrorState("Authentication failed. Please login again.");
         return;
       }
@@ -46,25 +81,53 @@ class OrderSummaryController extends GetxController {
       // সকেট কনফ্লিক্ট এড়াতে ইউনিক ID
       String individualId = const Uuid().v4();
       String url =
-          "${AppConfig.socketBaseUrl}order_summary/$investorCode/all/?token=$token&individual_id=$individualId";
+          "${AppConfig.socketBaseUrl}order_summary/$code/all/?token=$token&individual_id=$individualId";
+      printLog('order summary socket url: $url');
 
       await WebSocketService.instance.connect(
         socketId: _socketId,
         url: url,
-        onConnected: () => debugPrint("✅ Order Summary Socket Connected"),
+        urlBuilder: () async {
+          if (isClosed || gen != _sessionGeneration) return null;
+          final freshToken = await StorageService.read(StorageConstants.token);
+          if (freshToken == null || freshToken.toString().isEmpty) return null;
+          final activeCode = summaryCodeFor(homeController.userInfo.userDetail);
+          if (activeCode == null || activeCode != code) return null;
+          return "${AppConfig.socketBaseUrl}order_summary/$activeCode/all/?token=$freshToken&individual_id=$individualId";
+        },
+        onConnected: () => printLog("✅ Order Summary Socket Connected"),
         onDisconnected: () {
-          debugPrint("❌ Order Summary Socket Disconnected");
+          if (isClosed || gen != _sessionGeneration) return;
+          printLog("❌ Order Summary Socket Disconnected");
           _setErrorState("Connection lost. Trying to reconnect...");
         },
         onError: (error) {
-          debugPrint("🚨 Order Summary Error: $error");
+          if (isClosed || gen != _sessionGeneration) return;
+          printLog("🚨 Order Summary Error: $error");
           _setErrorState("Failed to connect to the live server.");
         },
-        onMessage: _parseSocketData,
+        onMessage: (message) {
+          if (isClosed || gen != _sessionGeneration) return;
+          _parseSocketData(message);
+        },
       );
     } catch (e) {
+      if (isClosed || gen != _sessionGeneration) return;
       _setErrorState("Something went wrong. Please try again.");
     }
+  }
+
+  /// Code in the order-summary socket path. An investor login (has an
+  /// investor code) gets its own summary; a trader login (no investor code)
+  /// gets its trader code, whose summary lists all of its clients
+  /// (`order_summary/BENTRDR001/all/` on UAT, 2026-12-06). Investors also
+  /// carry their dealer's trader code, so the investor code must win, or an
+  /// investor would see every client of that trader. Null = neither.
+  static String? summaryCodeFor(UserDetail? detail) {
+    final investorCode = detail?.investorCode?.trim() ?? '';
+    if (investorCode.isNotEmpty) return investorCode;
+    final traderCode = detail?.traderCode?.trim() ?? '';
+    return traderCode.isEmpty ? null : traderCode;
   }
 
   void _parseSocketData(String message) {
@@ -78,7 +141,7 @@ class OrderSummaryController extends GetxController {
       isLoading = false;
       update();
     } catch (e) {
-      debugPrint("JSON Parsing Error: $e");
+      printLog("JSON Parsing Error: $e");
     }
   }
 

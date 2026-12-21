@@ -53,6 +53,8 @@ void main() {
         'order_book_id',
         'board',
         'session',
+        'exchange',
+        'cse_trader_code',
         'category',
         'market_type',
         'group',
@@ -76,12 +78,28 @@ void main() {
     });
 
     test('never sends the replace-only ids', () {
-      final json = (buyLimit()
-            ..clientOrderId = 'CL-1'
-            ..orderId = 'OR-1')
-          .toJson();
+      final json =
+          (buyLimit()
+                ..clientOrderId = 'CL-1'
+                ..orderId = 'OR-1')
+              .toJson();
       expect(json.containsKey('orig_client_order_id'), isFalse);
       expect(json.containsKey('order_id'), isFalse);
+    });
+
+    test('exchange and CSE trader code, as the web trader sends them', () {
+      final dse = (buyLimit()..exchange = 'DSE').toJson();
+      expect(dse['exchange'], 'DSE');
+      expect(dse.containsKey('cse_trader_code'), isTrue);
+      expect(dse['cse_trader_code'], isNull);
+
+      final cse =
+          (buyLimit()
+                ..exchange = 'CSE'
+                ..cseTraderCode = 'CSE-TR9')
+              .toJsonReplaceOrder();
+      expect(cse['exchange'], 'CSE');
+      expect(cse['cse_trader_code'], 'CSE-TR9');
     });
 
     test('optional quantities go out as null, not 0', () {
@@ -110,10 +128,10 @@ void main() {
         ..orderId = 'OR-1';
       final replace = request.toJsonReplaceOrder();
       final order = request.toJson();
-      expect(
-        replace.keys.toSet().difference(order.keys.toSet()),
-        {'orig_client_order_id', 'order_id'},
-      );
+      expect(replace.keys.toSet().difference(order.keys.toSet()), {
+        'orig_client_order_id',
+        'order_id',
+      });
       for (final key in order.keys) {
         expect(replace[key], order[key], reason: key);
       }

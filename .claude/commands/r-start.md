@@ -1,6 +1,7 @@
 > ⚠️ PROJECT SCOPED: Read only from this project's .claude/ directory.
 
 Load full memory system:
+0. Two PCs: `git fetch` + `git status -sb` — if behind origin, tell the user and `git pull` first (see "Two PCs" in rules.md)
 1. CLAUDE.md (already loaded by Claude Code)
 2. .claude/memory/context.md
 3. .claude/memory/architecture.md

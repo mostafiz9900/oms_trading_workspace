@@ -1,12 +1,26 @@
-import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+import 'package:getxify/getxify.dart';
+
+import 'package:broker_config/broker_config.dart' show StockExchange;
 
 import '../../../core/utils/extensions/market_model_extensions.dart';
+import '../../../core/values/app_config.dart';
 import '../../../data/models/response/market_model.dart';
+import '../../../data/services/cse_market_service.dart';
+import '../../../data/services/exchange_service.dart';
 import '../../home/controllers/home_controller.dart';
 
 class WatchListController extends GetxController {
-  final HomeController homeCon = Get.find<HomeController>();
+  static final RegExp _filterValueSeparators = RegExp(r'[^a-z0-9]');
+  static const Duration searchDebounceDuration = Duration(milliseconds: 180);
+
+  HomeController _homeCon = Get.find<HomeController>();
+
+  /// Follows the live HomeController: logout deletes it and login puts a new
+  /// one, while this controller can outlive it.
+  HomeController get homeCon => _homeCon = HomeController.live ?? _homeCon;
 
   // --- UI State ---
   bool isGridView = false;
@@ -25,11 +39,38 @@ class WatchListController extends GetxController {
 
   List<MarketModel> filteredItems = [];
 
+  /// The CSE feed (separate from DSE), when this house has one.
+  CseMarketService? get _cse => Get.isRegistered<CseMarketService>()
+      ? Get.find<CseMarketService>()
+      : null;
+
+  /// A house on both exchanges with CSE selected: the list comes from the
+  /// CSE feed. Otherwise from HomeController's feed, as before.
+  bool get showsCse =>
+      AppConfig.hasBothExchanges &&
+      ExchangeService.currentFor(ExchangeScope.watchlist) == StockExchange.cse;
+
+  Worker? _cseWorker;
+  Worker? _exchangeWorker;
+  Timer? _searchDebounce;
+
   @override
   void onInit() {
     super.onInit();
     searchController.addListener(_onSearchChanged);
     _generateFilteredList();
+    if (Get.isRegistered<ExchangeService>()) {
+      _exchangeWorker = ever(
+        Get.find<ExchangeService>().selection(ExchangeScope.watchlist),
+        (_) => applyFilters(),
+      );
+    }
+    final cse = _cse;
+    if (cse != null) {
+      _cseWorker = ever<List<MarketModel>>(cse.quotes, (_) {
+        if (showsCse) applyFilters();
+      });
+    }
   }
 
   @override
@@ -43,8 +84,29 @@ class WatchListController extends GetxController {
     update(['watchListUI', 'marketList']);
   }
 
+  /// Resets search query and filter state when switching accounts or logging
+  /// out so the next user/guest starts with a clean Watchlist view.
+  void clearForLogout() {
+    _searchDebounce?.cancel();
+    _searchDebounce = null;
+    searchController.clear();
+    watchlistTextEditField.clear();
+    currentSearchQuery = '';
+    currentSortCategory = 'A-Z';
+    currentSortOrder = 'ASC';
+    selectSector = 'All';
+    selectedBoard = 'All';
+    selectedMarketType = 'All';
+    selectedShareType = 'All';
+    filteredItems = [];
+    update(['watchListUI', 'sectorSelection']);
+  }
+
   @override
   void onClose() {
+    _searchDebounce?.cancel();
+    _cseWorker?.dispose();
+    _exchangeWorker?.dispose();
     searchController.removeListener(_onSearchChanged);
     searchController.dispose();
     scrollController.dispose();
@@ -53,8 +115,17 @@ class WatchListController extends GetxController {
   }
 
   void _onSearchChanged() {
-    currentSearchQuery = searchController.text;
-    applyFilters();
+    final nextQuery = searchController.text;
+    if (nextQuery == currentSearchQuery) return;
+    currentSearchQuery = nextQuery;
+    _searchDebounce?.cancel();
+    if (nextQuery.isEmpty) {
+      applyFilters();
+      return;
+    }
+    _searchDebounce = Timer(searchDebounceDuration, () {
+      if (!isClosed) applyFilters();
+    });
   }
 
   void toggleListGrid() {
@@ -108,31 +179,44 @@ class WatchListController extends GetxController {
   }
 
   // --- Pure Data Processing Logic ---
+  List<MarketModel> get _sourceList {
+    if (showsCse) return _cse?.quotes ?? const [];
+    return homeCon.marketList.isNotEmpty
+        ? homeCon.marketList
+        : homeCon.marketListAll;
+  }
+
+  String _normalizeFilterValue(String? value) =>
+      (value ?? '').trim().toLowerCase().replaceAll(_filterValueSeparators, '');
+
+  bool _isSmallCapPublicQuote(MarketModel item) =>
+      _normalizeFilterValue(item.board) == 'smallcapboard' &&
+      _normalizeFilterValue(item.group) == 'spublic';
+
+  bool _isMainBoardPublicQuote(MarketModel item) =>
+      _normalizeFilterValue(item.board) == 'mainboard' &&
+      _normalizeFilterValue(item.group) == 'public';
+
   void _generateFilteredList() {
-    if (homeCon.marketList.isEmpty && homeCon.marketListAll.isEmpty) {
+    final sourceList = _sourceList;
+    if (sourceList.isEmpty) {
       isLoading = true;
       filteredItems = [];
       return;
     }
     isLoading = false;
-    List<MarketModel> sourceList = homeCon.marketList.isNotEmpty
-        ? homeCon.marketList
-        : homeCon.marketListAll;
 
-    // Main Board & PUBLIC Group Filter
+    // Keep only the public quote rows on the supported boards. The live DSE
+    // feed uses SPUBLIC for SME, while SBUYIN and SBLOCK are separate groups.
     List<MarketModel> results = sourceList
-        .where(
-          (m) =>
-              m.group == "PUBLIC" &&
-              (m.board == "Main Board" || m.board == "Small Cap Board"),
-        )
+        .where((m) => _isMainBoardPublicQuote(m) || _isSmallCapPublicQuote(m))
         .toList();
 
     if (selectedBoard != 'All') {
       if (selectedBoard == 'Main') {
-        results = results.where((m) => m.board == "Main Board").toList();
+        results = results.where(_isMainBoardPublicQuote).toList();
       } else if (selectedBoard == 'SME') {
-        results = results.where((m) => m.board == "Small Cap Board").toList();
+        results = results.where(_isSmallCapPublicQuote).toList();
       }
     }
 
@@ -140,10 +224,8 @@ class WatchListController extends GetxController {
       results = results
           .where(
             (m) =>
-                (m.marketType ?? "").toLowerCase() ==
-                    selectedMarketType.toLowerCase() ||
-                (m.group ?? "").toLowerCase() ==
-                    selectedMarketType.toLowerCase(),
+                _normalizeFilterValue(m.marketType) ==
+                _normalizeFilterValue(selectedMarketType),
           )
           .toList();
     }
@@ -152,8 +234,8 @@ class WatchListController extends GetxController {
       results = results
           .where(
             (m) =>
-                (m.shareType ?? "").toUpperCase() ==
-                selectedShareType.toUpperCase(),
+                _normalizeFilterValue(m.shareType) ==
+                _normalizeFilterValue(selectedShareType),
           )
           .toList();
     }
@@ -214,6 +296,11 @@ class WatchListController extends GetxController {
   }
 
   Future<void> refreshWatchList() async {
+    if (showsCse) {
+      _cse?.reconnect();
+      applyFilters();
+      return;
+    }
     await homeCon.refreshMarket();
     applyFilters();
   }

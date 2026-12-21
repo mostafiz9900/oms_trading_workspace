@@ -17,6 +17,7 @@ mixin HomeSocketMixin on HomeState {
     required String socketId,
     required String url,
     required Function(String) messageHandler,
+    FutureOr<String?> Function()? urlBuilder,
   }) {
     if (url.isEmpty || url == 'null') {
       printLog('URL not available for: $socketId');
@@ -33,6 +34,7 @@ mixin HomeSocketMixin on HomeState {
     _webSocketService.connect(
       socketId: socketId,
       url: url,
+      urlBuilder: urlBuilder,
       onMessage: (message) {
         _handleSocketMessage(socketId, message, messageHandler);
       },
@@ -70,7 +72,13 @@ mixin HomeSocketMixin on HomeState {
     printLog('✅ $socketId connected successfully');
 
     // অ্যাপ মিনিমাইজ করে আবার ওপেন করলে সকেট অটোমেটিক আগের আইটেমের ডেটা চাইবে
-    if (marketData.orderBook != null) {
+    // Not while Quote is re-selecting after a DSE/CSE switch: the old
+    // stock's id may be another stock on the new exchange.
+    // (While CSE is shown the stock is a CSE one; its depth is on the CSE
+    // depth socket, which re-subscribes by itself.)
+    if (marketData.orderBook != null &&
+        !_quoteReselectPending &&
+        !CseMarketService.isShown) {
       if (socketId == AppConfig.marketDepthSocketId) {
         printLog(
           '🔄 Auto Re-subscribing Market Depth for: ${marketData.orderBook}',
@@ -104,13 +112,17 @@ mixin HomeSocketMixin on HomeState {
 
   // Individual WebSocket initializations
   void _initializeMarketWebSocket() async {
-    printLog(AppConfig.marketUrl);
+    // DSE always when CSE has its own feed (also if the app starts on CSE).
+    final url = AppConfig.marketUrlFor(
+      _cseFeedApart ? StockExchange.dse : ExchangeService.current,
+    );
+    printLog(url);
     try {
       _resetMarketState();
       _initializeFilters();
       _initializeSocket(
         socketId: AppConfig.marketSocketId,
-        url: AppConfig.marketUrl,
+        url: url,
         messageHandler: _handleMarketMessage,
       );
     } catch (e) {
@@ -126,7 +138,10 @@ mixin HomeSocketMixin on HomeState {
   void _initializeMarketDepthWebSocket() {
     _initializeSocket(
       socketId: AppConfig.marketDepthSocketId,
-      url: AppConfig.marketDepthUrl,
+      // DSE always when CSE has its own feed (also if the app starts on CSE).
+      url: AppConfig.marketDepthUrlFor(
+        _cseFeedApart ? StockExchange.dse : ExchangeService.current,
+      ),
       messageHandler: _handleMarketDepthMessage,
     );
   }
@@ -134,7 +149,10 @@ mixin HomeSocketMixin on HomeState {
   void _initializeNewsTimeSalesWebSocket() {
     _initializeSocket(
       socketId: AppConfig.newsTimeSalesSocketId,
-      url: AppConfig.newsAndTimeAndSalesUrl,
+      // DSE always when CSE has its own feed (also if the app starts on CSE).
+      url: AppConfig.newsAndTimeAndSalesUrlFor(
+        _cseFeedApart ? StockExchange.dse : ExchangeService.current,
+      ),
       messageHandler: _handleNewsTimeSalesMessage,
     );
   }
@@ -142,46 +160,69 @@ mixin HomeSocketMixin on HomeState {
   //  ১. এই ফাংশনটি অ্যাপ ওপেন হওয়ার সাথে সাথেই কল হবে
   @override
   Future<void> _initializeOrderConfirmWebSocket() async {
+    final gen = _sessionGeneration;
     printLog('Initializing Order Confirm WebSocket...');
     var deviceId = await Helpers.getDeviceIdUuid();
     var boId = userInfo.userDetail?.boId;
     var token = await StorageService.read(StorageConstants.token);
+    if (isClosed || gen != _sessionGeneration) return;
 
-    if (boId == null || token == null) {
+    if (boId == null || boId.isEmpty || token == null) {
       printLog('❌ Cannot connect Order Confirm Socket: missing parameters');
       return;
     }
 
     final wsUrl =
         '${AppConfig.socketBaseUrl}order/$boId/?token=$token&individual_id=$deviceId';
-    printLog('Initializing Order Confirm Socket: $wsUrl');
+    debugLog(() => 'Initializing Order Confirm Socket: $wsUrl');
 
     //  আপনার কমন _initializeSocket ফাংশনটি ব্যবহার করা হলো
     _initializeSocket(
       socketId: AppConfig.orderConfirmSocketId,
       url: wsUrl,
+      urlBuilder: () async {
+        if (isClosed || gen != _sessionGeneration) return null;
+        final freshToken = await StorageService.read(StorageConstants.token);
+        final currentBoId = userInfo.userDetail?.boId;
+        if (freshToken == null || currentBoId == null || currentBoId.isEmpty) {
+          return null;
+        }
+        return '${AppConfig.socketBaseUrl}order/$currentBoId/?token=$freshToken&individual_id=$deviceId';
+      },
       messageHandler: _handleOrderConfirmMessage,
     );
   }
 
   @override
   Future<void> _initializeUserBalanceWebSocket() async {
+    final gen = _sessionGeneration;
     printLog('Initializing User Balance WebSocket...');
     var token = await StorageService.read(StorageConstants.token);
-    final boId = userInfo.userDetail?.investorCode;
+    if (isClosed || gen != _sessionGeneration) return;
+    final investorCode = userInfo.userDetail?.investorCode;
 
-    if (token == null || boId == null) {
+    if (token == null || investorCode == null || investorCode.isEmpty) {
       printLog('❌ Cannot connect balance socket. Missing token or boId');
       return;
     }
 
-    final url = '${AppConfig.socketBaseUrl}report_cash/$boId/?token=$token';
-    printLog('🔗 Initializing Balance Socket: $url');
+    final url =
+        '${AppConfig.socketBaseUrl}report_cash/$investorCode/?token=$token';
+    debugLog(() => '🔗 Initializing Balance Socket: $url');
 
     // 🚀 আপনার কমন _initializeSocket ফাংশনটি ব্যবহার করা হলো
     _initializeSocket(
       socketId: AppConfig.userBalanceSocketId,
       url: url,
+      urlBuilder: () async {
+        if (isClosed || gen != _sessionGeneration) return null;
+        final freshToken = await StorageService.read(StorageConstants.token);
+        final currentCode = userInfo.userDetail?.investorCode;
+        if (freshToken == null || currentCode == null || currentCode.isEmpty) {
+          return null;
+        }
+        return '${AppConfig.socketBaseUrl}report_cash/$currentCode/?token=$freshToken';
+      },
       messageHandler: _handleUserBalanceMessage,
     );
   }
@@ -228,8 +269,8 @@ mixin HomeSocketMixin on HomeState {
 
   // Public API
   @override
-  void sendMessage(String socketId, String message) {
-    _webSocketService.sendMessage(socketId, message);
+  bool sendMessage(String socketId, String message) {
+    return _webSocketService.sendMessage(socketId, message);
   }
 
   void reconnectSocket(String socketId) {}
@@ -256,6 +297,94 @@ mixin HomeSocketMixin on HomeState {
         );
       });
     }
+  }
+
+  /// Called when the user switches DSE/CSE.
+  ///
+  /// CSE in its own service (houses on both exchanges): the DSE feed, lists
+  /// and socket are kept as they are; screens redraw from the shown feed, so
+  /// DSE is back at once. Otherwise (one shared feed): order book ids can be
+  /// the same on both exchanges, so the old quotes are dropped and the feed
+  /// reconnects.
+  void reloadMarketForExchange() {
+    // Order history is scoped to the selected exchange. A symbol picked on
+    // CSE may not exist on DSE, so clear that filter when the exchange changes.
+    if (selectedInstrument != 'All') {
+      selectedInstrument = 'All';
+      update([AppConstants.orderList]);
+    }
+    // Switch made for a stock the user just picked: keep that pick.
+    final partOfPick = _switchIsPartOfPick();
+    if (!partOfPick) _resetQuoteForExchange();
+    if (_cseFeedApart) {
+      update([
+        'marketList',
+        'marquee',
+        'marketListByGainer',
+        'marketListByShareType',
+        'sectorListUpdate',
+        'sectorSummary',
+        'distributionChartUpdate',
+      ]);
+      _followStockDetailsFeeds();
+      // Quote/Trade use the same feed and selection. Other page scopes are
+      // intentionally independent and are not reset by this change.
+      if (!partOfPick) onShownFeedFlushed();
+      return;
+    }
+    marketService.clear();
+    // Sector, share-type and distribution figures (Market tab, sector
+    // details) are rebuilt from the new feed; until then show none rather
+    // than the old exchange's.
+    chartData = [];
+    chartDataShareType = [];
+    sectorSummaryList = [];
+    _refreshSectorSummaryAfterSwitch = true;
+    distributionCounts = [];
+    distributionTotal = 0;
+    distributionMaxCount = 0;
+    update([
+      'marketListByGainer',
+      'marketListByShareType',
+      'sectorListUpdate',
+      'sectorSummary',
+      'distributionChartUpdate',
+    ]);
+    // Every list built from the old feed (watchlist, quote lookup, sector
+    // charts, marquee) would otherwise keep the old exchange's
+    // prices until each stock ticks again.
+    marketListAll.clear();
+    marqueeList.clear();
+    _initializeMarketWebSocket();
+    _followStockDetailsFeeds();
+  }
+
+  /// Stock details (depth, time & sales) follow when the exchange has its
+  /// own feed; with the same URL the open connection is kept.
+  void _followStockDetailsFeeds() {
+    // CSE depth and time & sales have their own sockets (CseMarketService);
+    // the DSE ones stay.
+    if (_cseFeedApart) return;
+    _reconnectIfUrlChanged(
+      AppConfig.marketDepthSocketId,
+      AppConfig.marketDepthUrlFor(ExchangeService.current),
+      _initializeMarketDepthWebSocket,
+    );
+    _reconnectIfUrlChanged(
+      AppConfig.newsTimeSalesSocketId,
+      AppConfig.newsAndTimeAndSalesUrlFor(ExchangeService.current),
+      _initializeNewsTimeSalesWebSocket,
+    );
+  }
+
+  void _reconnectIfUrlChanged(
+    String socketId,
+    String url,
+    void Function() connect,
+  ) {
+    final current = _socketUrls[socketId];
+    if (current == null || current == url) return; // not opened yet / same
+    connect();
   }
 
   // Refresh methods for public use
@@ -340,6 +469,10 @@ mixin HomeSocketMixin on HomeState {
 
   void disconnect() {
     _disconnectAll();
+    // The CSE feed (own service) closes with the DSE sockets.
+    if (Get.isRegistered<CseMarketService>()) {
+      Get.find<CseMarketService>().suspend();
+    }
   }
 
   void initConnect() async {
@@ -350,5 +483,8 @@ mixin HomeSocketMixin on HomeState {
     );
     tooltipBehavior = TooltipBehavior(enable: true);
     _initializeAllWebSockets();
+    if (Get.isRegistered<CseMarketService>()) {
+      Get.find<CseMarketService>().resume();
+    }
   }
 }

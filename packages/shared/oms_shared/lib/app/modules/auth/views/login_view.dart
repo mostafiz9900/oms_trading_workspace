@@ -1,21 +1,28 @@
 import '../../../core/utils/extensions/app_context.dart';
 import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/utils/helpers/log_helper.dart';
+import '../../../core/values/app_config.dart';
 import '../../../core/values/assets.dart';
 import '../../../core/values/colors.dart';
 import '../../../core/values/dimens.dart';
 import '../../../core/values/space.dart';
+import '../../../data/services/session_cleanup.dart';
 import '../../../global_widgets/custom_button.dart';
 import '../../../global_widgets/custom_edit_text_form_field.dart';
+import '../../../core/values/biometric_config.dart';
 import '../controllers/auth_controller.dart';
-import '../../home/controllers/home_controller.dart';
+import '../controllers/biometric_controller.dart';
+import 'local_widgets/biometric_account_sheet.dart';
 import '../../../routes/app_routes.dart';
+
 import 'package:localization/localization.dart';
+
 import '/app/modules/onboarding/views/local_widgets/create_new_account.dart';
+
 import 'package:flutter/gestures.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:get/get.dart';
+import 'package:getxify/getxify.dart';
 
 import '../../../../generated/assets.dart';
 import 'send_otp_screen.dart';
@@ -39,24 +46,31 @@ class LoginView extends GetView<AuthController> {
                     //  App Logo Banner
                     SvgPicture.asset(
                       context.bannerLogo,
-                      width: Get.width * 0.8,
-                      height: Get.width * 0.20,
+                      width: Get.context!.width * 0.8,
+                      height: Get.context!.width * 0.20,
                       fit: BoxFit.contain,
                     ),
                     AppSpace.spaceH60,
-                    Text(AppTranslations.signIn.tr, style: Get.textTheme.titleLarge),
+                    Text(
+                      AppTranslations.signIn.tr,
+                      style: Get.context!.textTheme.titleLarge,
+                    ),
                     AppSpace.spaceH10,
                     Text(
                       AppTranslations.yourAssetsAtAGlanceKeepUp.tr,
                       textAlign: TextAlign.center,
-                      style: Get.textTheme.titleSmall!.copyWith(fontSize: 14),
+                      style: Get.context!.textTheme.titleSmall!.copyWith(
+                        fontSize: 14,
+                      ),
                     ),
                     AppSpace.spaceH30,
 
                     //  Investor ID / Gmail Field
                     CustomEditTextFormField(
                       controller: authCon.loginUserNameController,
-                      hintText: 'Investor ID or Gmail',
+                      hintText: AppConfig.houseId == "tkshares"
+                          ? 'IN_12345 or Gmail'
+                          : 'Investor ID or Gmail',
                       onChanged: (value) {},
                       keyboardType: TextInputType.emailAddress,
                       prefixIcon: AssetsConstants.userIconSvg,
@@ -84,11 +98,20 @@ class LoginView extends GetView<AuthController> {
                     CustomButton(
                       isLoading: authCon.isLoading,
                       onPressed: () {
-                        if (authCon.loginUserNameController.text.isEmpty) {
-                          Helpers.snackbarForErorr2(bodyText: 'Please enter investor ID Or Gmail');
-                        } else if (authCon.loginPasswordController.text.isEmpty) {
-                          Helpers.snackbarForErorr2(bodyText: 'Please enter password');
+                        if (authCon.loginUserNameController.text
+                            .trim()
+                            .isEmpty) {
+                          Helpers.snackbarForErorr2(
+                            bodyText: 'Please enter investor ID Or Gmail',
+                          );
+                        } else if (authCon.loginPasswordController.text
+                            .trim()
+                            .isEmpty) {
+                          Helpers.snackbarForErorr2(
+                            bodyText: 'Please enter password',
+                          );
                         } else {
+                          FocusManager.instance.primaryFocus?.unfocus();
                           authCon.login();
                         }
                       },
@@ -109,11 +132,12 @@ class LoginView extends GetView<AuthController> {
                             ),
                             Text(
                               "Remember Me",
-                              style: Get.textTheme.titleSmall!.copyWith(
-                                color: context.textColor,
-                                fontSize: AppDimens.fontSizeMedium,
-                                fontWeight: FontWeight.normal,
-                              ),
+                              style: Get.context!.textTheme.titleSmall!
+                                  .copyWith(
+                                    color: context.textColor,
+                                    fontSize: AppDimens.fontSizeMedium,
+                                    fontWeight: FontWeight.normal,
+                                  ),
                             ),
                           ],
                         ),
@@ -130,34 +154,48 @@ class LoginView extends GetView<AuthController> {
                     AppSpace.spaceH20,
 
                     //  Fingerprint / Biometric Login Button
-                    FingerprintButton(
-                      onPressed: () async {
-                        final success = await authCon.loginWithBiometric();
-                        printLog('success:: $success');
+                    if (BiometricConfig.secureMultiAccount)
+                      // Only when this phone can do it and has an account.
+                      GetBuilder<BiometricController>(
+                        tag: 'biometric_Con',
+                        builder: (bio) => bio.offersSecureLogin
+                            ? FingerprintButton(
+                                onPressed: () =>
+                                    authCon.startSecureBiometricLogin(
+                                      choose: BiometricAccountSheet.show,
+                                    ),
+                              )
+                            : const SizedBox.shrink(),
+                      )
+                    else
+                      FingerprintButton(
+                        onPressed: () async {
+                          final success = await authCon.loginWithBiometric();
+                          printLog('success:: $success');
 
-                        if (!success) {
-                          Helpers.snackbarForErorr2(bodyText: "Biometric login failed");
-                        }
-                      },
-                    ),
+                          if (!success) {
+                            Helpers.snackbarForErorr2(
+                              bodyText: "Biometric login failed",
+                            );
+                          }
+                        },
+                      ),
                     AppSpace.spaceH30,
 
                     //  Added Skip Option (Go directly to Home Page without login)
                     TextButton(
                       onPressed: () async {
-                        // ১. গেস্ট মোডে যাওয়ার আগে স্টোরেজ থেকে সমস্ত টোকেন ক্লিয়ার করুন
+                        // ১. গেস্ট মোডে যাওয়ার আগে স্টোরেজ ও কন্ট্রোলার থেকে আগের সেশন ক্লিয়ার করুন
+                        await SessionCleanup.clearSession();
+                        SessionCleanup.prepareForNewLogin();
 
-                        // ২. মেমোরিতে যদি পুরানো HomeController অ্যাক্টিভ থাকে, তবে তা জোরপূর্বক ডিলিট করে দিন
-                        if (Get.isRegistered<HomeController>()) {
-                          Get.delete<HomeController>(force: true);
-                        }
-
-                        // ৩. এরপর ফ্রেশভাবে হোম পেজে চলে যান
+                        // Clear the previous route stack; HomeBinding builds a
+                        // fresh guest HomeController.
                         Get.offAllNamed(Routes.HOME);
                       },
                       child: Text(
                         "Skip & Continue",
-                        style: Get.textTheme.bodyMedium?.copyWith(
+                        style: Get.context!.textTheme.bodyMedium?.copyWith(
                           color: context.buttonColor,
                           fontWeight: FontWeight.w600,
                           decoration: TextDecoration.underline,
@@ -193,14 +231,25 @@ class FingerprintButton extends StatelessWidget {
         decoration: BoxDecoration(
           color: context.tapBg,
           borderRadius: BorderRadius.circular(20),
-          boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4, offset: Offset(0, 2))],
+          boxShadow: const [
+            BoxShadow(
+              color: Colors.black26,
+              blurRadius: 4,
+              offset: Offset(0, 2),
+            ),
+          ],
         ),
         child: Center(
           child: SvgPicture.asset(
-            GetPlatform.isIOS ? Assets.svgImageFaceId : Assets.svgImageFingerScan,
+            GetPlatform.isIOS
+                ? Assets.svgImageFaceId
+                : Assets.svgImageFingerScan,
             width: 60,
             height: 60,
-            colorFilter: ColorFilter.mode(ColorConstants.secondaryColorLight, BlendMode.srcIn),
+            colorFilter: ColorFilter.mode(
+              ColorConstants.secondaryColorLight,
+              BlendMode.srcIn,
+            ),
           ),
         ),
       ),

@@ -1,6 +1,6 @@
 import 'package:oms_shared/app/data/models/response/user_balance.dart';
-import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:getxify/getxify.dart';
 
 // আপনার প্রোজেক্টের মডেল এবং অন্যান্য ইম্পোর্টগুলো এখানে ঠিকঠাক আছে কি না দেখে নিবেন
 import '../../../core/utils/helpers/app_helper.dart';
@@ -9,6 +9,7 @@ import '../../home/controllers/home_controller.dart';
 import '../../../data/models/request/withdraw_request.dart';
 import '../../../data/models/response/withdraw_model.dart';
 import '../../../core/utils/extensions/app_context.dart';
+import '../../auth/controllers/biometric_controller.dart';
 
 class WithdrawalRequestController extends GetxController {
   HomeController homeController = Get.find<HomeController>();
@@ -27,14 +28,18 @@ class WithdrawalRequestController extends GetxController {
   void onInit() {
     super.onInit();
     userBalance = homeController.userBalanceData;
-    printLog('withdrawal request : controller init: ${homeController.userInfo.toJson()}');
+    printLog(
+      'withdrawal request : controller init: ${homeController.userInfo.toJson()}',
+    );
     fetchWithdrawList();
   }
 
   @override
   void onClose() {
-    amountController.dispose();
-    narrationController.dispose();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      amountController.dispose();
+      narrationController.dispose();
+    });
     super.onClose();
   }
 
@@ -49,11 +54,16 @@ class WithdrawalRequestController extends GetxController {
     var investorCode = homeController.userInfo.userDetail?.investorCode;
 
     if (investorCode == null || investorCode.isEmpty) {
-      Helpers.snackbarForErorr2(titleText: "Error", bodyText: "Investor code not found. Please re-login.");
+      Helpers.snackbarForErorr2(
+        titleText: "Error",
+        bodyText: "Investor code not found. Please re-login.",
+      );
       return;
     }
     try {
-      final response = await homeController.homeRepository.getWithdrawList(investorCode);
+      final response = await homeController.homeRepository.getWithdrawList(
+        investorCode,
+      );
 
       if (response.data != null) {
         withdrawList = response.data!;
@@ -64,7 +74,10 @@ class WithdrawalRequestController extends GetxController {
         );
       }
     } catch (e) {
-      Helpers.snackbarForErorr2(titleText: "Exception", bodyText: "Something went wrong: ${e.toString()}");
+      Helpers.snackbarForErorr2(
+        titleText: "Exception",
+        bodyText: "Something went wrong: ${e.toString()}",
+      );
     } finally {
       isFetching = false;
       update(); // স্পিনার বন্ধ করে লিস্ট দেখানোর জন্য update()
@@ -75,12 +88,16 @@ class WithdrawalRequestController extends GetxController {
   // 🟢 2. Create Withdraw Request
   // ==========================================
   Future<void> submitWithdrawRequest(BuildContext context) async {
+    if (isSubmitting) return;
     // 1. Validation Check
     double enteredAmount = double.tryParse(amountController.text.trim()) ?? 0.0;
     double availableAmount = userBalance?.amount ?? 0.0;
 
     if (amountController.text.trim().isEmpty || enteredAmount <= 0) {
-      Helpers.snackbarForErorr2(titleText: "Validation Error", bodyText: "Please enter a valid withdraw amount.");
+      Helpers.snackbarForErorr2(
+        titleText: "Validation Error",
+        bodyText: "Please enter a valid withdraw amount.",
+      );
       return;
     }
 
@@ -104,29 +121,40 @@ class WithdrawalRequestController extends GetxController {
     var investorCode = homeController.userInfo.userDetail?.investorCode;
 
     if (investorCode == null || investorCode.isEmpty) {
-      Helpers.snackbarForErorr2(titleText: "Error", bodyText: "Investor code not found. Please re-login.");
+      Helpers.snackbarForErorr2(
+        titleText: "Error",
+        bodyText: "Investor code not found. Please re-login.",
+      );
       return;
     }
 
-    // 3. Internet & Duplicate Submission Check
-    if (!await checkInternet()) return;
-    if (isSubmitting) return;
-
+    // 3. Lock synchronously before any await so rapid double-taps cannot
+    // submit duplicate withdrawal requests.
     isSubmitting = true;
     update();
 
     try {
+      if (!await checkInternet()) return;
+      // Fingerprint before money leaves the account (not asked again within
+      // 5 minutes; phones without usable biometrics are not asked).
+      if (!await _confirmWithFingerprint()) return;
+
       // 4. Map Data to WithdrawRequest Model
       WithdrawRequest requestData = WithdrawRequest(
         investorCode: investorCode,
         withdrawRequest: amountController.text.trim(),
-        narration: narrationController.text.trim().isEmpty ? null : narrationController.text.trim(),
+        narration: narrationController.text.trim().isEmpty
+            ? null
+            : narrationController.text.trim(),
       );
 
       // 5. Call API
-      final response = await homeController.homeRepository.createWithdraw(requestData);
+      final response = await homeController.homeRepository.createWithdraw(
+        requestData,
+      );
 
       if (response.data != null) {
+        FocusManager.instance.primaryFocus?.unfocus();
         if (context.mounted) {
           Navigator.of(context).pop();
         }
@@ -145,11 +173,22 @@ class WithdrawalRequestController extends GetxController {
         );
       }
     } catch (e) {
-      Helpers.snackbarForErorr2(titleText: "Exception", bodyText: "Something went wrong: ${e.toString()}");
+      Helpers.snackbarForErorr2(
+        titleText: "Exception",
+        bodyText: "Something went wrong: ${e.toString()}",
+      );
     } finally {
       isSubmitting = false;
       update();
     }
+  }
+
+  Future<bool> _confirmWithFingerprint() async {
+    if (!Get.isRegistered<BiometricController>(tag: 'biometric_Con')) {
+      return true;
+    }
+    return Get.find<BiometricController>(tag: 'biometric_Con')
+        .confirmSensitive(reason: 'Confirm withdrawal request');
   }
 
   // ==========================================

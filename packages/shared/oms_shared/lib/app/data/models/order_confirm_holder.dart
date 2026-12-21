@@ -16,6 +16,8 @@ class OrderConfirmHolder {
   final String? validity;
   final String? minQty;
   final SideType2? sideType;
+  final String? exchange;
+  final String? session;
 
   OrderConfirmHolder({
     this.marketData,
@@ -31,5 +33,7 @@ class OrderConfirmHolder {
     this.validity,
     this.minQty,
     this.sideType,
+    this.exchange,
+    this.session,
   });
 }

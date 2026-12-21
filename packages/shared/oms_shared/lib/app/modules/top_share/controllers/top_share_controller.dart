@@ -1,8 +1,12 @@
-import 'package:get/get.dart';
+import 'dart:async';
+
+import 'package:getxify/getxify.dart';
 
 import '../../../core/utils/extensions/market_model_extensions.dart';
 import '../../../data/models/response/market_model.dart';
 import '../../../data/models/response/share_situation.dart';
+import '../../../data/services/cse_market_service.dart';
+import '../../../data/services/exchange_service.dart';
 import '../../../data/services/market_socket_service.dart';
 
 // আপনার MarketModelExtensions ইম্পোর্ট করে নিবেন
@@ -14,7 +18,26 @@ class TopShareController extends GetxController {
   List<ShareSituation> get shareSituationList => _shareSituationList;
 
   bool pageLoad = true;
-  List<MarketModel> get marketFeedList => marketService.marketFeedList;
+
+  /// Stocks of the selected exchange: the CSE feed (its own service) while
+  /// a house on both exchanges has CSE selected, else the DSE feed, as before.
+  List<MarketModel> get marketFeedList =>
+      CseMarketService.isShownFor(ExchangeScope.topShare)
+      ? _topShareRows(_cse?.quotes ?? const [])
+      : marketService.marketFeedList;
+
+  CseMarketService? get _cse => Get.isRegistered<CseMarketService>()
+      ? Get.find<CseMarketService>()
+      : null;
+
+  /// Same rows as the DSE feed keeps (MarketSocketService).
+  static List<MarketModel> _topShareRows(List<MarketModel> all) => all
+      .where(
+        (m) =>
+            (m.group == "PUBLIC" || m.group == "SPUBLIC") &&
+            (m.board == "Main Board" || m.board == "Small Cap Board"),
+      )
+      .toList();
 
   Worker? _debounceWorker;
 
@@ -66,11 +89,93 @@ class TopShareController extends GetxController {
 
     pageLoad = false;
     update();
+
+    // Top Share owns an independent exchange selection.
+    if (Get.isRegistered<ExchangeService>()) {
+      _exchangeWorker = ever(
+        Get.find<ExchangeService>().selection(ExchangeScope.topShare),
+        (_) => reloadForExchange(),
+      );
+      _feedWorker = ever<List<MarketModel>>(marketService.marketFeedList, (
+        feed,
+      ) {
+        if (!CseMarketService.isShownFor(ExchangeScope.topShare)) {
+          _onFeedAfterExchangeSwitch(feed);
+        }
+      });
+      final cse = _cse;
+      if (cse != null) {
+        _cseWorker = ever<List<MarketModel>>(cse.quotes, (_) => _onCseFeed());
+      }
+    }
+  }
+
+  Worker? _exchangeWorker;
+  Worker? _feedWorker;
+  Worker? _cseWorker;
+  Timer? _exchangeLoadTimeout;
+  bool _waitingForExchangeFeed = false;
+
+  /// How long the loader waits for the new exchange's feed before showing
+  /// the (empty) list.
+  static const exchangeLoadTimeout = Duration(seconds: 10);
+
+  /// Drops the old exchange's rows (order book ids can be the same on DSE
+  /// and CSE) and shows the loader until the new feed arrives. Filters and
+  /// sorting are kept; the sector is reset because each exchange has its own.
+  void reloadForExchange() {
+    marketFeedSortList.clear();
+    sortByCompanyTypeMenuList = ["All"];
+    activeSector = "All";
+    _waitingForExchangeFeed = true;
+    pageLoad = true;
+    _exchangeLoadTimeout?.cancel();
+    _exchangeLoadTimeout = Timer(exchangeLoadTimeout, () {
+      if (!_waitingForExchangeFeed) return;
+      _waitingForExchangeFeed = false;
+      pageLoad = false;
+      update();
+    });
+    update();
+    // The shown feed already has quotes (DSE is kept while on CSE): no wait.
+    if (marketFeedList.isNotEmpty) _onFeedAfterExchangeSwitch(marketFeedList);
+  }
+
+  /// CSE feed flushed: build the list after a switch, else refresh the rows
+  /// shown in place (as DSE rows are refreshed per tick).
+  void _onCseFeed() {
+    if (!CseMarketService.isShownFor(ExchangeScope.topShare)) return;
+    final rows = marketFeedList;
+    if (_waitingForExchangeFeed) {
+      _onFeedAfterExchangeSwitch(rows);
+      return;
+    }
+    final latest = {for (final m in rows) m.orderBook: m};
+    for (var i = 0; i < marketFeedSortList.length; i++) {
+      final row = marketFeedSortList[i];
+      final m = latest[row.orderBook];
+      if (m == null || identical(m, row)) continue;
+      marketFeedSortList[i] = m;
+      update(['${m.orderBook}']);
+    }
+  }
+
+  void _onFeedAfterExchangeSwitch(List<MarketModel> feed) {
+    if (!_waitingForExchangeFeed || feed.isEmpty) return;
+    _waitingForExchangeFeed = false;
+    _exchangeLoadTimeout?.cancel();
+    pageLoad = false;
+    setCompanySectorList();
+    applyAllFiltersAndSort();
   }
 
   @override
   void onClose() {
     _debounceWorker?.dispose();
+    _exchangeWorker?.dispose();
+    _feedWorker?.dispose();
+    _cseWorker?.dispose();
+    _exchangeLoadTimeout?.cancel();
     super.onClose();
   }
 
@@ -98,6 +203,8 @@ class TopShareController extends GetxController {
   // }
 
   void updateSingleRowFromService(MarketModel updatedModel) {
+    // DSE ticks; CSE rows are refreshed from the CSE feed (_onCseFeed).
+    if (CseMarketService.isShownFor(ExchangeScope.topShare)) return;
     int sortIndex = marketFeedSortList.indexWhere(
       (e) => e.orderBook == updatedModel.orderBook,
     );

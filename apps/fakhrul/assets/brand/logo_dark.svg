@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 601 200" width="601" height="200">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-80 0 761 200" width="761" height="200">
   <defs>
     <!-- Gold Gradient for Dark Background -->
     <linearGradient id="goldTextDark" x1="0%" y1="0%" x2="0%" y2="100%">
@@ -13,6 +13,6 @@
   </defs>
 
   <!-- Text Only Logo - Dark Theme -->
-  <text x="300.5" y="85" font-family="'Arial', Helvetica, sans-serif" font-weight="900" font-size="65" fill="url(#goldTextDark)" filter="url(#shadowDarkText)" text-anchor="middle" letter-spacing="2">FAKHRUL ISLAM</text>
-  <text x="300.5" y="165" font-family="'Arial', Helvetica, sans-serif" font-weight="900" font-size="65" fill="url(#goldTextDark)" filter="url(#shadowDarkText)" text-anchor="middle" letter-spacing="2">SECURITIES LTD.</text>
+  <text x="300.5" y="85" font-family="'Arial', Helvetica, sans-serif" font-weight="900" font-size="65" fill="url(#goldTextDark)" filter="url(#shadowDarkText)" text-anchor="middle" letter-spacing="2">Md. Fakhrul Islam</text>
+  <text x="300.5" y="165" font-family="'Arial', Helvetica, sans-serif" font-weight="900" font-size="65" fill="url(#goldTextDark)" filter="url(#shadowDarkText)" text-anchor="middle" letter-spacing="2">Securities Limited</text>
 </svg>

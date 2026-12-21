@@ -36,5 +36,12 @@ class UpdateThrottle {
     _lastRun = _now();
   }
 
+  /// Forgets the last run and drops any pending trailing run, so the next
+  /// [run] happens at once (e.g. after switching to another stock).
+  void clear() {
+    _trailing?.cancel();
+    _lastRun = null;
+  }
+
   void cancel() => _trailing?.cancel();
 }

@@ -1,13 +1,15 @@
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/values/colors.dart';
 import '../../../../data/models/response/market_model.dart';
+import '../../../../data/services/exchange_service.dart';
 import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
-import 'package:flutter/material.dart';
-import 'package:syncfusion_flutter_treemap/treemap.dart';
-import 'package:get/get.dart';
-import '../../../../global_widgets/loaders/market_map_loader.dart';
 
+import 'package:material_ui/material_ui.dart';
+import 'package:syncfusion_flutter_treemap/treemap.dart';
+import 'package:getxify/getxify.dart';
+
+import '../../../../global_widgets/loaders/market_map_loader.dart';
 
 class MarketMapWidget extends StatefulWidget {
   const MarketMapWidget({super.key});
@@ -17,7 +19,11 @@ class MarketMapWidget extends StatefulWidget {
 }
 
 class _MarketMapWidgetState extends State<MarketMapWidget> {
+  static const Duration _recomputeInterval = Duration(seconds: 2);
   String? _selectedSector;
+  List<MarketModel> _cachedAllSortedSource = const [];
+  Object? _cachedFeedIdentity;
+  DateTime? _lastSourceComputedAt;
 
   // =========================================================================
   // =========================================================================
@@ -35,7 +41,10 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
         if (s.isEmpty) return 0.0;
         final d = double.tryParse(s);
         if (d != null) return d;
-        final cleaned = RegExp(r'[^0-9\.\-]').allMatches(s).map((m) => m.group(0)).join();
+        final cleaned = RegExp(r'[^0-9\.\-]')
+            .allMatches(s)
+            .map((m) => m.group(0))
+            .join();
         final d2 = double.tryParse(cleaned);
         return d2 ?? 0.0;
       }
@@ -67,7 +76,9 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
     }
   }
 
-  List<MarketModel> _buildGroupedAndSortedSourceParsed(List<MarketModel> markets) {
+  List<MarketModel> _buildGroupedAndSortedSourceParsed(
+    List<MarketModel> markets,
+  ) {
     final Map<String, List<MarketModel>> groups = {};
     for (final m in markets) {
       final sec = (m.sector ?? 'Unknown').trim();
@@ -80,13 +91,15 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
     for (final entry in groups.entries) {
       final items = List<MarketModel>.from(entry.value);
       final Map<MarketModel, int> origIdx = {};
+      final Map<MarketModel, double> chgByModel = {};
       for (var i = 0; i < items.length; i++) {
         origIdx[items[i]] = i;
+        chgByModel[items[i]] = getChgSafe(items[i]);
       }
 
       items.sort((a, b) {
-        final double da = getChgSafe(a);
-        final double db = getChgSafe(b);
+        final double da = chgByModel[a] ?? 0.0;
+        final double db = chgByModel[b] ?? 0.0;
 
         final bool aPos = da > zeroTol;
         final bool bPos = db > zeroTol;
@@ -109,7 +122,8 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
   }
 
   Color sectorTileColor(double? sectorValue) {
-    final double c = sectorValue ?? 0.0;
+    final double rawValue = sectorValue ?? 0.0;
+    final double c = rawValue.isFinite ? rawValue : 0.0;
     if (c > 0.005) {
       return ColorConstants.forestGreen;
     } else if (c < -0.005) {
@@ -120,6 +134,7 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
   }
 
   String formatChgText(double changeVal) {
+    if (!changeVal.isFinite) changeVal = 0.0;
     if (changeVal.abs() < 0.005) {
       return '0.00%';
     }
@@ -135,25 +150,47 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
   Widget build(BuildContext context) {
     final double screenWidth = MediaQuery.sizeOf(context).width;
     final double screenHeight = MediaQuery.sizeOf(context).height;
-    final double responsiveHeight = (screenHeight * 0.65).clamp(400.0, 800.0);
+    final double responsiveHeight = screenHeight.isFinite
+        ? (screenHeight * 0.65).clamp(400.0, 800.0).toDouble()
+        : 400.0;
 
     return VisibleGetBuilder<HomeController>(
       id: 'marketList',
       builder: (homeController) {
-        if (!homeController.marketList.isNotEmpty || homeController.marketList.length < 20) {
+        final feed = homeController.marketOverviewFeed;
+        if (feed.quotes.length < 20) {
+          _cachedAllSortedSource = const [];
+          _lastSourceComputedAt = null;
           return MarketMapLoader(height: responsiveHeight);
         }
-        final visibleList = homeController.marketList
-            .where((m) => m.group == "PUBLIC" && m.board == "Main Board")
-            .toList();
-        if (visibleList.isEmpty) {
-          return MarketMapLoader(height: responsiveHeight);
+        final now = DateTime.now();
+        final shouldRecompute =
+            _cachedAllSortedSource.isEmpty ||
+            !identical(_cachedFeedIdentity, feed) ||
+            _lastSourceComputedAt == null ||
+            now.difference(_lastSourceComputedAt!) >= _recomputeInterval;
+        if (shouldRecompute) {
+          final visibleList = feed.quotes
+              .where((m) => m.group == "PUBLIC" && m.board == "Main Board")
+              .toList();
+          if (visibleList.isEmpty) {
+            return MarketMapLoader(height: responsiveHeight);
+          }
+          _cachedAllSortedSource = _buildGroupedAndSortedSourceParsed(
+            visibleList,
+          );
+          _cachedFeedIdentity = feed;
+          _lastSourceComputedAt = now;
         }
-        final List<MarketModel> allSortedSource = _buildGroupedAndSortedSourceParsed(visibleList);
+        final List<MarketModel> allSortedSource = _cachedAllSortedSource;
 
         final List<MarketModel> displayedSource = _selectedSector == null
             ? allSortedSource
-            : allSortedSource.where((m) => (m.sector ?? 'Unknown').trim() == _selectedSector).toList();
+            : allSortedSource
+                  .where(
+                    (m) => (m.sector ?? 'Unknown').trim() == _selectedSector,
+                  )
+                  .toList();
 
         if (displayedSource.isEmpty) {
           return SizedBox(
@@ -162,7 +199,10 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
             child: Center(
               child: Text(
                 'No data available for this sector',
-                style: TextStyle(color: context.textColor.withAlpha(179), fontSize: 14),
+                style: TextStyle(
+                  color: context.textColor.withAlpha(179),
+                  fontSize: 14,
+                ),
               ),
             ),
           );
@@ -190,19 +230,33 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
           if (turnover > maxTurnover) maxTurnover = turnover;
         }
 
-        final double minWeight = maxTurnover * 0.01;
+        // Normalize the weights before passing them to Syncfusion. Its squarified
+        // layout computes tile areas from their sum; very large market values can
+        // otherwise overflow intermediate calculations and produce NaN geometry.
+        final double safeMaxTurnover = maxTurnover.isFinite && maxTurnover > 0
+            ? maxTurnover
+            : 1.0;
         for (int i = 0; i < itemWeights.length; i++) {
-          if (itemWeights[i] < minWeight) {
-            itemWeights[i] = minWeight;
-          }
+          final double normalized = itemWeights[i] / safeMaxTurnover;
+          itemWeights[i] = normalized.isFinite && normalized > 0
+              ? normalized.clamp(0.01, 1.0).toDouble()
+              : 0.01;
         }
 
         final bool isZoomed = _selectedSector != null;
 
-        return Container(
-          constraints: BoxConstraints(minHeight: responsiveHeight, maxHeight: responsiveHeight, maxWidth: screenWidth),
-          margin: const EdgeInsets.symmetric(vertical: 4),
-          decoration: BoxDecoration(color: Get.theme.scaffoldBackgroundColor, borderRadius: BorderRadius.circular(0)),
+        return RepaintBoundary(
+          child: Container(
+            constraints: BoxConstraints(
+              minHeight: responsiveHeight,
+              maxHeight: responsiveHeight,
+              maxWidth: screenWidth,
+            ),
+            margin: const EdgeInsets.symmetric(vertical: 4),
+            decoration: BoxDecoration(
+              color: Theme.of(context).scaffoldBackgroundColor,
+              borderRadius: BorderRadius.circular(0),
+            ),
           child: Column(
             children: [
               // --- 1. Header Area ---
@@ -210,9 +264,7 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                 height: 38,
                 child: Container(
                   padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(
-                    color: context.tapBg,
-                  ),
+                  decoration: BoxDecoration(color: context.tapBg),
                   child: Row(
                     children: [
                       if (isZoomed)
@@ -223,19 +275,33 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                             });
                           },
                           child: Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
                             decoration: BoxDecoration(
                               color: Get.theme.scaffoldBackgroundColor,
-                              border: Border.all(color: context.borderSideColor.withAlpha(128), width: 1.0),
+                              border: Border.all(
+                                color: context.borderSideColor.withAlpha(128),
+                                width: 1.0,
+                              ),
                             ),
                             child: Row(
                               mainAxisSize: MainAxisSize.min,
                               children: [
-                                Icon(Icons.arrow_back_ios_new_rounded, color: context.textColor, size: 12),
+                                Icon(
+                                  Icons.arrow_back_ios_new_rounded,
+                                  color: context.textColor,
+                                  size: 12,
+                                ),
                                 const SizedBox(width: 4),
                                 Text(
                                   'Back',
-                                  style: TextStyle(color: context.textColor, fontSize: 12, fontWeight: FontWeight.bold),
+                                  style: TextStyle(
+                                    color: context.textColor,
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.bold,
+                                  ),
                                 ),
                               ],
                             ),
@@ -245,7 +311,7 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                       Expanded(
                         child: Text(
                           isZoomed ? _selectedSector! : "Market Map Overview",
-                          style: Get.textTheme.titleMedium?.copyWith(
+                          style: Get.context!.textTheme.titleMedium?.copyWith(
                             fontSize: 14,
                             fontWeight: FontWeight.bold,
                             color: context.textColor,
@@ -256,7 +322,11 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                       if (!isZoomed)
                         Row(
                           children: [
-                            Icon(Icons.touch_app_rounded, size: 12, color: context.textColor.withAlpha(153)),
+                            Icon(
+                              Icons.touch_app_rounded,
+                              size: 12,
+                              color: context.textColor.withAlpha(153),
+                            ),
                             const SizedBox(width: 4),
                             Text(
                               "Tap to zoom",
@@ -285,7 +355,9 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                     }
 
                     return ClipRRect(
-                      borderRadius: const BorderRadius.vertical(bottom: Radius.circular(6)),
+                      borderRadius: const BorderRadius.vertical(
+                        bottom: Radius.circular(6),
+                      ),
                       child: SfTreemap(
                         key: ValueKey(_selectedSector ?? 'ALL'),
                         dataCount: displayedSource.length,
@@ -299,47 +371,64 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                           // 🚀 Level 0: Sector Titles
                           if (!isZoomed)
                             TreemapLevel(
-                              groupMapper: (int index) => (displayedSource[index].sector ?? 'Unknown'),
+                              groupMapper: (int index) =>
+                                  (displayedSource[index].sector ?? 'Unknown'),
                               padding: EdgeInsets.zero,
-                              color: const Color(0xFF141414), // 🚀 অরিজিনাল ডার্ক কালার ফিরে এসেছে
-                              labelBuilder: (BuildContext context, TreemapTile tile) {
-                                return IgnorePointer(
-                                  child: Container(
-                                    alignment: Alignment.centerLeft, // 🚀 টাইটেল একদম Left-Center ফিক্সড
-                                    padding: const EdgeInsets.symmetric(horizontal: 4.0),
-                                    child: FittedBox(
-                                      fit: BoxFit.scaleDown, // 🚀 সাইজের সাথে রেস্পন্সিভ হয়ে ছোট হবে
-                                      alignment: Alignment.centerLeft,
-                                      child: Text(
-                                        tile.group.toUpperCase(),
-                                        style: const TextStyle(
-                                          color: Colors.white, // অরিজিনাল হোয়াইট টেক্সট
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.bold,
+                              color: const Color(
+                                0xFF141414,
+                              ), // 🚀 অরিজিনাল ডার্ক কালার ফিরে এসেছে
+                              labelBuilder:
+                                  (BuildContext context, TreemapTile tile) {
+                                    // Bound the label area so it cannot consume the
+                                    // sector tile and leave no room for child tiles.
+                                    return SizedBox(
+                                      height: 12,
+                                      child: IgnorePointer(
+                                        child: Container(
+                                          alignment: Alignment.centerLeft,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 2.0,
+                                          ),
+                                          child: FittedBox(
+                                            fit: BoxFit.scaleDown,
+                                            alignment: Alignment.centerLeft,
+                                            child: Text(
+                                              tile.group.toUpperCase(),
+                                              maxLines: 1,
+                                              style: const TextStyle(
+                                                color: Colors.white,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
                                         ),
                                       ),
-                                    ),
-                                  ),
-                                );
-                              },
+                                    );
+                                  },
                             ),
 
                           // 🚀 Level 1: Child Tiles
                           TreemapLevel(
                             groupMapper: (int index) {
                               final m = displayedSource[index];
-                              return (m.shortName?.isNotEmpty == true ? m.shortName : (m.ticker ?? 'N/A'))!;
+                              return (m.shortName?.isNotEmpty == true
+                                  ? m.shortName
+                                  : (m.ticker ?? 'N/A'))!;
                             },
                             padding: EdgeInsets.zero,
                             itemBuilder: (BuildContext context, TreemapTile tile) {
                               final idx = tile.indices[0];
                               final model = displayedSource[idx];
-                              final Color tileBgColor = sectorTileColor(model.chg);
+                              final Color tileBgColor = sectorTileColor(
+                                model.chg,
+                              );
 
-                              final String title = model.shortName?.isNotEmpty == true
+                              final String title =
+                                  model.shortName?.isNotEmpty == true
                                   ? model.shortName!
                                   : (model.ticker ?? 'N/A');
-                              final double changeVal = model.chg ?? 0.0;
+                              final double changeVal = getChgSafe(model);
                               final String chgStr = formatChgText(changeVal);
 
                               return GestureDetector(
@@ -349,23 +438,37 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                                       _selectedSector = model.sector;
                                     });
                                   } else {
-                                    homeController.goBottomNabBarPage(1, model.orderBook!);
-                                    homeController.loadComanyDividentEPS('${model.shortName}');
+                                    homeController.goBottomNabBarPage(
+                                      1,
+                                      model.orderBook!,
+                                      sourceScope: ExchangeScope.market,
+                                      selectedMarket: model,
+                                    );
+                                    homeController.loadComanyDividentEPS(
+                                      '${model.shortName}',
+                                    );
                                   }
                                 },
                                 child: Container(
                                   decoration: BoxDecoration(
                                     color: tileBgColor,
-                                    border: Border.all(color: Colors.black, width: 0.5), // Custom Border
+                                    border: Border.all(
+                                      color: Colors.black,
+                                      width: 0.5,
+                                    ), // Custom Border
                                   ),
                                   child: LayoutBuilder(
                                     builder: (context, tileConstraints) {
-                                      if (tileConstraints.maxWidth < 15 || tileConstraints.maxHeight < 15) {
+                                      if (tileConstraints.maxWidth < 15 ||
+                                          tileConstraints.maxHeight < 15) {
                                         return const SizedBox.shrink();
                                       }
 
                                       return Padding(
-                                        padding: const EdgeInsets.symmetric(horizontal: 2.0, vertical: 2.0),
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 2.0,
+                                          vertical: 2.0,
+                                        ),
                                         child: Align(
                                           alignment: Alignment.center,
                                           child: FittedBox(
@@ -373,25 +476,43 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                                             alignment: Alignment.center,
                                             child: Column(
                                               mainAxisSize: MainAxisSize.min,
-                                              mainAxisAlignment: MainAxisAlignment.center,
+                                              mainAxisAlignment:
+                                                  MainAxisAlignment.center,
                                               children: [
                                                 Text(
                                                   title,
                                                   style: TextStyle(
                                                     color: Colors.white,
                                                     fontWeight: FontWeight.bold,
-                                                    fontSize: isZoomed ? 14 : 11,
+                                                    fontSize: isZoomed
+                                                        ? 14
+                                                        : (tileConstraints.maxWidth <
+                                                                      55 ||
+                                                                  tileConstraints
+                                                                          .maxHeight <
+                                                                      35
+                                                              ? 8
+                                                              : 11),
                                                   ),
                                                 ),
-                                                if (isZoomed || tileConstraints.maxHeight > 25)
+                                                if (isZoomed ||
+                                                    tileConstraints.maxHeight >
+                                                        25)
                                                   Padding(
-                                                    padding: const EdgeInsets.only(top: 2.0),
+                                                    padding:
+                                                        const EdgeInsets.only(
+                                                          top: 2.0,
+                                                        ),
                                                     child: Text(
                                                       chgStr,
                                                       style: TextStyle(
-                                                        color: Colors.white.withAlpha(242),
-                                                        fontSize: isZoomed ? 12 : 9.5,
-                                                        fontWeight: FontWeight.w600,
+                                                        color: Colors.white
+                                                            .withAlpha(242),
+                                                        fontSize: isZoomed
+                                                            ? 12
+                                                            : 9.5,
+                                                        fontWeight:
+                                                            FontWeight.w600,
                                                       ),
                                                     ),
                                                   ),
@@ -407,7 +528,9 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                             },
                           ),
                         ],
-                        tooltipSettings: const TreemapTooltipSettings(color: Color(0xFF1E1E1E)),
+                        tooltipSettings: const TreemapTooltipSettings(
+                          color: Color(0xFF1E1E1E),
+                        ),
                       ),
                     );
                   },
@@ -415,6 +538,7 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
               ),
             ],
           ),
+        ),
         );
       },
     );

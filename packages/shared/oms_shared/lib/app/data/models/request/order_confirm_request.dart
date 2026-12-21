@@ -4,6 +4,8 @@
 
 import 'dart:convert';
 
+import '../market_identifier.dart';
+
 OrderConfirmRequest orderConfirmRequestFromJson(String str) =>
     OrderConfirmRequest.fromJson(json.decode(str));
 
@@ -28,9 +30,15 @@ class OrderConfirmRequest {
   String? isin;
   String? assetClass;
   String? securityCode;
-  int? orderBookId;
+  MarketIdentifier? orderBookId;
   String? board;
   String? session;
+
+  /// `DSE` / `CSE`: the order socket trades both exchanges.
+  String? exchange;
+
+  /// The user's CSE trader code on CSE orders, null on DSE.
+  String? cseTraderCode;
   String? category;
   String? marketType;
   String? group;
@@ -38,6 +46,18 @@ class OrderConfirmRequest {
   int? displayQty;
   String? execInst;
   int? minQty;
+
+  /// CSE market IDs keep their prefixed string in app state, but the order
+  /// gateway accepts only the integer form. DSE identifiers pass unchanged.
+  MarketIdentifier? get _orderBookIdForPayload {
+    final id = orderBookId;
+    if (exchange?.toUpperCase() != 'CSE') return id;
+    final numericId = cseOrderBookIdToInt(id);
+    if (numericId == null) {
+      throw FormatException('Invalid CSE order book ID: $id');
+    }
+    return numericId;
+  }
 
   OrderConfirmRequest({
     this.action,
@@ -60,6 +80,8 @@ class OrderConfirmRequest {
     this.orderBookId,
     this.board,
     this.session,
+    this.exchange,
+    this.cseTraderCode,
     this.category,
     this.marketType,
     this.group,
@@ -87,9 +109,11 @@ class OrderConfirmRequest {
       isin: json['isin'],
       assetClass: json['asset_class'],
       securityCode: json['security_code'],
-      orderBookId: json['order_book_id'],
+      orderBookId: marketIdentifierFromJson(json['order_book_id']),
       board: json['board'],
       session: json['session'],
+      exchange: json['exchange'],
+      cseTraderCode: json['cse_trader_code'],
       category: json['category'],
       marketType: json['market_type'],
       group: json['group'],
@@ -116,9 +140,11 @@ class OrderConfirmRequest {
     'isin': isin,
     'asset_class': assetClass,
     'security_code': securityCode,
-    'order_book_id': orderBookId,
+    'order_book_id': _orderBookIdForPayload,
     'board': board,
     'session': session,
+    'exchange': exchange,
+    'cse_trader_code': cseTraderCode,
     'category': category,
     'market_type': marketType,
     'group': group,
@@ -145,9 +171,11 @@ class OrderConfirmRequest {
     'isin': isin,
     'asset_class': assetClass,
     'security_code': securityCode,
-    'order_book_id': orderBookId,
+    'order_book_id': _orderBookIdForPayload,
     'board': board,
     'session': session,
+    'exchange': exchange,
+    'cse_trader_code': cseTraderCode,
     'category': category,
     'market_type': marketType,
     'group': group,

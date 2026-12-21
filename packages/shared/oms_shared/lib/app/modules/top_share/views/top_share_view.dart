@@ -8,10 +8,12 @@ import '../../../global_widgets/custom_app_bar.dart';
 import '../../../global_widgets/shared_market_components.dart';
 import '../../home/controllers/home_controller.dart';
 
-import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:getxify/getxify.dart';
 
 import '../../../global_widgets/appbar_right_search_tap.dart';
+import '../../../global_widgets/exchange/exchange_switcher.dart';
+import '../../../data/services/exchange_service.dart';
 import '../controllers/top_share_controller.dart';
 import '../../../global_widgets/loaders/watchlist_loader.dart';
 
@@ -27,7 +29,14 @@ class TopShareView extends GetView<TopShareController> {
         titleText: 'Top Shares',
         isBackButtonIcon: true,
         backButtonOnClick: () => Get.back(),
-        right: AppbarRightSearchTapWidget(shouldPop: true),
+        right: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            // DSE | CSE; shows only for houses on both exchanges.
+            const ExchangeSwitcher(scope: ExchangeScope.topShare),
+            AppbarRightSearchTapWidget(shouldPop: true),
+          ],
+        ),
       ),
       body: GetBuilder<TopShareController>(
         builder: (topShareCon) {
@@ -77,34 +86,43 @@ class TopShareView extends GetView<TopShareController> {
                           initialModel,
                         );
 
+                        final durationKey = controller
+                            .mapDurationToExtensionFormat(
+                              controller.activeDurationFilter,
+                            );
+
                         return SharedMarketListItem(
                           model: latestModel,
                           index: index,
                           viewMode: controller.currentViewMode,
-                          //  2. Controller theke public function call kora holo
+                          customAbsoluteChange: latestModel
+                              .getAbsoluteChangeByDuration(durationKey),
                           customPercentChange: latestModel.getChangeByDuration(
-                            controller.mapDurationToExtensionFormat(
-                              controller.activeDurationFilter,
-                            ),
+                            durationKey,
                           ),
                           onTap: () {
-                            // print("Top Share Tapped: ${latestModel.toJson()} ");
-                            Get.find<HomeController>().goBottomNabBarPage(
+                            final homeCon = Get.find<HomeController>();
+                            Get.back();
+                            homeCon.goBottomNabBarPage(
                               1,
                               latestModel.orderBook!,
+                              sourceScope: ExchangeScope.topShare,
+                              selectedMarket: latestModel,
                             );
-                            Get.find<HomeController>().loadComanyDividentEPS(
+                            homeCon.loadComanyDividentEPS(
                               '${latestModel.shortName}',
                             );
-                            Get.back();
                           },
-                          onLongPress: () {
-                            MarketDialogHelper.showBuySellDialog(
-                              context: context,
-                              orderBookId: latestModel.orderBook!,
-                              shortName: latestModel.shortName ?? "",
-                            );
-                          },
+                          // Long-press Buy/Sell dialog turned off (2026-12-14); swipe and Trade stay.
+                          // onLongPress: () {
+                          //   MarketDialogHelper.showBuySellDialog(
+                          //     context: context,
+                          //     orderBookId: latestModel.orderBook!,
+                          //     shortName: latestModel.shortName ?? "",
+                          //     sourceScope: ExchangeScope.topShare,
+                          //     selectedMarket: latestModel,
+                          //   );
+                          // },
                           onFavoriteTap: () {
                             MarketDialogHelper.showFavouriteBottomSheet(
                               context,
@@ -287,7 +305,7 @@ class _CustomShareFilterWidget extends StatelessWidget {
               onTap: () {
                 Helpers.openDropdownShare(
                   context,
-                  height: Get.height * 0.6,
+                  height: Get.context!.height * 0.6,
                   title: "Sector",
                   menuLists: topShareCon.sortByCompanyTypeMenuList,
                   selectedValue: topShareCon.activeSector,
@@ -362,7 +380,7 @@ class _CustomChip extends StatelessWidget {
         children: [
           Text(
             name,
-            style: Get.textTheme.bodyMedium?.copyWith(
+            style: Get.context!.textTheme.bodyMedium?.copyWith(
               color: context.buttonColor,
               height: 1.1,
             ),
