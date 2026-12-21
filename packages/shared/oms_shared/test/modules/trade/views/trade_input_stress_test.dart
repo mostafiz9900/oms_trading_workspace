@@ -103,10 +103,18 @@ void main() {
       ),
     );
     await tester.pump(const Duration(milliseconds: 1));
-    addTearDown(() async {
-      await tester.pumpWidget(const SizedBox.shrink());
-      await tester.pump(const Duration(milliseconds: 1));
-    });
+  }
+
+  /// Drains any GetX snackbar opened during blind stress taps (e.g. a tap on
+  /// `+100` landing on the sticky `TradeOrderBar` under the fake keyboard)
+  /// BEFORE `testWidgets` unmounts `GetMaterialApp`/`OverlayState`, preventing
+  /// leaked `AnimationController` tickers from breaking subsequent tests.
+  Future<void> drainSnackbars(WidgetTester tester) async {
+    FocusManager.instance.primaryFocus?.unfocus();
+    Get.closeAllSnackbars();
+    await tester.pump(const Duration(milliseconds: 100));
+    Get.closeAllSnackbars();
+    await tester.pumpAndSettle();
   }
 
   void keyboard(WidgetTester tester, bool open) {
@@ -171,6 +179,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull, reason: 'round $round');
     }
+    await drainSnackbars(tester);
     semantics.dispose();
   });
 
@@ -221,6 +230,7 @@ void main() {
       await tester.pump(const Duration(milliseconds: 100));
       expect(tester.takeException(), isNull, reason: 'round $round');
     }
+    await drainSnackbars(tester);
     semantics.dispose();
   });
 }
