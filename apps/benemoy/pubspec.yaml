@@ -1,6 +1,6 @@
 name: benemoy
 description: Benemoy live trading application.
-version: 1.0.39+39
+version: 1.0.41+41
 publish_to: none
 
 environment:
