@@ -1,8 +1,9 @@
 import 'package:dropdown_button2/dropdown_button2.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:flutter_svg/svg.dart';
-import 'package:get/get.dart';
+import 'package:getxify/getxify.dart';
+
 import '../../../core/utils/extensions/app_context.dart';
 import '../../../core/utils/extensions/market_model_extensions.dart';
 import '../../../core/utils/helpers/formatter_helper.dart';
@@ -16,6 +17,8 @@ import '../controllers/global_search_controller.dart';
 import '../../home/controllers/home_controller.dart';
 import '../../top_share/views/live_value_blinker.dart';
 import '../../../global_widgets/loaders/watchlist_loader.dart';
+import '../../../global_widgets/exchange/exchange_switcher.dart';
+import '../../../data/services/exchange_service.dart';
 
 class GlobalSearchScreen extends HookWidget {
   const GlobalSearchScreen({super.key});
@@ -33,73 +36,99 @@ class GlobalSearchScreen extends HookWidget {
       id: id,
       builder: (ctrl) {
         final isDark = ctx.isDark;
-
-        return DropdownButtonHideUnderline(
-          child: DropdownButton2<String>(
-            customButton: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-              decoration: BoxDecoration(
-                color: isDark ? Colors.white.withAlpha(13) : Colors.grey.shade100,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: isDark ? Colors.white.withAlpha(20) : Colors.grey.shade200, width: 1),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Text(
-                    currentValue,
-                    style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: ctx.textColor),
-                  ),
-                  const SizedBox(width: 2),
-                  Icon(Icons.keyboard_arrow_down_rounded, size: 16, color: Colors.grey[600]),
-                ],
+        return DropdownButton2<String>(
+          underline: const SizedBox.shrink(),
+          customButton: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: isDark ? Colors.white.withAlpha(13) : Colors.grey.shade100,
+              borderRadius: BorderRadius.circular(8),
+              border: Border.all(
+                color: isDark
+                    ? Colors.white.withAlpha(20)
+                    : Colors.grey.shade200,
+                width: 1,
               ),
             ),
-            items: items.map((item) {
-              final isSelected = currentValue == item;
-              final isLast = item == items.last;
-              return DropdownItem<String>(
-                value: item,
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    border: isLast
-                        ? null
-                        : Border(
-                            bottom: BorderSide(color: isDark ? Colors.white.withAlpha(13) : Colors.grey.shade200),
-                          ),
-                  ),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      Text(
-                        item,
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: isSelected ? Colors.blueAccent : ctx.textColor,
-                          fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
-                        ),
-                      ),
-                      if (isSelected) const Icon(Icons.check_rounded, color: Colors.blueAccent, size: 16),
-                    ],
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  currentValue,
+                  style: TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                    color: ctx.textColor,
                   ),
                 ),
-              );
-            }).toList(),
-            onChanged: (value) {
-              if (value != null) onSelected(value);
-            },
-            dropdownStyleData: DropdownStyleData(
-              width: widthDropdown,
-              padding: EdgeInsets.zero,
-              offset: const Offset(0, -4),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(10),
-                color: ctx.cardColor,
-                boxShadow: [
-                  BoxShadow(color: Colors.black.withAlpha(26), blurRadius: 10, offset: const Offset(0, 4)),
-                ],
+                const SizedBox(width: 2),
+                Icon(
+                  Icons.keyboard_arrow_down_rounded,
+                  size: 16,
+                  color: Colors.grey[600],
+                ),
+              ],
+            ),
+          ),
+          items: items.map((item) {
+            final isSelected = currentValue == item;
+            final isLast = item == items.last;
+            return DropdownItem<String>(
+              value: item,
+              child: Container(
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  border: isLast
+                      ? null
+                      : Border(
+                          bottom: BorderSide(
+                            color: isDark
+                                ? Colors.white.withAlpha(13)
+                                : Colors.grey.shade200,
+                          ),
+                        ),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      item,
+                      style: TextStyle(
+                        fontSize: 13,
+                        color: isSelected ? Colors.blueAccent : ctx.textColor,
+                        fontWeight: isSelected
+                            ? FontWeight.w600
+                            : FontWeight.w400,
+                      ),
+                    ),
+                    if (isSelected)
+                      const Icon(
+                        Icons.check_rounded,
+                        color: Colors.blueAccent,
+                        size: 16,
+                      ),
+                  ],
+                ),
               ),
+            );
+          }).toList(),
+          onChanged: (value) {
+            if (value != null) onSelected(value);
+          },
+          dropdownStyleData: DropdownStyleData(
+            width: widthDropdown,
+            padding: EdgeInsets.zero,
+            offset: const Offset(0, -4),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(10),
+              color: ctx.cardColor,
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withAlpha(26),
+                  blurRadius: 10,
+                  offset: const Offset(0, 4),
+                ),
+              ],
             ),
           ),
         );
@@ -129,7 +158,9 @@ class GlobalSearchScreen extends HookWidget {
     if (viewMode == 'Classic') {
       final Color priceColor = absoluteChange > 0
           ? const Color(0xFF00A25B)
-          : (absoluteChange < 0 ? const Color(0xFFE53935) : Colors.grey.shade500);
+          : (absoluteChange < 0
+                ? const Color(0xFFE53935)
+                : Colors.grey.shade500);
       childWidget = Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
@@ -141,11 +172,16 @@ class GlobalSearchScreen extends HookWidget {
                   text: TextSpan(
                     // 🚀 Extension displayName ব্যবহার করা হয়েছে
                     children: [
-                      ...SharedMarketLogic.buildHighlightText(model.displayName, textCon.text, context, fontSize: 14),
+                      ...SharedMarketLogic.buildHighlightText(
+                        model.displayName,
+                        textCon.text,
+                        context,
+                        fontSize: 14,
+                      ),
                       if (model.shareType != null)
                         TextSpan(
                           text: ' [${model.shareType}]',
-                          style: Get.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -154,7 +190,7 @@ class GlobalSearchScreen extends HookWidget {
                       if (model.marketType != null)
                         TextSpan(
                           text: ' [${model.marketType}]',
-                          style: Get.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -166,7 +202,10 @@ class GlobalSearchScreen extends HookWidget {
                 const SizedBox(height: 2),
                 Text(
                   model.sector ?? model.group ?? "",
-                  style: TextStyle(fontSize: 11, color: context.textColor.withAlpha(128)),
+                  style: TextStyle(
+                    fontSize: 11,
+                    color: context.textColor.withAlpha(128),
+                  ),
                 ),
               ],
             ),
@@ -176,12 +215,20 @@ class GlobalSearchScreen extends HookWidget {
             children: [
               Text(
                 currentPrice.toStringAsFixed(2),
-                style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold, color: priceColor),
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: priceColor,
+                ),
               ),
               const SizedBox(height: 2),
               Text(
                 '${absoluteChange > 0 ? "+" : ""}${absoluteChange.toStringAsFixed(2)} (${percentChange.toStringAsFixed(2)}%)',
-                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: priceColor),
+                style: TextStyle(
+                  fontSize: 11,
+                  fontWeight: FontWeight.w600,
+                  color: priceColor,
+                ),
               ),
             ],
           ),
@@ -200,11 +247,16 @@ class GlobalSearchScreen extends HookWidget {
                   text: TextSpan(
                     // 🚀 Extension displayName ব্যবহার করা হয়েছে
                     children: [
-                      ...SharedMarketLogic.buildHighlightText(model.displayName, textCon.text, context, fontSize: 14),
+                      ...SharedMarketLogic.buildHighlightText(
+                        model.displayName,
+                        textCon.text,
+                        context,
+                        fontSize: 14,
+                      ),
                       if (model.shareType != null)
                         TextSpan(
                           text: ' [${model.shareType}]',
-                          style: Get.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -213,7 +265,7 @@ class GlobalSearchScreen extends HookWidget {
                       if (model.marketType != null)
                         TextSpan(
                           text: ' [${model.marketType}]',
-                          style: Get.textTheme.bodySmall?.copyWith(
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
                             fontSize: 8,
                             color: context.textColor,
                             fontFeatures: const [FontFeature.superscripts()],
@@ -227,11 +279,17 @@ class GlobalSearchScreen extends HookWidget {
                   children: [
                     Text(
                       "Vol:${NumberFormatter.bdFormat((model.volume ?? 0).toDouble())}, ",
-                      style: TextStyle(fontSize: 10, color: context.textColor.withAlpha(153)),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: context.textColor.withAlpha(153),
+                      ),
                     ),
                     Text(
                       "Val:${NumberFormatter.croreFormat(model.val ?? 0.0)}",
-                      style: TextStyle(fontSize: 10, color: context.textColor.withAlpha(153)),
+                      style: TextStyle(
+                        fontSize: 10,
+                        color: context.textColor.withAlpha(153),
+                      ),
                     ),
                   ],
                 ),
@@ -240,16 +298,29 @@ class GlobalSearchScreen extends HookWidget {
           ),
           Expanded(
             flex: 2,
-            child: favList
-                ? const Icon(Icons.favorite, color: Colors.red, size: 16)
-                : SvgPicture.asset(AssetsConstants.loveIconSvg, width: 14, height: 14),
+            child: GestureDetector(
+              behavior: HitTestBehavior.translucent,
+              onTap: () =>
+                  MarketDialogHelper.showFavouriteBottomSheet(context, model),
+              child: favList
+                  ? const Icon(Icons.favorite, color: Colors.red, size: 16)
+                  : SvgPicture.asset(
+                      AssetsConstants.loveIconSvg,
+                      width: 14,
+                      height: 14,
+                    ),
+            ),
           ),
           Column(
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               Text(
                 currentPrice.toStringAsFixed(2),
-                style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: context.textColor),
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: context.textColor,
+                ),
               ),
               const SizedBox(height: 2),
               Text(
@@ -288,20 +359,26 @@ class GlobalSearchScreen extends HookWidget {
                             if (model.shareType != null)
                               TextSpan(
                                 text: ' [${model.shareType}]',
-                                style: Get.textTheme.bodySmall?.copyWith(
-                                  fontSize: 8,
-                                  color: context.textColor,
-                                  fontFeatures: const [FontFeature.superscripts()],
-                                ),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      fontSize: 8,
+                                      color: context.textColor,
+                                      fontFeatures: const [
+                                        FontFeature.superscripts(),
+                                      ],
+                                    ),
                               ),
                             if (model.marketType != null)
                               TextSpan(
                                 text: ' [${model.marketType}]',
-                                style: Get.textTheme.bodySmall?.copyWith(
-                                  fontSize: 8,
-                                  color: context.textColor,
-                                  fontFeatures: const [FontFeature.superscripts()],
-                                ),
+                                style: Theme.of(context).textTheme.bodySmall
+                                    ?.copyWith(
+                                      fontSize: 8,
+                                      color: context.textColor,
+                                      fontFeatures: const [
+                                        FontFeature.superscripts(),
+                                      ],
+                                    ),
                               ),
                           ],
                         ),
@@ -311,7 +388,7 @@ class GlobalSearchScreen extends HookWidget {
                       trackValue: absoluteChange,
                       child: Text(
                         NumberHelper.formatSigned(absoluteChange),
-                        style: Get.textTheme.titleSmall!.copyWith(
+                        style: Theme.of(context).textTheme.titleSmall!.copyWith(
                           color: NumberHelper.getColor(absoluteChange),
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -327,14 +404,20 @@ class GlobalSearchScreen extends HookWidget {
                       trackValue: (model.volume ?? 0).toDouble(),
                       child: Text(
                         "${index + 1} | Vol:${NumberFormatter.fixedDecimal2(model.volume ?? 0.0, decimal: 0)}, ",
-                        style: Get.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500, fontSize: 12),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                     LiveProBlinker(
                       trackValue: model.val ?? 0.0,
                       child: Text(
                         "Val:${NumberFormatter.croreFormat(model.val ?? 0.0)}, ",
-                        style: Get.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500, fontSize: 12),
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                          fontSize: 12,
+                        ),
                       ),
                     ),
                     Flexible(
@@ -343,7 +426,10 @@ class GlobalSearchScreen extends HookWidget {
                         child: Text(
                           'Trd:${(model.trades ?? 0).toStringAsFixed(0)}',
                           maxLines: 1,
-                          style: Get.textTheme.bodyMedium?.copyWith(fontWeight: FontWeight.w500, fontSize: 12),
+                          style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w500,
+                            fontSize: 12,
+                          ),
                         ),
                       ),
                     ),
@@ -357,10 +443,15 @@ class GlobalSearchScreen extends HookWidget {
             flex: 2,
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
-              onTap: () => Get.snackbar("Watchlist", "${model.shortName} added!", snackPosition: SnackPosition.BOTTOM),
+              onTap: () =>
+                  MarketDialogHelper.showFavouriteBottomSheet(context, model),
               child: favList
                   ? const Icon(Icons.favorite, color: Colors.red, size: 20)
-                  : SvgPicture.asset(AssetsConstants.loveIconSvg, width: 16, height: 16),
+                  : SvgPicture.asset(
+                      AssetsConstants.loveIconSvg,
+                      width: 16,
+                      height: 16,
+                    ),
             ),
           ),
           AppSpace.spaceW6,
@@ -372,7 +463,10 @@ class GlobalSearchScreen extends HookWidget {
                 trackValue: currentPrice,
                 child: Text(
                   currentPrice.toStringAsFixed(2),
-                  style: Get.textTheme.titleSmall!.copyWith(fontSize: 12, fontWeight: FontWeight.w600),
+                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w600,
+                  ),
                 ),
               ),
               AppSpace.spaceH2,
@@ -383,7 +477,7 @@ class GlobalSearchScreen extends HookWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
                 child: Text(
                   '${NumberHelper.formatSigned(percentChange)}%',
-                  style: Get.textTheme.titleSmall!.copyWith(
+                  style: Theme.of(context).textTheme.titleSmall!.copyWith(
                     color: Colors.white,
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -399,16 +493,24 @@ class GlobalSearchScreen extends HookWidget {
     return InkWell(
       onTap: () {
         // 🚀 아이টেম 탭 시 ID 저장
+        FocusManager.instance.primaryFocus?.unfocus();
         searchCon.addToRecent(model);
         Get.back(result: model);
       },
       child: Container(
         padding: EdgeInsets.symmetric(
           horizontal: 16.0,
-          vertical: viewMode == 'Small' ? 8.0 : (viewMode == 'Classic' ? 12.0 : 10.0),
+          vertical: viewMode == 'Small'
+              ? 8.0
+              : (viewMode == 'Classic' ? 12.0 : 10.0),
         ),
         decoration: BoxDecoration(
-          border: Border(bottom: BorderSide(color: context.borderColor.withAlpha(128), width: 1)),
+          border: Border(
+            bottom: BorderSide(
+              color: context.borderColor.withAlpha(128),
+              width: 1,
+            ),
+          ),
         ),
         child: childWidget,
       ),
@@ -441,14 +543,21 @@ class GlobalSearchScreen extends HookWidget {
         titleSpacing: 0,
         leadingWidth: 50,
         leading: InkWell(
-          onTap: () => Get.back(),
+          onTap: () {
+            FocusManager.instance.primaryFocus?.unfocus();
+            Get.back();
+          },
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
               const SizedBox(width: 4),
               Text(
                 "Back",
-                style: TextStyle(color: context.buttonColor, fontSize: 16, fontWeight: FontWeight.w500),
+                style: TextStyle(
+                  color: context.buttonColor,
+                  fontSize: 16,
+                  fontWeight: FontWeight.w500,
+                ),
               ),
             ],
           ),
@@ -457,6 +566,11 @@ class GlobalSearchScreen extends HookWidget {
           padding: const EdgeInsets.only(right: 16.0),
           child: Row(
             children: [
+              // DSE | CSE; shows only for houses on both exchanges.
+              const ExchangeSwitcher(
+                padding: EdgeInsets.only(right: 8),
+                scope: ExchangeScope.search,
+              ),
               Expanded(
                 child: Container(
                   height: 40,
@@ -470,13 +584,24 @@ class GlobalSearchScreen extends HookWidget {
                     focusNode: focusNode,
                     onChanged: searchCon.searchData,
                     textInputAction: TextInputAction.search,
-                    style: TextStyle(color: context.textColor, fontSize: 13, fontWeight: FontWeight.w600),
+                    style: TextStyle(
+                      color: context.textColor,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                    ),
                     cursorColor: context.buttonColor,
                     decoration: InputDecoration(
                       hintText: StringConstants.stocksShares,
-                      hintStyle: TextStyle(color: context.textColor.withAlpha(128), fontSize: 13),
+                      hintStyle: TextStyle(
+                        color: context.textColor.withAlpha(128),
+                        fontSize: 13,
+                      ),
                       border: InputBorder.none,
-                      prefixIcon: Icon(Icons.search, color: context.textColor.withAlpha(128), size: 20),
+                      prefixIcon: Icon(
+                        Icons.search,
+                        color: context.textColor.withAlpha(128),
+                        size: 20,
+                      ),
                       contentPadding: const EdgeInsets.symmetric(vertical: 10),
                       isDense: true,
                     ),
@@ -503,7 +628,11 @@ class GlobalSearchScreen extends HookWidget {
                           padding: const EdgeInsets.only(left: 12.0),
                           child: Text(
                             "Cancel",
-                            style: TextStyle(color: context.buttonColor, fontSize: 15, fontWeight: FontWeight.bold),
+                            style: TextStyle(
+                              color: context.buttonColor,
+                              fontSize: 15,
+                              fontWeight: FontWeight.bold,
+                            ),
                           ),
                         ),
                       )
@@ -522,14 +651,28 @@ class GlobalSearchScreen extends HookWidget {
               // Sorting and View Mode Dropdowns
               SingleChildScrollView(
                 scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 16.0, vertical: 8.0),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 16.0,
+                  vertical: 8.0,
+                ),
                 child: Row(
                   children: [
-                    Text("Sort:", style: TextStyle(fontSize: 13, color: Colors.grey[600])),
+                    Text(
+                      "Sort:",
+                      style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                    ),
                     const SizedBox(width: 8),
                     CommonMinimalDropdown(
                       currentValue: controller.currentSortCategory,
-                      items: const ['A-Z', 'Change(%)', 'Value', 'Volume', 'Trade', 'Price', 'Paidup'],
+                      items: const [
+                        'A-Z',
+                        'Change(%)',
+                        'Value',
+                        'Volume',
+                        'Trade',
+                        'Price',
+                        'Paidup',
+                      ],
                       onSelected: controller.updateSortCategory,
                       widthDropdown: 130,
                     ),
@@ -544,7 +687,10 @@ class GlobalSearchScreen extends HookWidget {
                       widthDropdown: 90,
                     ),
                     const SizedBox(width: 16),
-                    Text("View:", style: TextStyle(fontSize: 13, color: Colors.grey[600])),
+                    Text(
+                      "View:",
+                      style: TextStyle(fontSize: 13, color: Colors.grey[600]),
+                    ),
                     const SizedBox(width: 8),
                     CommonMinimalDropdown(
                       currentValue: controller.currentViewMode,
@@ -558,13 +704,19 @@ class GlobalSearchScreen extends HookWidget {
               Divider(height: 1, color: context.dividerColor),
 
               // Loading State
-              if (controller.filteredItems.isEmpty && Get.find<HomeController>().marketList.isEmpty)
+              if (controller.filteredItems.isEmpty &&
+                  Get.find<HomeController>().searchFeed.quotes.isEmpty)
                 const Expanded(
                   child: WatchlistLoader(), // 🚀 সাধারণ স্পিনারের বদলে প্রিমিয়াম শিমার লোডার
                 )
               else if (isTextEmpty && controller.recentSearches.isNotEmpty) ...[
                 Padding(
-                  padding: const EdgeInsets.only(left: 16.0, top: 12.0, bottom: 8.0, right: 16.0),
+                  padding: const EdgeInsets.only(
+                    left: 16.0,
+                    top: 12.0,
+                    bottom: 8.0,
+                    right: 16.0,
+                  ),
                   child: Row(
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
                     children: [
@@ -594,19 +746,27 @@ class GlobalSearchScreen extends HookWidget {
                 Expanded(
                   child: ListView.builder(
                     itemCount: controller.recentSearches.length,
-                    itemBuilder: (context, index) =>
-                        _buildMarketRow(controller.recentSearches[index], index, context, controller, textController),
+                    itemBuilder: (context, index) => _buildMarketRow(
+                      controller.recentSearches[index],
+                      index,
+                      context,
+                      controller,
+                      textController,
+                    ),
                   ),
                 ),
-              ]
-              else ...[
+              ] else ...[
                 if (controller.filteredItems.isEmpty)
                   Expanded(
                     child: Center(
                       child: Column(
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          Icon(Icons.search_off_rounded, size: 60, color: context.textColor.withAlpha(51)),
+                          Icon(
+                            Icons.search_off_rounded,
+                            size: 60,
+                            color: context.textColor.withAlpha(51),
+                          ),
                           const SizedBox(height: 12),
                           Text(
                             "No stock found",
@@ -634,10 +794,15 @@ class GlobalSearchScreen extends HookWidget {
                           searchQuery: controller.currentSearchQuery,
 
                           onTap: () {
+                            FocusManager.instance.primaryFocus?.unfocus();
                             controller.addToRecent(model);
                             Get.back(result: model);
                           },
-                          onFavoriteTap: () => MarketDialogHelper.showFavouriteBottomSheet(context, model),
+                          onFavoriteTap: () =>
+                              MarketDialogHelper.showFavouriteBottomSheet(
+                                context,
+                                model,
+                              ),
                         );
                       },
                     ),

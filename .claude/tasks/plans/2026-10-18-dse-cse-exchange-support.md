@@ -26,6 +26,101 @@ Created: 2026-10-18
 - Switch now also clears `marketListAll`, `marketFeedList`, `marketListForDilog`, `marqueeList` (step 1 left them, so watchlist / quote lookup / sector charts / marquee kept the old exchange's prices) and refreshes `WatchListController`
 - Connection model: **A** — only the selected exchange's market + index sockets are open; other exchange's price later via per-instrument subscription if needed
 
+## Step 3 — Top Share (done 2026-10-24)
+
+- `ExchangeSwitcher` in the Top Share app bar, before search
+- `TopShareController.reloadForExchange()` (worker on `ExchangeService.selected`): clears rows, resets sector to All (sector list is per exchange), keeps top menu / duration / sort, shows the loader
+- List and sectors rebuilt from the first non-empty `MarketSocketService.marketFeedList` after the switch; loader gives up after 10 s (`exchangeLoadTimeout`)
+- Outside a switch, behaviour unchanged (list still built once on open; rows tick via `updateSingleRowFromService`)
+- Tests: `test/modules/top_share/top_share_exchange_test.dart` (mutation-checked 4/4)
+
+## Step 4 — Quote (done 2026-10-24)
+
+- `ExchangeSwitcher` in the Quote app bar (before Buy/Sell)
+- `HomeController.reloadMarketForExchange()` now first calls `_resetQuoteForExchange()`: unsubscribes depth for the old order book, clears depth, time & sales and news-for-stock; **keeps `marketData`** (Trade reads it — never blank it)
+- Every market list flush calls `_selectQuoteAfterExchangeSwitch()`: once the new feed has the same **symbol**, select it (new order book) via `markerInfo()` and re-subscribe T&S; after `QuoteMixin.quoteSwitchFallback` (5 s) take the new exchange's first stock
+- Depth and T&S sockets still use the DSE URLs (no CSE keys yet)
+- Tests: 2 new in `exchange_reload_test.dart` (mutation-checked 4/4)
+
+## Step 5 — Trade (done 2026-10-24)
+
+- `ExchangeSwitcher` in the Trade app bar (before search); stock follows Quote's re-selection (step 4); on Trade the price box is refilled with the new stock's `activePrice` (same as opening Trade)
+- **User decision 2026-10-24: no new orders while CSE is selected.** The order JSON has no exchange field, so a "CSE" order would be identical to a DSE one. Gate: `TradeMixin.canOrderOnSelectedExchange` — checked on the Buy/Sell button (snackbar) and first thing in `orderConfirmSubmitted` for `ActionsType.ORDER` (alert "Order not sent"). Replace/cancel of existing orders not blocked.
+- To open CSE trading: backend must define how the exchange is sent (field + values); then remove the gate
+- Tests: 2 in `trade_mixin_test.dart` ("DSE/CSE house"), 1 in `exchange_reload_test.dart` (price refresh); mutation-checked 4/4
+
+## Step 6 — Orders (done 2026-10-24)
+
+- `ExchangeSwitcher` in the Portfolio app bar (Position / Orders / Account Summary tabs)
+- Order list unchanged: rows show `order.name` from the server; orders have **no exchange field**, so they cannot be split by exchange (all are DSE today)
+- Risk found: modify / duplicate / cancel / status resolve symbol, ISIN, board … from the **selected exchange's** feed by `order_book_id`; with real CSE URLs that id can be another stock
+- **User decision 2026-10-24:** while CSE is selected, modify / cancel / duplicate (and status) send nothing and say "Your orders are on DSE. Switch to DSE …" (`OrderListMixin.cseOrderActionBlockedMessage`); Modify is stopped before its form opens
+- Gate moved to `HomeState.canOrderOnSelectedExchange` (used by Trade and Orders)
+- Tests: 5 in `trade_mixin_test.dart` ("DSE/CSE house"); each of the 4 gates mutation-checked
+
+## Step 7 — Global Search (done 2026-10-24)
+
+- `ExchangeSwitcher` left of the search box; switching re-runs `GlobalSearchController.syncLiveData()` (results empty, refilled from the new feed; query kept)
+- Recent searches per exchange (`RecentSearchService`): DSE keeps the old key `recent_search_ids` (no data lost), CSE uses `recent_search_ids_cse`
+- Tests: `test/data/services/recent_search_service_test.dart` (4) + 1 in `exchange_reload_test.dart`; mutation-checked 4/4
+
+## Step 8 — Favourites, sector details, Price Table (done 2026-10-24)
+
+- Favourites tab + sector details: `ExchangeSwitcher` in the app bar
+- Switch clears `favMarketParseList`, `chartData`, `chartDataShareType`, `sectorSummaryList`, distribution counts
+- Favourites re-matched against the new feed only during a 5 s window after a switch (`_favRebuildWindow` Timer); otherwise a snapshot, as on DSE. Saved by (ticker, DSE order book) → on CSE they show only where both match
+- Sector details (`'sectorSummary'` builder, a snapshot on DSE) refreshed once when the new exchange's sectors exist (`_refreshSectorSummaryAfterSwitch`)
+- Quote › Price Table: if open, `HistoricalVolumeController.loadData` for the re-selected stock
+- Tests: 5 in `exchange_reload_test.dart` (incl. "after the window, favourites are a snapshot again"); mutation-checked 6/6
+
+## Step 9 — Stock details follow the exchange (done 2026-10-24)
+
+- Tapping a stock in search / watch list / top shares / favourites opens Quote with the **selected exchange's** stock (lists only hold that exchange's feed — connection model A)
+- New optional keys `OMS_CSE_SOCKET_MARKET_DEPTH_URL`, `OMS_CSE_SOCKET_NEWS_TIME_SALES_URL` (broker_config, fallback to DSE; validated as ws/wss; listed in `tool/validate_apps.dart`)
+- Depth and news/T&S sockets open on `AppConfig.*UrlFor(ExchangeService.current)`; on a switch they reconnect **only if the URL differs** (`_reconnectIfUrlChanged`)
+- While Quote re-selects after a switch, the auto re-subscribe on (re)connect is skipped (`_quoteReselectPending`), so the old DSE id is never subscribed on the CSE feed
+- Tests: broker_config 2, `exchange_reload_test.dart` "Stock details" 2; mutation-checked 4/4
+
+## Step 10 — single-exchange houses + indices (done 2026-10-24)
+
+- **Bug fixed:** `canOrderOnSelectedExchange` blocked every order of a `cseOnly` house. Now the CSE gate applies only to `dseAndCse` houses; DSE-only and CSE-only always trade (tests for both)
+- Index per exchange (`LiveIndexController.baseIndicesByExchange`): DSE `DSEX, DSES, DS30, DSMEX` (unchanged), CSE `CASPI, CSE30, CSCX, CSE50, CSI` (names to confirm with the CSE feed). Start/switch selects the exchange's main index and clears the old chart
+- CSE only, until the user taps an index: follow the feed (first listed index present, else the first received) — so a different CSE naming still works. DSE untouched
+- HomeController's own index mixin (`selectedSn = 'DSEX'`) is not read by any screen — left as is
+- Tests: `test/modules/market/controllers/live_index_controller_test.dart` (6), 4 in `trade_mixin_test.dart`; mutation-checked 5/5
+- Pre-CSE test suite (`6db7350`) re-run against current code: all pass
+
+## Connection model B — CSE apart from DSE (started 2026-10-31, branch `feature/cse_watchlist_socket`)
+
+User decision 2026-10-31: CSE data in its **own objects**; the DSE socket and lists are never cleared or reconnected for CSE. Same JSON format on both feeds (verified: identical quote keys, CSE UAT `wss://cse-uat-firstservice.tksharesbd.com/market`).
+
+- Step B1 — Watch List (done): `CseMarketService` (`data/services/cse_market_service.dart`, registered in `di.dart`): own socket `AppConfig.cseMarketSocketId`, own `MarketTickStore`, `RxList<MarketModel> quotes` (one pending flush, 500 ms). Only for `dseAndCse` houses; connects while CSE is selected, closes and drops quotes on DSE. `WatchListController.showsCse` → reads `quotes`, else HomeController lists as before. Tests: `cse_market_service_test.dart` (7), `watchlist_controller_test.dart` (5); mutation-checked 6/6
+- Step B2 — Market tab (done): `MarketFeedView` (`data/services/market_feed_view.dart`) = quotes, marquee, sector/share-type charts, sector summary, distribution, session. `HomeController.shownMarket` → `CseMarketService` while CSE is shown, else `_HomeFeedView` (reads the same HomeController fields as before). `CseMarketService` computes the CSE figures with the same `MarketSnapshotAnalytics` / `MarketSectorSummaryAggregator` (charts every 2 s) and redraws HomeController's GetBuilder ids. Market tab widgets read `shownMarket.X`. Index (LiveIndexController) not moved yet — needs `OMS_CSE_SOCKET_INDEX_URL`
+- Step B3 — Top Shares (done): no new socket. `TopShareController.marketFeedList` = CSE quotes (PUBLIC, Main/SME board, same as MarketSocketService) while CSE is shown, else `MarketSocketService.marketFeedList` as before. List built once after a switch; CSE rows refreshed in place on each CSE flush (`_onCseFeed`); `updateSingleRowFromService` ignores DSE ticks while CSE is shown. `CseMarketService.isShown` now false when the service is not registered. Tests rewritten (`top_share_exchange_test.dart`, 7); mutation 5/5
+- Step B4 — Quote / Trade (done): Quote picks its stock from `shownMarket.quotes` (`markerInfo`, re-select after a switch); the selected order book is saved per exchange (`_selectedOrderBookKey`: DSE keeps `orderBookId`, CSE `orderBookId_cse`, both removed on logout). CSE flushes call `HomeController.onShownFeedFlushed()` (re-select + favourites). Related stocks read `shownMarket.quotes`. Trade uses the same `marketData` (orders stay blocked on CSE). `getMarketByOrderBookId` stays on the DSE list (orders are DSE). Tests: `test/modules/quote/quote_cse_feed_test.dart` (4); mutation 3/3
+- Step B5 — Global Search (done): results from `shownMarket.quotes`; CSE flushes call `syncLiveData` (via `onShownFeedFlushed`); recent searches already per exchange. Tests: `test/modules/global_search/global_search_cse_feed_test.dart` (3); mutation 2/2
+- Step B6 — Portfolio (done): `PositionController.getMarketData` (holding price by ISIN) reads `shownMarket.quotes`; Account Summary already redraws on `'marketList'`, which CSE flushes update. Tests: `test/modules/portfolio/position_cse_feed_test.dart` (2); mutation 1/1
+- CSE feed differences, mapped **inside CseMarketService only** (`normalizeCseTick`, user decision 2026-10-31): `it` `EQUITY` / `Mutual Fund` → `EQ` / `MF` (sector-gainer chart); `c` (close) arrives equal to the reference price, so change / Gainer / Loser were 0 → close = `lp` once `lp` > 0, a partial tick without `lp` keeps its close. Confirm the `c` meaning with the backend
+- Step B7 — Favourites (done): `getFavMarketData` / post-switch re-match parse against `shownMarket.quotes`. Test `fav_cse_feed_test.dart`
+- Step B8 — DSE kept on switch (done): `HomeState._cseFeedApart` (dseAndCse + CseMarketService registered). Then the DSE market socket always uses the DSE URL (also when the app starts on CSE), and `reloadMarketForExchange` only redraws screens, follows depth/T&S URLs and calls `onShownFeedFlushed()` — no DSE clear, no DSE reconnect. Top Shares builds at once when the shown feed has quotes. Old clear+reconnect path kept only when there is no CSE service. Tests: `dse_kept_on_switch_test.dart` (5: DSE socket opened once, DSE lists kept, instant return, marquee redraw, start on CSE); mutation 5/5
+- Step B9 — CSE market depth (done 2026-11-06): UAT `OMS_CSE_SOCKET_MARKET_DEPTH_URL` = `wss://cse-uat-firstservice.tksharesbd.com/marketdepth` (same message format as DSE). `CseMarketService` opens its own depth socket (`AppConfig.cseMarketDepthSocketId`) only when a CSE depth URL is configured, keeps its own `buys` / `sells` (same `MarketDepthModel`), re-subscribes on connect, ignores other order books, clears on DSE. HomeController routes subscribe/unsubscribe to the shown exchange (`_sendMarketDepthPayload` → `CseMarketService.sendDepth` or `_sendDseDepthPayload`); on a switch the old stock is unsubscribed on its own exchange. DSE depth socket: always the DSE URL, never reconnected on a switch, no auto re-subscribe of a CSE id. Depth panels (Quote, Trade) read `shownMarket.buys/sells`. Tests: service (2), `dse_kept_on_switch_test` (2); mutation 7/7
+- Step B10 — CSE sockets follow the DSE lifecycle (done 2026-11-07): HomeController.disconnect() (app paused / detached, HomeController closed at logout) calls `CseMarketService.suspend()` (closes CSE market + depth sockets, keeps quotes / depth like the DSE lists); `initConnect()` (resume) calls `resume()` (reconnects if CSE still selected; depth re-subscribed on connect). Network drop / app resume reconnects are WebSocketService's, same for both. Tests: service (4), `dse_kept_on_switch_test` (1); mutation 4/4
+- DSE vs CSE depth parity checked: connect, message parse (same model), subscribe / unsubscribe on stock change, re-subscribe on (re)connect, network / resume reconnect, pause / logout close, panels on Quote + Trade
+- Step B11 — CSE time & sales (done 2026-11-08): backend: CSE T&S API will come, response same as DSE; until then `OMS_CSE_SOCKET_NEWS_TIME_SALES_URL` = the DSE T&S URL in uat.json (user decision; local, git-ignored). `CseMarketService` opens its own T&S socket (`AppConfig.cseNewsTimeSalesSocketId`) when the key is set (`AppConfig.hasCseTimeSalesFeed`, also if equal to DSE), same parsing as `TimeSalesMixin` for `tsm` / `tsb` / `news_hist`, own lists, re-sends the last subscription per `tp` on connect, 500 ms redraw throttle for single trades, closed with suspend / cleared on DSE. `subscribeTimeAndSales` routes to CSE while CSE is shown. General market news (`tp: news`, drawer) stays on the DSE socket. DSE T&S socket: always the DSE URL, never reconnected on a switch. 8 Quote widgets read `shownMarket.timeAndSales / timeAndSalesHistory / newsSingleItem`. Tests: service (4), `dse_kept_on_switch_test` (2); mutation 7/7
+- Env (2026-11-08, user): all 4 `OMS_CSE_SOCKET_*` keys kept in uat.json / prod.json; where no CSE URL exists yet they hold the **DSE URL**, so later only the URL changes. prod: all 4 = DSE prod URLs (UAT CSE URLs removed from prod). uat: market + depth = CSE UAT, index + T&S = DSE UAT. The CSE depth socket now opens whenever its key is set (`AppConfig.hasCseDepthFeed`, like T&S; was "URL differs from DSE"). `example.json` lists all 4 keys
+- Still model A: index (LiveIndexController clears + reconnects the index socket) until `OMS_CSE_SOCKET_INDEX_URL` exists
+
+## Remaining gaps
+
+1. ~~Positions~~ — **User decision 2026-10-24: CSE selected → holdings at CSE prices** (as the code does: by ISIN from the selected feed). Position is redrawn on every flush during the 5 s switch window (else only the first flush, with ~1 stock); test "Position is redrawn … and only then"
+2. News: `news` not cleared; one news socket for both exchanges (backend)
+3. CSE index names: app uses CASPI/CSE30/CSCX/CSE50/CSI and follows the feed if they differ — confirm with the CSE feed
+4. REST market URLs carry no exchange (candles, historical volume, minute data, company fundamentals/dividend/EPS) — backend
+5. CSE URLs for depth and time & sales: keys exist now (`OMS_CSE_SOCKET_MARKET_DEPTH_URL`, `OMS_CSE_SOCKET_NEWS_TIME_SALES_URL`) — values from backend
+6. Order JSON / order list exchange field — backend (orders blocked on CSE until then)
+7. `SearchWatchListView` not refreshed (probably unreachable). Hint `"DSES .."` in watch list / favourites dialogs is an example list name, not exchange data — left as is
+8. Adding a favourite while on CSE saves the CSE order book with no exchange (backend: favourites per exchange?)
+
 ## Phase 0 — house flag (done)
 
 - `ExchangeMode { dseOnly, cseOnly, dseAndCse }` + `StockExchange { dse, cse }` in

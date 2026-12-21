@@ -1,12 +1,12 @@
+import 'dart:async';
 import 'dart:ui' show PlatformDispatcher;
 
 import 'package:broker_config/broker_config.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
-import 'package:get/get.dart';
 import 'package:get_storage/get_storage.dart';
 import 'package:hooks_riverpod/hooks_riverpod.dart';
 
@@ -14,18 +14,24 @@ import 'app/core/utils/helpers/log_helper.dart';
 import 'app/core/values/app_config.dart';
 import 'app/core/values/colors.dart';
 import 'app/core/values/storage.dart';
+import 'app/data/services/device_integrity.dart';
 import 'app/data/services/storage_service.dart';
 import 'app/di.dart';
 import 'app/data/services/notification_service.dart';
+import 'app/modules/watchlist/data/fav_target_alert_service.dart';
 
 final providerContainer = ProviderContainer();
-bool isDarkMode = Get.isDarkMode;
+bool isDarkMode = false;
 int initScreen = 0;
 const _definedEnvironment = String.fromEnvironment('OMS_ENV');
 
 /// Receives every uncaught error (framework and async). Plug crash reporting
 /// in here, e.g. `FirebaseCrashlytics.instance.recordError`.
-typedef OmsErrorReporter = void Function(Object error, StackTrace? stack, {required bool fatal});
+typedef OmsErrorReporter = void Function(
+  Object error,
+  StackTrace? stack, {
+  required bool fatal,
+});
 
 /// Starts the shared OMS trading app for one broker house.
 ///
@@ -54,21 +60,35 @@ Future<void> runOmsApp({
     GetStorage.init(),
     Firebase.initializeApp(options: firebaseOptions),
   ]);
+  // Session tokens live in the Keystore / Keychain; load them before any read.
+  await StorageService.initSecure();
 
-  await NotificationService.initialize(backgroundHandler: firebaseBackgroundHandler);
+  // Handlers now; permission prompt + FCM token finish in the background
+  // (they used to hold the first frame, on iOS up to ~5 s for APNS).
+  unawaited(
+    NotificationService.initialize(
+      backgroundHandler: firebaseBackgroundHandler,
+    ),
+  );
+  FavTargetAlertService.ensureLoaded();
   initScreen = await StorageService.read("initScreen") ?? 0;
   StorageService.save("initScreen", 1);
   outCreateErrorWidget();
 
   await DependencyInjection.init();
-  isDarkMode = await StorageService.read(StorageConstants.isDarkMode) ?? Get.isDarkMode;
+  isDarkMode = await StorageService.read(StorageConstants.isDarkMode) ?? false;
   printLog(isDarkMode);
   printLog('isDarkMode');
-  printLog(Get.isDarkMode);
 
-  SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp, DeviceOrientation.portraitDown]);
+  SystemChrome.setPreferredOrientations([
+    DeviceOrientation.portraitUp,
+    DeviceOrientation.portraitDown,
+  ]);
   runApp(UncontrolledProviderScope(container: providerContainer, child: app()));
   configLoading();
+  // Root / emulator / hooking-tool checks: reported once, never blocking.
+  DeviceIntegrity.reporter = reportError;
+  unawaited(DeviceIntegrity.report());
 }
 
 /// Errors never stop the app (Flutter keeps running either way); this makes
@@ -79,7 +99,7 @@ void _installErrorHandlers(OmsErrorReporter? reportError) {
     reportError?.call(details.exception, details.stack, fatal: false);
   };
   PlatformDispatcher.instance.onError = (error, stack) {
-    debugPrint('Uncaught async error: $error');
+    printLog('Uncaught async error: $error');
     reportError?.call(error, stack, fatal: true);
     return true; // handled: logged and reported
   };

@@ -4,6 +4,8 @@
 
 import 'dart:convert';
 
+import '../market_identifier.dart';
+
 List<UserOrder> userOrderFromJson(dynamic str) => List<UserOrder>.from(
   (str as List<dynamic>).map((x) => UserOrder.fromJson(x)),
 );
@@ -55,7 +57,7 @@ class UserOrderModel {
 class UserOrder {
   final String? traderId;
   final String? boId;
-  final int? orderBookId;
+  final MarketIdentifier? orderBookId;
   final String? name;
   final String? side;
   final int? cumQty;
@@ -91,6 +93,9 @@ class UserOrder {
   final dynamic remainingQty;
   final String? aggressorIndicator;
   final String? clientCode;
+
+  /// `DSE` / `CSE`; orders without it are on the house's default exchange.
+  final String? exchange;
 
   UserOrder({
     this.traderId,
@@ -131,12 +136,15 @@ class UserOrder {
     this.remainingQty,
     this.aggressorIndicator,
     this.clientCode,
+    this.exchange,
   });
 
   factory UserOrder.fromJson(Map<String, dynamic> json) => UserOrder(
     traderId: json["trader_id"] as String?,
     boId: json["bo_id"] as String?,
-    orderBookId: json["order_book_id"] as int?,
+    orderBookId:
+        marketIdentifierFromJson(json["order_book_id"]) ??
+        json["order_book_id"],
     name: json["name"] as String?,
     side: json["side"] as String?,
     cumQty: json["cumQty"] as int?,
@@ -175,6 +183,7 @@ class UserOrder {
     remainingQty: json["remainingQty"],
     aggressorIndicator: json["aggressorIndicator"] as String?,
     clientCode: json["client_code"] as String?,
+    exchange: json["exchange"] as String?,
   );
 
   Map<String, dynamic> toJson() => {
@@ -216,13 +225,14 @@ class UserOrder {
     "remainingQty": remainingQty,
     "aggressorIndicator": aggressorIndicator,
     "client_code": clientCode,
+    "exchange": exchange,
   };
 
   // --- copyWith function for UserOrder ---
   UserOrder copyWith({
     String? traderId,
     String? boId,
-    int? orderBookId,
+    MarketIdentifier? orderBookId,
     String? name,
     String? side,
     int? cumQty,
@@ -258,6 +268,7 @@ class UserOrder {
     dynamic remainingQty,
     String? aggressorIndicator,
     String? clientCode,
+    String? exchange,
   }) {
     return UserOrder(
       traderId: traderId ?? this.traderId,
@@ -298,6 +309,7 @@ class UserOrder {
       remainingQty: remainingQty ?? this.remainingQty,
       aggressorIndicator: aggressorIndicator ?? this.aggressorIndicator,
       clientCode: clientCode ?? this.clientCode,
+      exchange: exchange ?? this.exchange,
     );
   }
 

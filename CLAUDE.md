@@ -22,11 +22,13 @@
 ## 🧭 Project Context
 - **Name**: oms_trading_workspace
 - **Purpose**: White-label stock-trading app (DSE, Bangladesh) for OMS broker houses. One shared app, one thin shell per broker house.
-- **Stack**: Flutter 3.47.6 (pinned with FVM) · Dart workspace + Melos 8 · GetX (state, routing, DI) · GetStorage · WebSockets · Firebase (FCM, Crashlytics) · fastlane
+- **Stack**: Flutter 3.50.0 (pinned with FVM, `.fvmrc`) · Dart workspace + Melos 8 · GetX (state, routing, DI) · GetStorage · WebSockets · Firebase (FCM, Crashlytics) · fastlane
 - **Current Phase**: Maintenance of a **live production app** (Benemoy) + monorepo hardening
 - **Target Users**: Retail investors of each broker house (Benemoy first)
 - **Critical Paths**: placing/replacing/cancelling orders over the order socket · login, OTP, token refresh · live market/order-book sockets · portfolio and balances
-- **Current Priorities**: release secrets for CI (Play + iOS) · UAT QA of PR #2 (dev → uat) · decisions on the 3 behaviours in .claude/memory/gotchas.md
+- **Working from 2 PCs**: memory moves only through git — start with `git fetch`/`git pull`, end by committing `.claude/` and pushing (see "Two PCs" in .claude/memory/rules.md)
+- **Latest work (2026-12-05)**: branch `fix/search-security-tests` (pushed, not merged) — search, OWASP C-1, tests, fast-tap and price-0 fixes; see `.claude/tasks/logs/2026-12-05-search-security-trade-fixes.md`
+- **Current Priorities**: DSE/CSE — CSE on its own feed (`CseMarketService`) on branch `feature/cse_watchlist_socket`; waiting on backend answers in `.claude/tasks/todo/2026-10-31-cse-open-questions.md` (read it first) · release secrets for CI (Play + iOS) · UAT QA of PR #2 (dev → uat) · decisions on the 3 behaviours in .claude/memory/gotchas.md
 
 ## 📁 Project Structure
 ```text
@@ -37,6 +39,7 @@ apps/<house>/                 Thin broker shell (only benemoy today)
 packages/core/broker_config   Typed house config from --dart-define-from-file
 packages/core/trading_core    ApiResponse, ErrorResponse, JwtToken (tiny)
 packages/core/trading_ui      ResponsiveLayout, CustomContainerWidget (tiny)
+packages/core/screen_privacy  Flutter plugin: FLAG_SECURE / iOS cover (used via SecureScreen in oms_shared)
 packages/shared/localization  GetX translations (en, bn)
 packages/shared/oms_shared    THE APP, GetX CLI layout:
   lib/app/modules/<name>/{bindings,controllers,views/(local_widgets)}
@@ -66,10 +69,11 @@ tool/new_app.dart, validate_apps.dart · Makefile · .github/workflows/{ci,relea
 See .claude/memory/patterns.md (module layout, HomeController mixins, socket handling, tests with fakes).
 
 ## ⚠️ Gotchas
-See .claude/memory/gotchas.md (route registration per app, open behaviour questions, GetStorage in tests, snackbars in tests).
+See .claude/memory/gotchas.md (route registration per app, open behaviour questions, GetStorage in tests, snackbars in tests, DSE/CSE switch).
+DSE is live: CSE code may run only after the user taps the DSE/CSE switch — see "DSE/CSE Work" in .claude/memory/rules.md.
 
 ## 🧩 Module Map
-`home` = shell (HomeController + 13 mixins, HomeView with 6 tabs) · tabs: `market`, `quote`, `watchlist` (+ favourites), `portfolio`, `trade` · `orders` (order list, details, replace/cancel dialog) · `auth` (login, OTP, signup, biometric, token, password reset) · `notifications` · `global_search` · `top_share`, `search_watch_list`, `order_alert`, `limit_request`, `withdrawal_request`, `contact_us`, `onboarding`, `splash`, `app_network`
+`home` = shell (HomeController + 12 mixins, HomeView with 6 tabs) · tabs: `market`, `quote`, `watchlist` (+ favourites), `portfolio`, `trade` · `orders` (order list, details, replace/cancel dialog) · `auth` (login, OTP, signup, biometric, token, password reset) · `notifications` · `global_search` · `top_share`, `search_watch_list`, `order_alert`, `limit_request`, `withdrawal_request`, `contact_us`, `onboarding`, `splash`, `app_network`
 
 ## 🔗 Dependency Map
 See .claude/memory/dependencies.md. Highest blast radius: `HomeController` (+ mixins), `WebSocketService`, `StorageService`, `AppConfig`, `data/models/response/market_model.dart`, `global_widgets/`.
@@ -86,8 +90,12 @@ See .claude/memory/decisions.md.
 - Migrate: n/a (no local database)
 - Seed: n/a
 - Deploy: merge to `prod` → `.github/workflows/release.yml` (Play draft + TestFlight); manual: `make deploy-android` / `make deploy-ios`
+- Shorebird code push: `make sb-doctor` · `make sb-release-android|ios` · `make sb-patch-android|ios` (APP=, ENV= like builds; production by default; Flutter version from `.fvmrc`; refuses an app without `shorebird.yaml` or whose `app_id` another app shares). Raw `shorebird` commands only from `apps/<house>/`, never the root
 - New broker app: `make new-app ID=x NAME="X Ltd" ANDROID_ID=com.x.app IOS_ID=com.x.app [EXCHANGE=dse|cse|both]` (default dse), then `make validate`
 - House exchanges: `exchangeMode:` in `apps/<house>/lib/src/house_profile.dart` (`dseOnly` default · `cseOnly` · `dseAndCse`); code reads `AppConfig.hasDse/hasCse/hasBothExchanges`, never the house id
+- Biometric login: `BiometricConfig.secureMultiAccount` in `oms_shared/lib/app/core/values/biometric_config.dart` (true = secure multi-account, false = previous flow); see gotchas
+- TLS pinning (optional env keys): `OMS_TLS_PINNING` off|enforce (default off), `OMS_TLS_PINNED_CAS` (default `isrg,gts`); `make check-pins [APP=x]` must be all OK before enforcing; API/socket URLs must be https/wss (see docs/new-app.md)
+- CSE feeds (optional env keys, empty = use the DSE URL): `OMS_CSE_SOCKET_MARKET_URL`, `OMS_CSE_SOCKET_INDEX_URL`, `OMS_CSE_SOCKET_MARKET_DEPTH_URL`, `OMS_CSE_SOCKET_NEWS_TIME_SALES_URL`
 
 ## ⚙️ Settings
 - .claude/settings.json → shared team settings — always commit

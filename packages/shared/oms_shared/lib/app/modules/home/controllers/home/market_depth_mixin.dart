@@ -10,7 +10,7 @@ mixin MarketDepthMixin on HomeState {
 
       if (jsonResponse is Map<String, dynamic>) {
         if (jsonResponse.containsKey('message')) {
-          printLog('✅ Connected Market Depth: ${jsonResponse['message']}');
+          debugLog(() => '✅ Connected Market Depth: ${jsonResponse['message']}');
           return;
         }
         if (jsonResponse['type'] == 'heartbeat') return;
@@ -22,28 +22,47 @@ mixin MarketDepthMixin on HomeState {
               buys = depth.buy; // Removed ?? [] as the model already handles it
               sells = depth.sell;
             } catch (e) {
-              printLog('❌ Error parsing depth key $key: $e');
+              debugLog(() => '❌ Error parsing depth key $key: $e');
             }
           }
         });
-        update(["market_depth"]);
+        refreshMarketDepth();
       }
     } catch (e) {
-      printLog('❌ Error parsing market depth data: $e');
+      debugLog(() => '❌ Error parsing market depth data: $e');
     }
   }
+
+  /// Throttled redraw of the depth panel for live depth ticks (DSE and CSE).
+  /// buys/sells are already updated, so the trailing run draws the latest.
+  void refreshMarketDepth() => _marketDepthThrottle.run(() {
+    if (isClosed) return;
+    update(['market_depth']);
+    // A market BUY's order value follows the best buy price.
+    if (autoOrderPrice != null) calculateTotal();
+  });
 
   void toggleMarketDepth() {
     isMarketDepthExpanded = !isMarketDepthExpanded;
     update(["market_depth"]);
   }
 
-  // Message send
+  // Message send: to the depth feed of the shown exchange (CSE has its own
+  // socket in CseMarketService; DSE as before).
   @override
-  void _sendMarketDepthPayload(String type, int orderbookId) {
+  void _sendMarketDepthPayload(String type, MarketIdentifier orderbookId) {
+    if (CseMarketService.isShown) {
+      Get.find<CseMarketService>().sendDepth(type, orderbookId);
+      return;
+    }
+    _sendDseDepthPayload(type, orderbookId);
+  }
+
+  @override
+  void _sendDseDepthPayload(String type, MarketIdentifier orderbookId) {
     final payload = {"type": type, "ob": orderbookId}; //ob orderbook
     //change for new
-    printLog('SendPayload :: $payload');
+    debugLog(() => 'SendPayload :: $payload');
     _webSocketService.sendMessage(
       AppConfig.marketDepthSocketId,
       jsonEncode(payload),
@@ -51,20 +70,28 @@ mixin MarketDepthMixin on HomeState {
   }
 
   @override
-  Future<void> manageMarketDepth(int newOrderBookId) async {
+  Future<void> manageMarketDepth(
+    MarketIdentifier newOrderBookId, {
+    MarketModel? selectedMarket,
+  }) async {
     printLog('newOrderBookId:: $newOrderBookId');
-    int oldOrderBookId =
-        await StorageService.read(StorageConstants.orderBookId) ?? 0;
+    if (newOrderBookId == 0) {
+      await markerInfo();
+      return;
+    }
+    final MarketIdentifier oldOrderBookId =
+        await StorageService.read(_selectedOrderBookKey) ?? 0;
     printLog('old order book id:: $oldOrderBookId');
     if (oldOrderBookId != newOrderBookId) {
+      // New stock: its first depth tick is drawn at once.
+      _marketDepthThrottle.clear();
       _sendMarketDepthPayload(AppConstants.unsubscribe, oldOrderBookId);
       _sendMarketDepthPayload(AppConstants.subscribe, newOrderBookId);
-      await StorageService.save(StorageConstants.orderBookId, newOrderBookId);
-      await markerInfo();
+      await StorageService.save(_selectedOrderBookKey, newOrderBookId);
+      await markerInfo(selectedMarket: selectedMarket);
     } else {
       _sendMarketDepthPayload(AppConstants.subscribe, newOrderBookId);
-      await markerInfo();
+      await markerInfo(selectedMarket: selectedMarket);
     }
   }
-
 }

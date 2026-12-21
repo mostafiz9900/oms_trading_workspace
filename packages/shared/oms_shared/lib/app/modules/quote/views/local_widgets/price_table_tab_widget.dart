@@ -1,7 +1,7 @@
 // lib/screens/price_table_screen.dart
 import 'package:dropdown_button2/dropdown_button2.dart';
-import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:getxify/getxify.dart';
 import 'package:horizontal_data_table/horizontal_data_table.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
@@ -10,6 +10,7 @@ import '../../../../core/values/space.dart';
 import '../../../../data/repositories/home_repository.dart';
 import '../../controllers/historical_volume_controller.dart';
 import '../../../../global_widgets/loaders/price_table_loader.dart';
+import '../../../../global_widgets/visible_get_builder.dart';
 
 class PriceTableTabWidget extends StatelessWidget {
   const PriceTableTabWidget({super.key});
@@ -17,9 +18,11 @@ class PriceTableTabWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     if (!Get.isRegistered<HistoricalVolumeController>()) {
-      Get.put(HistoricalVolumeController(repository: Get.find<HomeRepository>()));
+      Get.put(
+        HistoricalVolumeController(repository: Get.find<HomeRepository>()),
+      );
     }
-    return GetBuilder<HistoricalVolumeController>(
+    return VisibleGetBuilder<HistoricalVolumeController>(
       builder: (controller) {
         if (controller.isLoading) {
           return const PriceTableLoader();
@@ -127,7 +130,7 @@ class PriceTableTabWidget extends StatelessWidget {
               width: double.infinity,
             ),
             dropdownStyleData: DropdownStyleData(
-              maxHeight: Get.height * 0.8,
+              maxHeight: MediaQuery.sizeOf(ctx).height * 0.8,
               decoration: BoxDecoration(
                 color: ctx.cardColor,
                 borderRadius: BorderRadius.circular(8),
@@ -211,29 +214,42 @@ class PriceTableTabWidget extends StatelessWidget {
       },
     ];
 
-    return GridView.builder(
-      shrinkWrap: true,
-      physics: const NeverScrollableScrollPhysics(),
-      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-        crossAxisCount: 4,
-        childAspectRatio: 2.0,
-      ),
-      itemCount: stats.length,
-      itemBuilder: (_, i) => Column(
+    Widget buildRow(int start) {
+      return Row(
         children: [
-          Text(
-            stats[i]['label'] as String,
-            style: const TextStyle(fontSize: 12, color: Colors.grey),
-          ),
-          Text(
-            stats[i]['value'] as String,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: stats[i]['color'] as Color,
+          for (int i = start; i < start + 4; i++)
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(vertical: 4),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text(
+                      stats[i]['label'] as String,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 12, color: Colors.grey),
+                    ),
+                    Text(
+                      stats[i]['value'] as String,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: stats[i]['color'] as Color,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-          ),
         ],
-      ),
+      );
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [buildRow(0), buildRow(4)],
     );
   }
 
@@ -241,16 +257,20 @@ class PriceTableTabWidget extends StatelessWidget {
     BuildContext context,
     HistoricalVolumeController controller,
   ) {
-    double colW = ((Get.width - 100) / 5).clamp(50.0, 100.0);
+    final double colW = ((MediaQuery.sizeOf(context).width - 100) / 5).clamp(
+      50.0,
+      100.0,
+    );
     return HorizontalDataTable(
       leftHandSideColumnWidth: 100,
       rightHandSideColumnWidth: colW * 5,
       isFixedHeader: true,
 
       headerWidgets: _buildHeaders(context, colW, controller),
-      leftSideItemBuilder: _generateFirstColumnRow,
+      leftSideItemBuilder: (ctx, index) =>
+          _generateFirstColumnRow(ctx, index, controller),
       rightSideItemBuilder: (ctx, index) =>
-          _generateRightHandSideRow(ctx, index, colW),
+          _generateRightHandSideRow(ctx, index, colW, controller),
       itemCount: controller.filteredData.length,
       rowSeparatorWidget: Divider(
         color: Theme.of(context).dividerColor,
@@ -277,29 +297,37 @@ class PriceTableTabWidget extends StatelessWidget {
     ];
   }
 
-  Widget _generateFirstColumnRow(BuildContext context, int index) {
-    var item = Get.find<HistoricalVolumeController>().filteredData[index];
+  Widget _generateFirstColumnRow(
+    BuildContext context,
+    int index,
+    HistoricalVolumeController controller,
+  ) {
+    final item = controller.filteredData[index];
     return Container(
       height: 40,
       alignment: Alignment.centerLeft,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       child: Text(
-        Get.find<HistoricalVolumeController>().formatDate(item.date),
+        controller.formatDate(item.date),
         style: TextStyle(
           fontWeight: FontWeight.bold,
           fontSize: 13,
-          color: Get.textTheme.bodyMedium?.color,
+          color: Theme.of(context).textTheme.bodyMedium?.color,
         ),
       ),
     );
   }
 
-  Widget _generateRightHandSideRow(BuildContext context, int index, double w) {
-    var item = Get.find<HistoricalVolumeController>().filteredData[index];
+  Widget _generateRightHandSideRow(
+    BuildContext context,
+    int index,
+    double w,
+    HistoricalVolumeController controller,
+  ) {
+    final item = controller.filteredData[index];
     final color = item.priceChange == 0
         ? Theme.of(context).textTheme.bodyMedium?.color
         : (item.isPositive ? Colors.green : Colors.red);
-    Get.find<HistoricalVolumeController>();
 
     return Row(
       children: [

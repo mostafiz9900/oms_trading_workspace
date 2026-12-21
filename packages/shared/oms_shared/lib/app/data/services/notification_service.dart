@@ -15,19 +15,15 @@ class NotificationService {
   /// [backgroundHandler] must be a top-level `@pragma('vm:entry-point')`
   /// function in the app that calls [handleBackgroundMessage] with the app's
   /// own Firebase options (background isolates cannot see injected state).
-  static Future<void> initialize({required BackgroundMessageHandler backgroundHandler}) async {
-    // Initialize local notifications
-    await LocalNotificationService.initialize();
-
-    // Request permissions
-    await _requestPermissions();
-
-    // Get FCM token
-    final token = await _getToken();
-    if (token != null) {
-      await _saveToken(token);
-    }
-
+  ///
+  /// Only the message handlers are set up before this returns; the
+  /// permission prompt, local-notification setup and FCM token (on iOS up to
+  /// ~5 s waiting for APNS) run in the background so they never hold the
+  /// first frame. The returned future is the one of that background work,
+  /// for tests; startup does not await it.
+  static Future<void> initialize({
+    required BackgroundMessageHandler backgroundHandler,
+  }) {
     // Setup message handlers
     _setupForegroundHandler();
     _setupBackgroundHandler(backgroundHandler);
@@ -38,10 +34,34 @@ class NotificationService {
       printLog('🔄 Token refreshed: $token');
       _saveToken(token);
     });
+
+    return _finishSetup();
+  }
+
+  static Future<void> _finishSetup() async {
+    try {
+      // Initialize local notifications
+      await LocalNotificationService.initialize();
+
+      // Request permissions
+      await _requestPermissions();
+
+      // Get FCM token
+      final token = await _getToken();
+      if (token != null) {
+        await _saveToken(token);
+      }
+    } catch (e) {
+      printLog('Notification setup failed: $e');
+    }
   }
 
   static Future<void> _requestPermissions() async {
-    NotificationSettings settings = await _fcm.requestPermission(alert: true, badge: true, sound: true);
+    NotificationSettings settings = await _fcm.requestPermission(
+      alert: true,
+      badge: true,
+      sound: true,
+    );
     printLog('✅ Permission status: ${settings.authorizationStatus}');
   }
 
@@ -84,11 +104,16 @@ class NotificationService {
     });
   }
 
-  static void _setupBackgroundHandler(BackgroundMessageHandler backgroundHandler) {
+  static void _setupBackgroundHandler(
+    BackgroundMessageHandler backgroundHandler,
+  ) {
     FirebaseMessaging.onBackgroundMessage(backgroundHandler);
   }
 
-  static Future<void> handleBackgroundMessage(RemoteMessage message, FirebaseOptions options) async {
+  static Future<void> handleBackgroundMessage(
+    RemoteMessage message,
+    FirebaseOptions options,
+  ) async {
     printLog('📨 Background message received');
     if (Firebase.apps.isEmpty) {
       await Firebase.initializeApp(options: options);

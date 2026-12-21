@@ -1,7 +1,7 @@
 import 'package:broker_config/broker_config.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:get/get.dart';
+import 'package:getxify/getxify.dart';
 import 'package:oms_shared/app/data/services/exchange_service.dart';
 import 'package:oms_shared/app/global_widgets/exchange/exchange_switcher.dart';
 
@@ -13,14 +13,22 @@ void main() {
   setUp(clearTestStorage);
   tearDown(Get.reset);
 
-  Future<ExchangeService> pump(WidgetTester tester, ExchangeMode mode) async {
+  Future<ExchangeService> pump(
+    WidgetTester tester,
+    ExchangeMode mode, {
+    ExchangeScope scope = ExchangeScope.quoteTrade,
+  }) async {
     initTestAppConfig(exchangeMode: mode);
     final service = Get.put(ExchangeService());
     await tester.pumpWidget(
       GetMaterialApp(
-        home: Scaffold(appBar: AppBar(actions: const [ExchangeSwitcher()])),
+        home: Scaffold(
+          appBar: AppBar(actions: [ExchangeSwitcher(scope: scope)]),
+        ),
       ),
     );
+    // GetXify schedules its root onReady callback on the next event turn.
+    await tester.pump(const Duration(milliseconds: 1));
     return service;
   }
 
@@ -40,7 +48,9 @@ void main() {
     expect(find.text('DSE'), findsNothing);
   });
 
-  testWidgets('hidden switch takes no space, even with padding', (tester) async {
+  testWidgets('hidden switch takes no space, even with padding', (
+    tester,
+  ) async {
     initTestAppConfig();
     Get.put(ExchangeService());
     await tester.pumpWidget(
@@ -78,12 +88,16 @@ void main() {
   testWidgets('tapping CSE selects it and slides the highlight', (
     tester,
   ) async {
-    final service = await pump(tester, ExchangeMode.dseAndCse);
+    final service = await pump(
+      tester,
+      ExchangeMode.dseAndCse,
+      scope: ExchangeScope.watchlist,
+    );
 
     await tester.tap(find.byKey(const ValueKey('exchange_cse')));
     await tester.pumpAndSettle();
 
-    expect(service.selected.value, StockExchange.cse);
+    expect(service.exchangeFor(ExchangeScope.watchlist), StockExchange.cse);
     expect(
       highlightX(tester),
       tester.getCenter(find.byKey(const ValueKey('exchange_cse'))).dx,
@@ -91,7 +105,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('exchange_dse')));
     await tester.pumpAndSettle();
-    expect(service.selected.value, StockExchange.dse);
+    expect(service.exchangeFor(ExchangeScope.watchlist), StockExchange.dse);
   });
 
   testWidgets('tapping the selected side changes nothing', (tester) async {
@@ -104,5 +118,56 @@ void main() {
 
     expect(changes, 0, reason: 'no needless socket reload');
     worker.dispose();
+  });
+
+  testWidgets('a page-scoped switch leaves Quote/Trade unchanged', (
+    tester,
+  ) async {
+    final service = await pump(
+      tester,
+      ExchangeMode.dseAndCse,
+      scope: ExchangeScope.watchlist,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('exchange_cse')));
+    await tester.pumpAndSettle();
+
+    expect(service.exchangeFor(ExchangeScope.watchlist), StockExchange.cse);
+    expect(service.exchangeFor(ExchangeScope.quoteTrade), StockExchange.dse);
+  });
+
+  testWidgets('Quote/Trade cannot switch without confirming the same item', (
+    tester,
+  ) async {
+    final service = await pump(tester, ExchangeMode.dseAndCse);
+
+    await tester.tap(find.byKey(const ValueKey('exchange_cse')));
+    await tester.pump(const Duration(milliseconds: 300));
+
+    expect(service.exchangeFor(ExchangeScope.quoteTrade), StockExchange.dse);
+    expect(find.text('Same item not found'), findsOneWidget);
+    await tester.tap(find.text('OK'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+  });
+
+  testWidgets('shows progress while Quote/Trade availability is checked', (
+    tester,
+  ) async {
+    final service = await pump(tester, ExchangeMode.dseAndCse);
+
+    await tester.tap(find.byKey(const ValueKey('exchange_cse')));
+    await tester.pump();
+
+    expect(find.byKey(const ValueKey('exchange_loading_CSE')), findsOneWidget);
+    expect(service.exchangeFor(ExchangeScope.quoteTrade), StockExchange.dse);
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('Same item not found'), findsOneWidget);
+
+    await tester.tap(find.text('OK'));
+    await tester.pump(const Duration(milliseconds: 300));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exchange_loading_CSE')), findsNothing);
+    expect(service.exchangeFor(ExchangeScope.quoteTrade), StockExchange.dse);
   });
 }

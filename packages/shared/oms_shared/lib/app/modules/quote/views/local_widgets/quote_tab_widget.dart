@@ -1,27 +1,63 @@
-
-
-import 'package:flutter/material.dart';
-import 'package:get/get.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:getxify/getxify.dart';
 
 import '../../../../core/utils/extensions/app_context.dart';
 import '../../../../core/values/colors.dart';
 import '../../../../data/models/response/news_model.dart';
 import '../../../../global_widgets/visible_get_builder.dart';
 import '../../../home/controllers/home_controller.dart';
-import 'candle_series_charts.dart';
+import 'pro_candlestick_chart.dart';
 import 'related_item_watchlist.dart';
 import 'market_depth_single_widget.dart';
 import 'quote_top_details_section.dart';
 import 'news_item_widget.dart';
 
-class QuoteTabWidget extends StatelessWidget {
+class QuoteTabWidget extends StatefulWidget {
   const QuoteTabWidget({super.key});
+
+  @override
+  State<QuoteTabWidget> createState() => _QuoteTabWidgetState();
+}
+
+class _QuoteTabWidgetState extends State<QuoteTabWidget> {
+  final ScrollController _nestedScrollController = ScrollController();
+  VoidCallback? _instrumentListenerDisposer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Get.isRegistered<HomeController>()) {
+      _instrumentListenerDisposer = Get.find<HomeController>().addListenerId(
+        'selectedInstrument',
+        _resetScrollOnInstrumentChange,
+      );
+    }
+  }
+
+  void _resetScrollOnInstrumentChange() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted || !_nestedScrollController.hasClients) return;
+      final pos = _nestedScrollController.position;
+      if (pos.pixels > 0) {
+        _nestedScrollController.jumpTo(0);
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _instrumentListenerDisposer?.call();
+    _nestedScrollController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
       length: 3,
       child: NestedScrollView(
+        controller: _nestedScrollController,
+        physics: const AlwaysScrollableScrollPhysics(),
         headerSliverBuilder: (context, innerBoxIsScrolled) {
           return [
             // ১. Top Header Section
@@ -37,7 +73,7 @@ class QuoteTabWidget extends StatelessWidget {
                 builder: (homeCon) => RelatedItemWatchlist(
                   relatedMarketList: homeCon.getRelatedAssets(
                     homeCon.marketData,
-                    homeCon.marketListAll,
+                    homeCon.shownMarket.quotes,
                   ),
                   controller: homeCon,
                 ),
@@ -84,11 +120,15 @@ class QuoteTabWidget extends StatelessWidget {
           ];
         },
         // ৩. Tab Views
+        // No swipe between the tabs: the chart pans with horizontal drags.
         body: const TabBarView(
+          physics: NeverScrollableScrollPhysics(),
           children: [
             MarketDepthSingleWidget(),
             _NewsWidget(),
-            CandleSeriesChartsWidget(),
+            // candlesticks package; the previous Syncfusion chart stays in
+            // candle_series_charts.dart (CandleSeriesChartsWidget).
+            ProCandlestickChart(),
           ],
         ),
       ),
@@ -110,39 +150,37 @@ class _NewsWidget extends StatelessWidget {
       id: "newsSingleItem",
       builder: (homeCon) {
         // 👈 FIX: যদি লিস্ট খালি থাকে, তাহলে লোডারের বদলে মেসেজ দেখাবে
-        if (homeCon.newsSingleItem.isEmpty) {
-          return Center(
-            child: Padding(
-              padding: const EdgeInsets.all(20.0),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(
-                    Icons.article_outlined,
-                    size: 40,
-                    color: Colors.grey.withAlpha(128),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    "No news available at the moment",
-                    style: Get.textTheme.bodyMedium?.copyWith(
-                      color: Colors.grey,
-                    ),
-                    textAlign: TextAlign.center,
-                  ),
-                ],
+        if (homeCon.shownMarket.newsSingleItem.isEmpty) {
+          return ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.all(20.0),
+            children: [
+              const SizedBox(height: 48),
+              Icon(
+                Icons.article_outlined,
+                size: 40,
+                color: Colors.grey.withAlpha(128),
               ),
-            ),
+              const SizedBox(height: 8),
+              Text(
+                "No news available at the moment",
+                style: Theme.of(
+                  context,
+                ).textTheme.bodyMedium?.copyWith(color: Colors.grey),
+                textAlign: TextAlign.center,
+              ),
+            ],
           );
         }
 
         // 👈 ডেটা থাকলে নরমালি লিস্ট দেখাবে
         return ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.zero,
-          itemCount: homeCon.newsSingleItem.length,
+          itemCount: homeCon.shownMarket.newsSingleItem.length,
           separatorBuilder: (_, _) => dividerWidget,
           itemBuilder: (context, index) {
-            final NewsModel model = homeCon.newsSingleItem[index];
+            final NewsModel model = homeCon.shownMarket.newsSingleItem[index];
             if (model.tl == null) {
               return const SizedBox.shrink();
             }
@@ -180,6 +218,8 @@ class _SliverTabBarDelegate extends SliverPersistentHeaderDelegate {
     bool overlapsContent,
   ) {
     return Container(
+      height: maxExtent,
+      width: double.infinity,
       color: gapColor, // 👈 গ্যাপের জায়গাটি যেন পেজের কালার হয় (নাহলে স্ক্রল করার সময় পেছনের লেখা দেখা যাবে)
       child: Column(
         children: [

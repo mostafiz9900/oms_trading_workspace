@@ -6,10 +6,11 @@ abstract class HomeState extends SuperController {
   HomeState({required this.homeRepository})
     : marketFavoritesRepository = homeRepository;
 
-
   final MarketSocketService marketService = Get.find<MarketSocketService>();
 
-  final CompaniesController companiesController =
+  // CompaniesController owns Dio clients and may be recreated by GetX after a
+  // route lifecycle. Resolve it on use so Home never keeps a disposed instance.
+  CompaniesController get companiesController =>
       Get.find<CompaniesController>();
 
   final WebSocketService _webSocketService = WebSocketService.instance;
@@ -30,18 +31,12 @@ abstract class HomeState extends SuperController {
   //filter start
   final bioCon = Get.put(BiometricController(), tag: 'biometric_Con');
 
-  final ScrollController scrollController = ScrollController();
-
   final searchTextEditCont = TextEditingController();
 
   final double itemHeight = 100.0;
 
-  String? filterName;
-
   final MarketSectorFilterStore _marketSectorFilterStore =
       MarketSectorFilterStore();
-
-  String selectSector = 'All';
 
   String searchQuery = '';
 
@@ -95,29 +90,11 @@ abstract class HomeState extends SuperController {
 
   List<MarketModel> marketList = <MarketModel>[];
 
-  List<MarketModel> marketFeedList = <MarketModel>[];
-
-  var filteredItems = <MarketModel>[];
-
   List<MarketModel> marketListAll = <MarketModel>[];
-
-  List<MarketModel> marketListForDilog = <MarketModel>[];
-
-  TextEditingController searchController = TextEditingController();
 
   bool isMarket = false;
 
   bool _firstDataLoaded = false;
-
-  String watchListFilterBoard = 'Main Board';
-
-  String watchListFilterPublic = 'Public';
-
-  int watchListFilterFavorite = 0;
-
-  String watchListFilterFavoriteName = "";
-
-  Map<String, List<MarketModel>>? groupedSectionMarketData;
 
   final currentSession = "".obs;
 
@@ -129,6 +106,10 @@ abstract class HomeState extends SuperController {
   UserProfile userInfo = UserProfile();
 
   var isUserInfoLoaded = false;
+
+  /// Bumped whenever [clearUserSessionState] runs so any in-flight async
+  /// startup / socket / API callback from the outgoing session aborts cleanly.
+  int _sessionGeneration = 0;
 
   var currentTabIndexQuote = 0;
 
@@ -150,6 +131,7 @@ abstract class HomeState extends SuperController {
 
   /// Listens to the DSE/CSE selection (see [reloadMarketForExchange]).
   Worker? _exchangeWorker;
+  final List<Worker> _scopeExchangeWorkers = [];
 
   int _priceCents = 0;
 
@@ -192,11 +174,17 @@ abstract class HomeState extends SuperController {
 
   List<SectorDataModel> sectorSummaryList = [];
 
+  /// Set by a DSE/CSE switch: the sector details screen (a snapshot
+  /// otherwise) is refreshed once the new exchange's sectors are computed.
+  bool _refreshSectorSummaryAfterSwitch = false;
+
   Timer? _marketUpdateTimer;
 
   DateTime _lastListUpdateTime = DateTime.now();
 
   DateTime _lastHeavyTaskTime = DateTime.now();
+  bool _heavyAnalyticsDirty = false;
+  bool _watchlistDirty = false;
 
   //  Distribution Chart এর জন্য ভেরিয়েবল
   List<int> distributionCounts = [];
@@ -220,15 +208,6 @@ abstract class HomeState extends SuperController {
   bool isMarketDepthExpanded = false;
 
   int Function(int, int) calc = (a, b) => a + b;
-
-
-  String currentSearchQuery = '';
-
-  String currentSortOrder = 'ASC'; // ডিফল্ট ASC
-
-  String currentSortCategory = 'A-Z';
-
-  bool isGridView = false; // default shows list
 
   bool isCreateFavCat = false;
 
@@ -275,6 +254,8 @@ abstract class HomeState extends SuperController {
 
   CompaniesModel? company;
 
+  bool isCompanyLoading = false;
+
   DividendModel? dividendObj;
 
   Map<String, EpsModel> epsData = {};
@@ -299,13 +280,117 @@ abstract class HomeState extends SuperController {
 
   /// Releases the order button if the server never answers an order.
   Timer? _orderResponseTimer;
+  Timer? _orderListRefreshTimer;
+  final Set<String> _inFlightOrderActions = <String>{};
 
   final _timeSalesThrottle = UpdateThrottle();
+  // Depth can tick many times a second; redraw at most ~4×/s (the latest
+  // book is always drawn by the trailing run). DSE and CSE share it.
+  final _marketDepthThrottle = UpdateThrottle(
+    interval: const Duration(milliseconds: 250),
+  );
 
   void _endOrderConfirmLoading() {
     _orderResponseTimer?.cancel();
     isOrderConfirmLoading = false;
     update(['order_confirm_btn']);
+  }
+
+  /// Exchange an order is on: its `exchange` field, else the house's default
+  /// (DSE): orders from before the field existed are DSE orders.
+  StockExchange exchangeOfOrder(UserOrder order) =>
+      switch (order.exchange?.toUpperCase()) {
+        'CSE' => StockExchange.cse,
+        'DSE' => StockExchange.dse,
+        _ => AppConfig.defaultExchange,
+      };
+
+  /// Modify / cancel / duplicate / status of [order] are sent only while its
+  /// exchange is selected: the stock is looked up in the selected feed and
+  /// order book ids repeat between exchanges. Single-exchange houses: always.
+  bool canActOnOrder(
+    UserOrder order, {
+    ExchangeScope scope = ExchangeScope.quoteTrade,
+  }) =>
+      !AppConfig.hasBothExchanges ||
+      exchangeOfOrder(order) == ExchangeService.currentFor(scope);
+
+  /// Shown when [order] is on the exchange that is not selected.
+  String orderOnOtherExchangeMessage(
+    UserOrder order, {
+    ExchangeScope scope = ExchangeScope.quoteTrade,
+  }) {
+    final name = exchangeOfOrder(order).name.toUpperCase();
+    return 'This order is on $name. Switch to $name to modify, cancel or '
+        'duplicate it.';
+  }
+
+  /// `exchange` of an order request (`DSE` / `CSE`); one order socket trades
+  /// both, as in the web trader.
+  String get orderExchange => ExchangeService.current.name.toUpperCase();
+
+  String orderExchangeFor(ExchangeScope scope) =>
+      ExchangeService.currentFor(scope).name.toUpperCase();
+
+  bool get _isCseOrder => ExchangeService.current == StockExchange.cse;
+
+  bool isCseOrderFor(ExchangeScope scope) =>
+      ExchangeService.currentFor(scope) == StockExchange.cse;
+
+  /// `cse_trader_code` of an order request: the user's code on CSE, else null.
+  String? get orderCseTraderCode =>
+      _isCseOrder ? userInfo.userDetail?.cseTraderCode : null;
+
+  String? orderCseTraderCodeFor(ExchangeScope scope) =>
+      isCseOrderFor(scope) ? userInfo.userDetail?.cseTraderCode : null;
+
+  /// Session of the selected exchange's feed (CSE has its own).
+  String get orderSession => CseMarketService.isShown
+      ? Get.find<CseMarketService>().session.value
+      : currentSession.value;
+
+  /// Like [orderSession] for [scope]: CSE's own feed only on a house on both
+  /// exchanges (a CSE-only house has one feed: this controller's).
+  String orderSessionFor(ExchangeScope scope) =>
+      isCseOrderFor(scope) && _cseFeedApart
+      ? Get.find<CseMarketService>().session.value
+      : currentSession.value;
+
+  static const cseTraderCodeMissingMessage =
+      'Your account has no CSE trader code. Please contact your broker.';
+
+  /// A CSE order needs the user's CSE trader code; without it nothing is sent
+  /// and the user is told why. True when the order must stop here.
+  bool _blockCseOrderWithoutTraderCode({
+    ExchangeScope scope = ExchangeScope.quoteTrade,
+  }) {
+    if (!isCseOrderFor(scope)) return false;
+    final code = userInfo.userDetail?.cseTraderCode;
+    if (code != null && code.isNotEmpty) return false;
+    _showOrderAlert('Order not sent', cseTraderCodeMissingMessage);
+    return true;
+  }
+
+  /// Shown when an order would go out with no quantity.
+  static const zeroQtyMessage = 'Quantity must be more than 0.';
+  static const zeroPriceMessage = 'Price must be more than 0.';
+
+  /// An order (new, replace, duplicate) is never sent with a quantity of 0
+  /// or less (empty / non-numeric input parses as 0); the user is told why.
+  bool _orderQtyValid(int qty) {
+    if (qty > 0) return true;
+    _showOrderAlert('Order not sent', zeroQtyMessage);
+    return false;
+  }
+
+  /// A new order is never sent with a price of 0 (0, 0.0, 0.00, empty or not
+  /// a number). Replace / duplicate are not checked: a Market order can
+  /// carry a limit of 0 there.
+  bool _orderPriceValid(String text) {
+    final parsed = double.tryParse(text.trim().replaceAll(',', '')) ?? 0;
+    if (parsed.isFinite && parsed > 0) return true;
+    _showOrderAlert('Order not sent', zeroPriceMessage);
+    return false;
   }
 
   /// Shows an order alert right away. GetX shows one snackbar at a time and
@@ -317,7 +402,12 @@ abstract class HomeState extends SuperController {
     Color color = Colors.red,
   }) async {
     if (Get.isSnackbarOpen) await Get.closeCurrentSnackbar();
-    Get.snackbar(title, message, backgroundColor: color, colorText: Colors.white);
+    Get.snackbar(
+      title,
+      message,
+      backgroundColor: color,
+      colorText: Colors.white,
+    );
   }
 
   /// Connectivity check for order actions that always tells the user why
@@ -354,24 +444,147 @@ abstract class HomeState extends SuperController {
   void _handleNewsTimeSalesMessage(String message);
   void subscribeTimeAndSales(String tp, String tid, String ob);
   void _handleMarketDepthMessage(String message);
-  void _sendMarketDepthPayload(String type, int orderbookId);
-  Future<void> manageMarketDepth(int newOrderBookId);
-  void sendMessage(String socketId, String message);
+  void _sendMarketDepthPayload(String type, MarketIdentifier orderbookId);
+  void _sendDseDepthPayload(String type, MarketIdentifier orderbookId);
+  Future<void> manageMarketDepth(
+    MarketIdentifier newOrderBookId, {
+    MarketModel? selectedMarket,
+  });
+  bool sendMessage(String socketId, String message);
   bool isSocketConnected(String socketId);
   bool get isOrderConfirmConnected;
-  void applyFilters();
+  Future<void> _waitForOrderSocket();
   Future<void> getFavoriteAllMarketData();
   void selectTable(int tableId);
   Future<void> getFavCategory();
   void userBalance();
   void _handleUserBalanceMessage(dynamic message);
   void loadComanyDividentEPS(String shortName);
-  void goBottomNabBarPage(int index, int orderBookId);
-  Future<void> markerInfo();
+  void _syncHistoricalVolume(MarketModel market);
+  void _flushPendingTabWork();
+  void goBottomNabBarPage(
+    int index,
+    MarketIdentifier orderBookId, {
+    ExchangeScope sourceScope = ExchangeScope.quoteTrade,
+    MarketModel? selectedMarket,
+    StockExchange? targetExchange,
+  });
+  Future<void> markerInfo({MarketModel? selectedMarket});
+  Future<void> restoreSelectedInstrumentIfAvailable();
+  void _markExplicitQuoteSelection({StockExchange? targetExchange});
+  bool _switchIsPartOfPick();
+  void _resetQuoteForExchange();
+  bool get _quoteReselectPending;
+  void _rebuildFavAfterExchangeSwitch();
+  void _cancelFavPendingWork();
+  void onShownFeedFlushed();
+  Future<void> _selectQuoteAfterExchangeSwitch();
   void getUserInfo();
-  MarketModel getMarketByOrderBookId(int orderBookId);
+  MarketModel getMarketByOrderBookId(
+    MarketIdentifier orderBookId, {
+    bool isCse = false,
+  });
   void _handleOrderConfirmMessage(String message);
   Future<void> getUserOrder();
   int? _parseNullableInt(String value);
+  void setInitialPrice(double? reference);
+  void calculateTotal();
+  double? get autoOrderPrice;
   void clearAllFields();
+  void clearOrderQtyFields();
+
+  /// A house on both exchanges with the CSE feed in its own service: this
+  /// controller's feed is always DSE and is never cleared for CSE.
+  bool get _cseFeedApart =>
+      AppConfig.hasBothExchanges && Get.isRegistered<CseMarketService>();
+
+  /// Explicitly selected Quote/Trade stock, stored independently by exchange.
+  /// The old orderBookId keys are intentionally not read: they could have
+  /// been written by the previous index-0 auto-selection behavior.
+  String get _selectedOrderBookKey => CseMarketService.isShown
+      ? StorageConstants.selectedQuoteOrderBookCse
+      : StorageConstants.selectedQuoteOrderBookDse;
+
+  /// The feed the market screens show: CSE (its own service) while a house
+  /// on both exchanges has CSE selected, else this controller's DSE feed.
+  MarketFeedView get shownMarket =>
+      CseMarketService.isShown && Get.isRegistered<CseMarketService>()
+      ? Get.find<CseMarketService>()
+      : _dseFeedView;
+
+  /// Feed selected by a page scope. Quote and Trade share [shownMarket];
+  /// other screens read their own independent exchange selection.
+  MarketFeedView marketFeedFor(ExchangeScope scope) =>
+      CseMarketService.isShownFor(scope) && Get.isRegistered<CseMarketService>()
+      ? Get.find<CseMarketService>()
+      : _dseFeedView;
+
+  /// Feed that owns [exchange]'s quotes, regardless of which exchange any
+  /// page currently displays. Used to validate Quote/Trade switches.
+  MarketFeedView? marketFeedForExchange(StockExchange exchange) {
+    if (exchange == StockExchange.cse) {
+      return Get.isRegistered<CseMarketService>()
+          ? Get.find<CseMarketService>()
+          : null;
+    }
+    return _dseFeedView;
+  }
+
+  /// Checks the DSE tick store directly so validation does not depend on the
+  /// throttled UI quote-list flush.
+  bool dseStoreHasListing(MarketModel source) =>
+      MarketListingMatcher.findSameListing(source, _marketTickStore.quotes) !=
+      null;
+
+  /// Raw tick-store quotes of the currently shown Quote/Trade exchange so
+  /// post-switch re-selection can resolve immediately even before the 500ms
+  /// list flush runs.
+  Iterable<MarketModel> get _shownStoreQuotes =>
+      CseMarketService.isShown && Get.isRegistered<CseMarketService>()
+      ? Get.find<CseMarketService>().storeQuotes
+      : _marketTickStore.quotes;
+
+  MarketFeedView get marketOverviewFeed => marketFeedFor(ExchangeScope.market);
+  MarketFeedView get favoritesFeed => marketFeedFor(ExchangeScope.favorites);
+  MarketFeedView get portfolioFeed => marketFeedFor(ExchangeScope.portfolio);
+  MarketFeedView get searchFeed => marketFeedFor(ExchangeScope.search);
+
+  late final MarketFeedView _dseFeedView = _HomeFeedView(this);
+}
+
+/// This controller's own feed (DSE), read as a [MarketFeedView]; reads the
+/// same fields the market screens read before.
+class _HomeFeedView implements MarketFeedView {
+  _HomeFeedView(this._home);
+
+  final HomeState _home;
+
+  @override
+  List<MarketModel> get quotes => _home.marketList;
+  @override
+  List<MarqueeHolder> get marqueeList => _home.marqueeList;
+  @override
+  List<Map<String, dynamic>> get chartData => _home.chartData;
+  @override
+  List<Map<String, dynamic>> get chartDataShareType => _home.chartDataShareType;
+  @override
+  List<SectorDataModel> get sectorSummaryList => _home.sectorSummaryList;
+  @override
+  List<int> get distributionCounts => _home.distributionCounts;
+  @override
+  int get distributionTotal => _home.distributionTotal;
+  @override
+  int get distributionMaxCount => _home.distributionMaxCount;
+  @override
+  RxString get session => _home.currentSession;
+  @override
+  List<MarketDepthModel> get buys => _home.buys;
+  @override
+  List<MarketDepthModel> get sells => _home.sells;
+  @override
+  List<TimeAndSalesModel> get timeAndSales => _home.timeAndSales;
+  @override
+  List<TimeAndSalesModel> get timeAndSalesHistory => _home.timeAndSalesHistory;
+  @override
+  List<NewsModel> get newsSingleItem => _home.newsSingleItem;
 }

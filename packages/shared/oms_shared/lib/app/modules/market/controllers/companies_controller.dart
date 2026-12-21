@@ -1,76 +1,99 @@
+import 'package:dio/dio.dart';
+
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/app_config.dart';
+import '../../../data/api/tls_pinning.dart';
 
-import 'package:get/get.dart';
+import 'package:getxify/getxify.dart';
 
 import '../../../data/models/response/companies_model.dart';
 import '../../../data/models/response/dividend_model.dart';
 import '../../../data/models/response/eps_model.dart';
 
 class CompaniesController extends GetxController {
-  final GetConnect _httpClient = GetConnect();
+  final Dio _httpClient = TlsPinning.pin(Dio());
 
   @override
   void onClose() {
-    _httpClient.dispose();
+    _httpClient.close(force: true);
+    _connect.close(force: true);
     super.onClose();
   }
 
-  final _connect = GetConnect(timeout: Duration(seconds: 30));
+  final _connect = TlsPinning.pin(
+    Dio(
+      BaseOptions(
+        connectTimeout: const Duration(seconds: 30),
+        receiveTimeout: const Duration(seconds: 30),
+        responseType: ResponseType.json,
+        validateStatus: (status) => status != null,
+      ),
+    ),
+  );
 
   CompaniesModel? companies;
   bool isLoading = false;
   String error = '';
+  int _companyRequestSeq = 0;
 
   Future<CompaniesModel?> getCompanies(String symbol) async {
+    final cleanSymbol = symbol.trim();
+    if (cleanSymbol.isEmpty || cleanSymbol.toLowerCase() == 'null') {
+      return null;
+    }
+
+    final requestSeq = ++_companyRequestSeq;
     try {
       isLoading = true;
       error = '';
       update(); // notify GetBuilder: show loader
 
-      var url = '${AppConfig.baseURLItch}api/company/fundamentals?code=$symbol';
+      final url =
+          '${AppConfig.baseURLItch}api/company/fundamentals?code=${Uri.encodeQueryComponent(cleanSymbol)}';
       printLog('url:::get companies:$url');
 
       final response = await _connect.get(url);
-      // printLog('response:: companies:: ${response.statusCode}');
-      // printLog('response:: companies:: ${response.body}');
 
-      if (response.statusCode == 200 && response.body != null) {
-        // ১. response.body যদি String হিসেবে আসে (যেমন প্লেন টেক্সট বা এনকোডেড JSON)
-        if (response.body is String) {
-          companies = companiesModelFromJson(response.body as String);
-          return companies;
-        }
-        // ২. response.body যদি অলরেডি Map/JSON অবজেক্ট হয় (GetConnect সাধারণত অটো-পার্স করে)
-        else if (response.body is Map<String, dynamic>) {
-          companies = CompaniesModel.fromJson(
-            Map<String, dynamic>.from(response.body),
-          );
-          return companies;
-        }
-        // ৩. ফ্যালব্যাক কেস: যদি কোনো কারণে অন্য ফরম্যাটে আসে, ডাইনামিক হ্যান্ডলিং
-        else {
-          try {
-            // যদি বডি অলরেডি ম্যাপের মতো বিহেভ করে কিন্তু টাইপ এক্সপ্লিসিট না থাকে
-            companies = CompaniesModel.fromJson(
-              Map<String, dynamic>.from(response.body),
-            );
-            return companies;
-          } catch (e) {
-            error =
-                'Parsing Error: Unexpected data format (${response.body.runtimeType})';
-            printLog('error::: $error');
+      if (response.statusCode == 200 && response.data != null) {
+        CompaniesModel? parsed;
+        if (response.data is String) {
+          final body = (response.data as String).trim();
+          if (body.isNotEmpty) {
+            parsed = companiesModelFromJson(body);
           }
+        } else if (response.data is Map) {
+          parsed = CompaniesModel.fromJson(
+            Map<String, dynamic>.from(response.data as Map),
+          );
+        }
+        if (parsed != null) {
+          if (requestSeq == _companyRequestSeq) {
+            companies = parsed;
+          }
+          return parsed;
+        }
+        if (requestSeq == _companyRequestSeq) {
+          error = 'Empty or unexpected company payload';
         }
       } else {
-        error = 'Error: ${response.statusCode} ${response.statusText ?? ''}';
+        if (requestSeq == _companyRequestSeq) {
+          error =
+              'Error: ${response.statusCode} ${response.statusMessage ?? ''}';
+        }
       }
-    } on Exception catch (e) {
-      error = 'Exception: $e';
+    } catch (e, stackTrace) {
+      if (requestSeq == _companyRequestSeq) {
+        error = 'getCompanies parsing/request error: $e';
+      }
+      printLog('getCompanies parsing/request error: $e\n$stackTrace');
     } finally {
-      isLoading = false;
-      printLog('error::: $error');
-      update(); // notify GetBuilder to refresh UI with new state (Data or Error)
+      if (requestSeq == _companyRequestSeq) {
+        isLoading = false;
+        if (error.isNotEmpty) {
+          printLog('getCompanies error::: $error');
+        }
+        if (!isClosed) update();
+      }
     }
     return null;
   }
@@ -84,30 +107,32 @@ class CompaniesController extends GetxController {
       printLog('url:::get dividends:$url');
       final response = await _connect.get(url);
       printLog('response:: dividends:: ${response.statusCode}');
-      printLog('response:: dividends:: ${response.body}');
+      printLog('response:: dividends:: ${response.data}');
       if (response.statusCode == 200) {
-        // response.body may be Map or String depending on GetConnect setup
-        if (response.body is String) {
-          var dividend = dividendModelFromMap(response.body as String);
+        // Response data may be a Map or a JSON String depending on server headers.
+        if (response.data is String) {
+          var dividend = dividendModelFromMap(response.data as String);
           return dividend;
-        } else if (response.body is Map<String, dynamic>) {
+        } else if (response.data is Map<String, dynamic>) {
           var dividend = DividendModel.fromMap(
-            Map<String, dynamic>.from(response.body),
+            Map<String, dynamic>.from(response.data),
           );
           return dividend;
         } else {
-          var dividend = DividendModel.fromMap(response.body ?? '');
+          var dividend = DividendModel.fromMap(response.data ?? '');
           return dividend;
         }
       } else {
-        error = 'Error: ${response.statusCode} ${response.statusText ?? ''}';
+        error = 'Error: ${response.statusCode} ${response.statusMessage ?? ''}';
       }
     } on Exception catch (e) {
       error = 'Exception: $e';
     } finally {
       isLoading = false;
-      printLog('error::: $error');
-      update(); // notify GetBuilder to refresh UI with new state
+      if (error.isNotEmpty) {
+        printLog('getDividend error::: $error');
+      }
+      if (!isClosed) update(); // notify GetBuilder to refresh UI with new state
     }
     return null;
   }
@@ -122,8 +147,8 @@ class CompaniesController extends GetxController {
 
     final response = await _httpClient.get(url);
 
-    if (response.statusCode == 200 && response.body != null) {
-      return EpsModel.fromMap(Map<String, dynamic>.from(response.body));
+    if (response.statusCode == 200 && response.data != null) {
+      return EpsModel.fromMap(Map<String, dynamic>.from(response.data));
     }
     return null;
   }

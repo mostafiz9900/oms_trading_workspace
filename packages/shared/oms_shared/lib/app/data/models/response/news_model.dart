@@ -63,8 +63,9 @@ class NewsModel {
   );
 
   Map<String, dynamic> toMap() => {
-    "dt":
-        "${dt!.year.toString().padLeft(4, '0')}-${dt!.month.toString().padLeft(2, '0')}-${dt!.day.toString().padLeft(2, '0')}",
+    "dt": dt == null
+        ? null
+        : "${dt!.year.toString().padLeft(4, '0')}-${dt!.month.toString().padLeft(2, '0')}-${dt!.day.toString().padLeft(2, '0')}",
     "t": t,
     "ob": ob,
     "nid": nid,

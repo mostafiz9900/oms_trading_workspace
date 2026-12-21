@@ -45,14 +45,21 @@ class FavMarketResponse {
     tableId: tableId ?? this.tableId,
   );
 
+  static int? _asInt(dynamic value) {
+    if (value == null) return null;
+    if (value is int) return value;
+    if (value is num) return value.toInt();
+    return int.tryParse(value.toString().trim());
+  }
+
   factory FavMarketResponse.fromMap(Map<String, dynamic> json) =>
       FavMarketResponse(
-        id: json["id"],
-        ticker: json["ticker"],
-        group: json["group"],
-        oderBook: json["oder_book"],
+        id: _asInt(json["id"]),
+        ticker: json["ticker"]?.toString(),
+        group: json["group"]?.toString(),
+        oderBook: json["oder_book"]?.toString(),
         order: json["order"],
-        tableId: json["table_id"],
+        tableId: _asInt(json["table_id"]),
       );
 
   Map<String, dynamic> toMap() => {
