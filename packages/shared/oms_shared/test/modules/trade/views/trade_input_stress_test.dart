@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:getxify/getxify.dart';
+import 'package:oms_shared/app/core/utils/helpers/app_helper.dart';
 import 'package:oms_shared/app/data/models/response/market_depth_model.dart';
 import 'package:oms_shared/app/data/models/response/market_model.dart';
 import 'package:oms_shared/app/data/models/response/user_order.dart';
@@ -105,16 +106,19 @@ void main() {
     await tester.pump(const Duration(milliseconds: 1));
   }
 
-  /// Drains any GetX snackbar opened during blind stress taps (e.g. a tap on
-  /// `+100` landing on the sticky `TradeOrderBar` under the fake keyboard)
-  /// BEFORE `testWidgets` unmounts `GetMaterialApp`/`OverlayState`, preventing
-  /// leaked `AnimationController` tickers from breaking subsequent tests.
+  /// Drains any GetX snackbar (and chained `closeCurrentSnackbar().then(...)`
+  /// replacements from `Helpers.snackbarForErorr2`) opened by blind stress taps
+  /// under the fake keyboard BEFORE `testWidgets` unmounts `GetMaterialApp`,
+  /// ensuring zero leaked Tickers or pending 3-second display timers.
   Future<void> drainSnackbars(WidgetTester tester) async {
     FocusManager.instance.primaryFocus?.unfocus();
-    Get.closeAllSnackbars();
-    await tester.pump(const Duration(milliseconds: 100));
-    Get.closeAllSnackbars();
+    for (var i = 0; i < 6; i++) {
+      Get.closeAllSnackbars();
+      await tester.pumpAndSettle();
+      await tester.pump(const Duration(seconds: 4));
+    }
     await tester.pumpAndSettle();
+    Helpers.resetErrorSnackbar();
   }
 
   void keyboard(WidgetTester tester, bool open) {
