@@ -991,7 +991,7 @@ class _PositionRowTile extends StatelessWidget {
   static const double colRealized = _Pro2LineHorizontalTable.colRealized;
 
   String _formatTime(String? rawTime) {
-    if (rawTime == null || rawTime.isEmpty) return "14:05:29";
+    if (rawTime == null || rawTime.trim().isEmpty) return '--';
     try {
       final parts = rawTime.split(':');
       if (parts.length >= 3) {
@@ -1130,7 +1130,6 @@ class _PositionRowTile extends StatelessWidget {
               topText: '${weightPct.toStringAsFixed(2)}%',
               bottomText: "",
               alignment: CrossAxisAlignment.end,
-              topColor: realPnLColor,
               topBold: true,
               padding: const EdgeInsets.only(right: 10),
             ),

@@ -9,13 +9,20 @@ mixin HomeNavigationMixin on HomeState {
           await StorageService.read(_selectedOrderBookKey) ?? 0;
       await manageMarketDepth(orderBook);
     } else if (index == 1) {
-      subscribeTimeAndSales('tsm', '01', "${marketData.orderBook}");
-      subscribeTimeAndSales('tsb', '02', "${marketData.orderBook}");
-      subscribeTimeAndSales('news_hist', '04', "${marketData.orderBook}");
-    } else if (index == 2 && timeAndSales.isEmpty) {
-      subscribeTimeAndSales('tsm', '01', "${marketData.orderBook}");
-      subscribeTimeAndSales('tsb', '02', "${marketData.orderBook}");
-      subscribeTimeAndSales('news_hist', '04', "${marketData.orderBook}");
+      final ob = marketData.orderBook;
+      if (ob == null || (ob is String && ob.trim().isEmpty)) return;
+      subscribeTimeAndSales('tsm', '01', '$ob');
+      subscribeTimeAndSales('tsb', '02', '$ob');
+      subscribeTimeAndSales('news_hist', '04', '$ob');
+    } else if (index == 2 &&
+        shownMarket.timeAndSales.isEmpty &&
+        shownMarket.timeAndSalesHistory.isEmpty &&
+        shownMarket.newsSingleItem.isEmpty) {
+      final ob = marketData.orderBook;
+      if (ob == null || (ob is String && ob.trim().isEmpty)) return;
+      subscribeTimeAndSales('tsm', '01', '$ob');
+      subscribeTimeAndSales('tsb', '02', '$ob');
+      subscribeTimeAndSales('news_hist', '04', '$ob');
     }
   }
 

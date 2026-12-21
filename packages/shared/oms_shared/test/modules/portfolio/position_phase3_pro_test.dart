@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:oms_shared/app/core/values/storage.dart';
 import 'package:oms_shared/app/data/models/response/market_model.dart';
 import 'package:oms_shared/app/data/models/response/position_response.dart';
+import 'package:oms_shared/app/data/models/response/time_sales_model.dart';
 import 'package:oms_shared/app/data/models/response/user_balance.dart';
 import 'package:oms_shared/app/data/repositories/home_repository.dart';
 import 'package:oms_shared/app/data/services/cse_market_service.dart';
@@ -35,6 +36,14 @@ class _QuietHomeController extends HomeController {
     minQtyTextEditField = TextEditingController();
     tradPriceTextEditField = TextEditingController();
     tradePriceFocusNode = FocusNode();
+  }
+
+  final List<(String tp, String tid, String ob)> subscribedTimeSales = [];
+
+  @override
+  void subscribeTimeAndSales(String tp, String tid, String ob) {
+    subscribedTimeSales.add((tp, tid, ob));
+    super.subscribeTimeAndSales(tp, tid, ob);
   }
 
   @override
@@ -385,6 +394,69 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.pumpWidget(const SizedBox.shrink());
       await tester.pump(const Duration(milliseconds: 600));
+    },
+  );
+
+  testWidgets(
+    'PositionTabWidget shows "--" instead of hardcoded 14:05:29 and keeps Weight % neutral',
+    (tester) async {
+      final f = await setupFixture(gpRealizedPnl: -1500.0);
+
+      // Default viewMode == 1 shows lastTradeTime -> must render '--', never '14:05:29'.
+      await tester.pumpWidget(
+        const GetMaterialApp(
+          builder: testLegacyMaterialBuilder,
+          home: Scaffold(body: PositionTabWidget()),
+        ),
+      );
+      await tester.pump();
+      expect(find.text('14:05:29'), findsNothing);
+      expect(find.text('--'), findsWidgets);
+
+      // Switch to Horizontal Pro table (viewMode == 0) where Weight % is shown.
+      f.pos.selectedViewMode.value = 0;
+      f.pos.update();
+      await tester.pump();
+      final gpWeight = find.text('35.16%');
+      expect(gpWeight, findsOneWidget);
+      final weightText = tester.widget<Text>(gpWeight);
+      expect(
+        weightText.style?.color,
+        isNot(const Color(0xFFF70042)),
+        reason: 'Weight % must stay neutral even when realizedPnl is negative',
+      );
+      expect(tester.takeException(), isNull);
+      await tester.pump(const Duration(milliseconds: 50));
+    },
+  );
+
+  test(
+    'loadTabData skips null orderBook and checks active shownMarket on CSE tab 2',
+    () async {
+      final f = await setupFixture(mode: ExchangeMode.dseAndCse);
+      final home = f.home as _QuietHomeController;
+
+      // 1. Null orderBook must never send "ob": "null".
+      home.marketData = const MarketModel(orderBook: null, shortName: '');
+      await home.loadTabData(1);
+      await home.loadTabData(2);
+      expect(home.subscribedTimeSales, isEmpty);
+
+      // 2. DSE has timeAndSales data, but active exchange is CSE whose shownMarket is empty.
+      home.timeAndSales.add(TimeAndSalesModel());
+      Get.find<ExchangeService>().select(
+        StockExchange.cse,
+        scope: ExchangeScope.quoteTrade,
+      );
+      home.marketData = const MarketModel(
+        orderBook: 'CSE_101',
+        shortName: 'GP',
+      );
+      await home.loadTabData(2);
+      expect(
+        home.subscribedTimeSales.map((e) => (e.$1, e.$3)).toList(),
+        [('tsm', 'CSE_101'), ('tsb', 'CSE_101'), ('news_hist', 'CSE_101')],
+      );
     },
   );
 }
