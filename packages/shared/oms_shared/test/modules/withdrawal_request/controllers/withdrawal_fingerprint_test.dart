@@ -172,6 +172,36 @@ void main() {
     await finish(tester);
   });
 
+  testWidgets('rooted device blocks withdrawal submission (SEC-H2)', (
+    tester,
+  ) async {
+    DeviceIntegrity.reset(check: () async => true);
+    final c = await open(tester);
+    Get.find<BiometricController>(tag: 'biometric_Con').isAvailable = false;
+
+    await c.submitWithdrawRequest(form(tester));
+    await tester.pump();
+
+    expect(store.prompts, isEmpty);
+    expect(repo.requests, isEmpty);
+    expect(c.isSubmitting, isFalse);
+    await finish(tester);
+  });
+
+  testWidgets('unregistered BiometricController fails closed (SEC-H2)', (
+    tester,
+  ) async {
+    final c = await open(tester);
+    Get.delete<BiometricController>(tag: 'biometric_Con', force: true);
+
+    await c.submitWithdrawRequest(form(tester));
+    await tester.pump();
+
+    expect(repo.requests, isEmpty);
+    expect(c.isSubmitting, isFalse);
+    await finish(tester);
+  });
+
   testWidgets('previous flow (flag off): sent without a prompt', (
     tester,
   ) async {

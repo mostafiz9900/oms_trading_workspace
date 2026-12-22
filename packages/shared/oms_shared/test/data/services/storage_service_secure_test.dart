@@ -204,7 +204,7 @@ void main() {
     });
 
     test(
-      'secure write fails: a plain copy (no token) keeps the profile',
+      'secure write fails: profile stays in memory and never falls back to plain file (SEC-M2)',
       () async {
         secure.failWrites = true;
 
@@ -214,11 +214,51 @@ void main() {
         });
 
         expect(StorageService.getMap(StorageConstants.userInfo), profile);
-        expect(GetStorage().read(StorageConstants.userInfo), profile);
+        expect(GetStorage().read(StorageConstants.userInfo), isNull);
 
         StorageService.resetSecureCache(); // app restart
         await StorageService.initSecure();
-        expect(StorageService.getMap(StorageConstants.userInfo), profile);
+        expect(StorageService.getMap(StorageConstants.userInfo), isNull);
+        expect(GetStorage().read(StorageConstants.userInfo), isNull);
+      },
+    );
+
+    test(
+      'deviceSecIdKey and legacy biometric_accounts_v2 list migrate to secure store (SEC-M2)',
+      () async {
+        final legacyAccounts = [
+          {'bo_id': '1201950000004321', 'slot': 'bio_1', 'email': 'a@x.com'},
+        ];
+        await GetStorage().write(StorageConstants.deviceSecIdKey, 'bio-secret');
+        await GetStorage().write(
+          StorageConstants.biometricAccountsKey,
+          legacyAccounts,
+        );
+
+        await StorageService.initSecure();
+
+        expect(
+          GetStorage().read(StorageConstants.deviceSecIdKey),
+          isNull,
+          reason: 'legacy key removed from plain file',
+        );
+        expect(
+          GetStorage().read(StorageConstants.biometricAccountsKey),
+          isNull,
+          reason: 'legacy accounts list removed from plain file',
+        );
+        expect(
+          secure.values[StorageConstants.deviceSecIdKey],
+          'bio-secret',
+        );
+        expect(
+          jsonDecode(secure.values[StorageConstants.biometricAccountsKey]!),
+          legacyAccounts,
+        );
+        expect(
+          StorageService.readSync<String>(StorageConstants.deviceSecIdKey),
+          'bio-secret',
+        );
       },
     );
 

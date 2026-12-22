@@ -76,9 +76,9 @@ void main() {
       expect(bio.offersSecureLogin, isFalse);
     });
 
-    test('withdrawal is not blocked (no fingerprint to ask for)', () async {
+    test('withdrawal is blocked on rooted / jailbroken phone (SEC-H2)', () async {
       final bio = await start(rooted: true);
-      expect(await bio.confirmSensitive(reason: 'w'), isTrue);
+      expect(await bio.confirmSensitive(reason: 'w'), isFalse);
       expect(store.prompts, isEmpty);
     });
 

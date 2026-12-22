@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:getxify/getxify.dart';
 import 'package:local_auth/local_auth.dart';
 import 'package:material_ui/material_ui.dart';
@@ -87,6 +89,10 @@ class BiometricController extends GetxController implements GetxService {
       'account, fingerprint login and fingerprint confirmation are turned '
       'off on it. You can still log in with your password.';
 
+  static const compromisedWithdrawalMessage =
+      'This phone appears to be rooted or jailbroken. Withdrawals are blocked '
+      'on compromised devices to protect your account.';
+
   /// Enable biometric
   Future<void> enableBiometric() async {
     await StorageService.save(_storageKey, 'true');
@@ -157,14 +163,21 @@ class BiometricController extends GetxController implements GetxService {
   final bool _wipeOnFreshInstall;
   Future<void>? _secureReady;
 
-  static const _accountsKey = 'biometric_accounts_v2';
+  static const _accountsKey = StorageConstants.biometricAccountsKey;
   static const _secureInstallKey = 'biometric_v2_installed';
   static const _uuid = Uuid();
 
   /// Accounts with fingerprint login on this phone, last used first.
   List<BiometricAccount> get accounts {
-    final raw = StorageService.readSync<List<dynamic>>(_accountsKey);
-    final list = (raw ?? const [])
+    final raw = StorageService.readSync<String>(_accountsKey);
+    List<dynamic> decoded = const [];
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final parsed = jsonDecode(raw);
+        if (parsed is List) decoded = parsed;
+      } catch (_) {}
+    }
+    final list = decoded
         .map(BiometricAccount.fromJson)
         .whereType<BiometricAccount>()
         .toList();
@@ -309,7 +322,10 @@ class BiometricController extends GetxController implements GetxService {
   }
 
   Future<void> _saveAccounts(List<BiometricAccount> list) async {
-    await StorageService.save(_accountsKey, [for (final a in list) a.toJson()]);
+    await StorageService.save(
+      _accountsKey,
+      jsonEncode([for (final a in list) a.toJson()]),
+    );
     update();
   }
 
@@ -323,12 +339,25 @@ class BiometricController extends GetxController implements GetxService {
 
   /// Asks for a fingerprint before a sensitive action (withdrawal request).
   /// True = go ahead. Not asked again within
-  /// [BiometricConfig.sensitiveConfirmWindow]. Phones without usable
-  /// biometrics (none enrolled, rooted / jailbroken) are not asked. Cancel
-  /// → false, silently; other failures → false with a message.
+  /// [BiometricConfig.sensitiveConfirmWindow].
+  ///
+  /// - Rooted / jailbroken / hooked devices: fail closed (`false`) with a
+  ///   security warning so compromised devices cannot bypass step-up checks.
+  /// - Non-compromised devices without biometric hardware/enrollment: allowed
+  ///   so users without fingerprint sensors can still submit withdrawals.
+  /// - Cancel → false silently; other failures → false with a message.
   Future<bool> confirmSensitive({required String reason}) async {
     if (!BiometricConfig.secureMultiAccount) return true;
     if (!_availabilityKnown) await _checkBiometricAvailability();
+    if (deviceCompromised) {
+      if (Get.overlayContext != null) {
+        Helpers.snackbarForErorr2(
+          titleText: 'Security Restriction',
+          bodyText: compromisedWithdrawalMessage,
+        );
+      }
+      return false;
+    }
     if (!isAvailable) return true;
     final last = _lastSensitiveConfirm;
     if (last != null &&

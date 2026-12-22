@@ -25,6 +25,20 @@ abstract final class TlsPinning {
   @visibleForTesting
   static TlsPinningMode? modeOverride;
 
+  /// Test-only overrides for compile-time fallback values used when
+  /// [AppConfig] has not been initialized (e.g., background isolates).
+  @visibleForTesting
+  static String? envPinningModeOverride;
+  @visibleForTesting
+  static String? envPinnedCasOverride;
+
+  static const String _envPinningMode = String.fromEnvironment(
+    'OMS_TLS_PINNING',
+  );
+  static const String _envPinnedCas = String.fromEnvironment(
+    'OMS_TLS_PINNED_CAS',
+  );
+
   static BrokerHouseConfig? get _house {
     try {
       return AppConfig.house;
@@ -33,11 +47,30 @@ abstract final class TlsPinning {
     }
   }
 
-  static bool get isEnforced =>
-      (modeOverride ?? _house?.tlsPinning) == TlsPinningMode.enforce;
+  static TlsPinningMode get _effectiveMode {
+    if (modeOverride != null) return modeOverride!;
+    final houseMode = _house?.tlsPinning;
+    if (houseMode != null) return houseMode;
+    final raw = envPinningModeOverride ?? _envPinningMode;
+    try {
+      return TlsPinningMode.parse(raw);
+    } on StateError {
+      return TlsPinningMode.enforce;
+    }
+  }
 
-  static List<String> get _cas =>
-      _house?.tlsPinnedCas ?? PinnedCertificateAuthorities.defaultIds;
+  static bool get isEnforced => _effectiveMode == TlsPinningMode.enforce;
+
+  static List<String> get _cas {
+    final houseCas = _house?.tlsPinnedCas;
+    if (houseCas != null) return houseCas;
+    final raw = envPinnedCasOverride ?? _envPinnedCas;
+    try {
+      return PinnedCertificateAuthorities.parseIds(raw);
+    } on StateError {
+      return PinnedCertificateAuthorities.defaultIds;
+    }
+  }
 
   /// An [HttpClient] that trusts only the pinned root CAs.
   static HttpClient createPinnedHttpClient() {

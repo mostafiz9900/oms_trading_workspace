@@ -14,6 +14,7 @@ class StorageConstants {
   static const String selectedExchange = 'selected_exchange';
   static String marketKey = 'market_data';
   static String deviceIdKey = 'device_id';
-  static String deviceSecIdKey = 'device_secreate_id';
+  static const String deviceSecIdKey = 'device_secreate_id';
+  static const String biometricAccountsKey = 'biometric_accounts_v2';
   static String biometricEnabled = 'biometric_enabled';
 }

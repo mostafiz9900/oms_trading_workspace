@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:getxify/getxify.dart';
 
 // আপনার প্রোজেক্টের মডেল এবং অন্যান্য ইম্পোর্টগুলো এখানে ঠিকঠাক আছে কি না দেখে নিবেন
+import '../../../core/values/biometric_config.dart';
 import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../home/controllers/home_controller.dart';
@@ -186,8 +187,16 @@ class WithdrawalRequestController extends GetxController {
   }
 
   Future<bool> _confirmWithFingerprint() async {
+    if (!BiometricConfig.secureMultiAccount) return true;
     if (!Get.isRegistered<BiometricController>(tag: 'biometric_Con')) {
-      return true;
+      if (Get.overlayContext != null) {
+        Helpers.snackbarForErorr2(
+          titleText: 'Security Check Unavailable',
+          bodyText:
+              'Unable to verify device security. Please restart the app and try again.',
+        );
+      }
+      return false;
     }
     return Get.find<BiometricController>(tag: 'biometric_Con')
         .confirmSensitive(reason: 'Confirm withdrawal request');

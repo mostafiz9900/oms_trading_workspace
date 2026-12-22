@@ -1,3 +1,4 @@
+import 'package:broker_config/broker_config.dart';
 import 'package:dio/dio.dart';
 import 'package:dio/io.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,6 +9,8 @@ import '../../helpers/test_env.dart';
 void main() {
   tearDown(() {
     TlsPinning.modeOverride = null;
+    TlsPinning.envPinningModeOverride = null;
+    TlsPinning.envPinnedCasOverride = null;
     initTestAppConfig();
   });
 
@@ -40,5 +43,12 @@ void main() {
     expect(first, isNot(same(second)));
     first.close(force: true);
     second.close(force: true);
+  });
+
+  test('modeOverride takes precedence for pinning enforcement', () {
+    initTestAppConfig();
+    expect(TlsPinning.isEnforced, isFalse);
+    TlsPinning.modeOverride = TlsPinningMode.enforce;
+    expect(TlsPinning.isEnforced, isTrue);
   });
 }

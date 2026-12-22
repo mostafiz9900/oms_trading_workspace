@@ -16,6 +16,8 @@ class StorageService extends GetxService {
   static const Set<String> secureKeys = {
     StorageConstants.token,
     StorageConstants.refreshToken,
+    StorageConstants.deviceSecIdKey,
+    StorageConstants.biometricAccountsKey,
   };
 
   /// Maps kept in the secure store as JSON (OWASP M-1: the login profile
@@ -57,10 +59,13 @@ class StorageService extends GetxService {
     final freshInstall = _box.read(_secureInstallKey) == null;
     for (final key in secureKeys) {
       final legacy = _box.read(key);
-      if (legacy is String && legacy.isNotEmpty) {
-        _secure[key] = legacy;
+      final String? legacyText = legacy is String && legacy.isNotEmpty
+          ? legacy
+          : (legacy is List && legacy.isNotEmpty ? jsonEncode(legacy) : null);
+      if (legacyText != null) {
+        _secure[key] = legacyText;
         try {
-          await secureStore.write(key, legacy);
+          await secureStore.write(key, legacyText);
           await _box.remove(key);
         } catch (error) {
           // Keep the plain copy; the next start tries again.
@@ -86,21 +91,20 @@ class StorageService extends GetxService {
     await _box.write(_secureInstallKey, true);
   }
 
-  /// Loads one of [secureMapKeys]. A plain copy (written by an older version,
-  /// or kept because a secure write failed) wins and is moved to the secure
-  /// store; the plain copy is deleted only once that write succeeded.
+  /// Loads one of [secureMapKeys]. A plain copy (written by an older version)
+  /// is moved to the secure store and removed from plain storage so PII never
+  /// persists unencrypted on disk (OWASP MASVS-STORAGE SEC-M2).
   static Future<void> _loadSecureMap(String key, bool freshInstall) async {
     final plain = _box.read(key);
     if (plain is Map) {
       final clean = _withoutTokens(key, plain);
       _secureMaps[key] = clean;
+      await _box.remove(key);
       try {
         await secureStore.write(key, jsonEncode(clean));
-        await _box.remove(key);
       } catch (error) {
-        // Keep a plain copy (never with the tokens); the next start retries.
+        // Keep in memory for this session only; never write PII back to plain storage.
         printLog('Secure profile migration failed: $error');
-        await _box.write(key, clean);
       }
       return;
     }
@@ -187,8 +191,8 @@ class StorageService extends GetxService {
 
   /// [secureMapKeys] go to the secure store (`userInfo` without the session
   /// tokens, which are saved separately); other keys to plain GetStorage.
-  /// If the secure write fails, a plain copy is kept so the profile (BO id,
-  /// trader codes used by orders) is never lost.
+  /// If the secure write fails, the sanitized profile remains in memory for
+  /// the active session and is never written back to plain GetStorage.
   static Future<void> saveMap(String key, Map<String, dynamic> map) async {
     if (!secureMapKeys.contains(key)) {
       await _box.write(key, map);
@@ -197,14 +201,8 @@ class StorageService extends GetxService {
     final clean = _withoutTokens(key, map);
     _secureMaps[key] = clean;
     await _enqueue(() async {
-      try {
-        await secureStore.write(key, jsonEncode(clean));
-        await _box.remove(key);
-      } catch (error) {
-        // A later remove() / saveMap() is queued after this, so it wins.
-        await _box.write(key, clean);
-        rethrow;
-      }
+      await _box.remove(key);
+      await secureStore.write(key, jsonEncode(clean));
     });
   }
 

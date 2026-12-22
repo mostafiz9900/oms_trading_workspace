@@ -162,7 +162,7 @@ void _validateApp(Directory app) {
       if (env[key] == null || '${env[key]}'.isEmpty) continue;
       _expectUrl(env[key], where, key, const {'wss'});
     }
-    _validateTlsPinning(env, where);
+    _validateTlsPinning(env, where, environment: environment);
     for (final key in colorKeys) {
       _expect(
         env[key] is String &&
@@ -207,6 +207,7 @@ void _validateApp(Directory app) {
   _validateNoBackup(app, name);
   _validateNoCleartext(app, name);
   _validateStoragePermissions(app, name);
+  _validateIosPlistSecurity(app, name);
   _expect(
     File('${app.path}/android/app/google-services.json').existsSync(),
     name,
@@ -228,13 +229,24 @@ void _validateApp(Directory app) {
 /// [pinnableCas] in step). Both optional. Before enforcing: `make check-pins`.
 const pinnableCas = {'isrg', 'gts'};
 
-void _validateTlsPinning(Map<String, dynamic> env, String where) {
+void _validateTlsPinning(
+  Map<String, dynamic> env,
+  String where, {
+  required String environment,
+}) {
   final mode = env['OMS_TLS_PINNING'];
   _expect(
     mode == null || const {'', 'off', 'enforce'}.contains(mode),
     where,
     'OMS_TLS_PINNING must be off or enforce',
   );
+  if (environment == 'prod') {
+    _expect(
+      mode == 'enforce',
+      where,
+      'prod profiles must set OMS_TLS_PINNING to "enforce"',
+    );
+  }
   final cas = env['OMS_TLS_PINNED_CAS'];
   if (cas == null || '$cas'.trim().isEmpty) return;
   for (final id in '$cas'.split(',').map((id) => id.trim())) {
@@ -244,6 +256,25 @@ void _validateTlsPinning(Map<String, dynamic> env, String where) {
       'OMS_TLS_PINNED_CAS: unknown CA "$id" (known: ${pinnableCas.join(', ')})',
     );
   }
+}
+
+/// iOS Info.plist must never expose Documents/ (GetStorage.gs) to Files/Finder.
+void _validateIosPlistSecurity(Directory app, String name) {
+  final plistFile = File('${app.path}/ios/Runner/Info.plist');
+  if (!plistFile.existsSync()) return;
+  final plist = plistFile.readAsStringSync();
+  _expect(
+    !RegExp(r'<key>UIFileSharingEnabled</key>\s*<true\s*/>').hasMatch(plist),
+    '$name/ios/Runner/Info.plist',
+    'UIFileSharingEnabled must not be true (exposes Documents/GetStorage.gs)',
+  );
+  _expect(
+    !RegExp(
+      r'<key>LSSupportsOpeningDocumentsInPlace</key>\s*<true\s*/>',
+    ).hasMatch(plist),
+    '$name/ios/Runner/Info.plist',
+    'LSSupportsOpeningDocumentsInPlace must not be true',
+  );
 }
 
 void _validateMainActivity(Directory app, String name) {

@@ -56,6 +56,10 @@ class PasswordResetController extends GetxController {
 
       if (response.success) {
         isLoading = false; // 🚀 FIX: এখানে true ছিল, false করা হলো
+        // Best-effort server-side revocation before clearing local tokens so
+        // previously registered biometric keys and refresh tokens cannot be
+        // reused after a password change (OWASP MASVS-AUTH SEC-H3).
+        await _revokeServerSessionAndBiometric();
         await _turnOffFingerprintLogin();
         Helpers.snackBarForSuccess2(
           titleText: "Success",
@@ -80,6 +84,22 @@ class PasswordResetController extends GetxController {
       );
     }
     update();
+  }
+
+  /// Best-effort server-side revocation of biometric keys and refresh token
+  /// immediately after password change succeeds. Network/API failures never
+  /// block local session cleanup.
+  Future<void> _revokeServerSessionAndBiometric() async {
+    try {
+      await homeRepository.biometricActive(null, false);
+    } catch (e) {
+      printLog('Change password biometric revoke failed: $e');
+    }
+    try {
+      await homeRepository.logout();
+    } catch (e) {
+      printLog('Change password server logout failed: $e');
+    }
   }
 
   /// New password: this account's fingerprint login must be turned on again
