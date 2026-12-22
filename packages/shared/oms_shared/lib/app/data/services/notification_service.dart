@@ -29,7 +29,11 @@ class NotificationService {
     _setupBackgroundHandler(backgroundHandler);
     _setupTerminatedHandler();
 
-    // Token refresh listener
+    // Token refresh listener.
+    // Keep classic FCM registration tokens until the OMS backend migrates to
+    // Firebase Installation ID (FID) direct-send (`register`/`onRegistered`
+    // requires opt-in manifest/Info.plist flags and backend FID support).
+    // ignore: deprecated_member_use
     _fcm.onTokenRefresh.listen((token) {
       printLog('🔄 Token refreshed: $token');
       _saveToken(token);
@@ -85,6 +89,7 @@ class NotificationService {
       }
 
       // Internet connection ba network issue handle korar jonno try-catch
+      // ignore: deprecated_member_use
       return await FirebaseMessaging.instance.getToken();
     } catch (e) {
       printLog("Failed to get Firebase FCM token: $e");
@@ -176,6 +181,7 @@ class NotificationService {
 
   // Public methods
   static Future<String?> getToken() async {
+    // ignore: deprecated_member_use
     return await _fcm.getToken();
   }
 
