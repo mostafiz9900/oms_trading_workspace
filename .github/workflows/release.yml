@@ -5,6 +5,9 @@
 # Secrets and setup: docs/release.md
 name: Release Benemoy
 
+permissions:
+  contents: read
+
 on:
   push:
     branches: [prod]

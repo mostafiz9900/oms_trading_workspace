@@ -24,17 +24,33 @@ void main() {
     });
   });
 
-  test('newer store version: force update with the store link', () {
+  test('newer store version: force update with official store link', () {
+    const validPlayUrl =
+        'https://play.google.com/store/apps/details?id=com.benemoysecurity.app';
     final c = UpdateController()
       ..applyStoreVersion(
         current: '1.0.8',
         latest: '1.0.9',
-        storeUrl: 'https://play.example/app',
+        storeUrl: validPlayUrl,
       );
     expect(c.forceUpdate, isTrue);
-    expect(c.updateUrl, 'https://play.example/app');
+    expect(c.updateUrl, validPlayUrl);
     expect(c.androidLatestVersion, '1.0.9');
     expect(c.currentVersion, '1.0.8', reason: 'shown in the dialog');
+  });
+
+  test('untrusted or non-https store URLs fall back to house store URL', () {
+    for (final bad in [
+      'https://evil.example/app',
+      'http://play.google.com/store/apps/details?id=com.benemoysecurity.app',
+      'javascript:alert(1)',
+    ]) {
+      final c = UpdateController()
+        ..applyStoreVersion(current: '1.0.8', latest: '1.0.9', storeUrl: bad);
+      expect(c.forceUpdate, isTrue);
+      expect(c.updateUrl, anyOf(c.androidUrl, c.iosUrl));
+      expect(c.updateUrl, isNot(bad));
+    }
   });
 
   test('same or older store version: no force update', () {

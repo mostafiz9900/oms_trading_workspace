@@ -48,6 +48,10 @@ abstract class BiometricKeyStore {
   /// fingerprint login off). Throws [BiometricException].
   Future<void> confirm({required String reason});
 
+  /// Deletes a single account's key without prompting. Used when removing an
+  /// account or rolling back a failed server registration.
+  Future<void> delete(String slot);
+
   /// Removes every key without a prompt. Used only on iOS after a reinstall
   /// (the Keychain survives uninstalling; the Android Keystore does not).
   Future<void> wipe();
@@ -129,6 +133,15 @@ class SecureBiometricKeyStore implements BiometricKeyStore {
       await _confirmWithLocalAuth(reason);
     } catch (error) {
       throw mapError(error);
+    }
+  }
+
+  @override
+  Future<void> delete(String slot) async {
+    try {
+      await _storage.delete(key: slot, aOptions: _android, iOptions: _ios);
+    } catch (error) {
+      printLog('Biometric key delete failed: $error');
     }
   }
 

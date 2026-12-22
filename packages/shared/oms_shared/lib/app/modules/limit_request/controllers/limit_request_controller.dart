@@ -49,7 +49,6 @@ class LimitRequestController extends GetxController {
 
   final String baseUrl =
       "${AppConfig.baseUrl}api/broker_house/client-limit-requests/";
-  late String token;
 
   /// form fields
   String selectedMarket = 'public';
@@ -78,13 +77,14 @@ class LimitRequestController extends GetxController {
   }
 
   Future<void> _initTokenAndApi() async {
-    token = await StorageService.read(StorageConstants.token);
-
     _connect.interceptors.add(
       InterceptorsWrapper(
-        onRequest: (options, handler) {
-          if (token.isNotEmpty) {
-            options.headers['Authorization'] = 'Bearer $token';
+        onRequest: (options, handler) async {
+          final currentToken =
+              (await StorageService.read(StorageConstants.token))?.toString() ??
+              '';
+          if (currentToken.isNotEmpty) {
+            options.headers['Authorization'] = 'Bearer $currentToken';
           }
           options.headers['Accept'] = 'application/json';
           handler.next(options);
@@ -142,7 +142,11 @@ class LimitRequestController extends GetxController {
         totalPages = response.data['total_pages'] ?? 1;
       }
     } on Exception catch (e) {
-      Get.snackbar("Error", e.toString());
+      printLog('fetchClientLimits error: $e');
+      Helpers.snackbarForErorr2(
+        titleText: "Error",
+        bodyText: "Failed to load client limits. Please try again.",
+      );
     } finally {
       isLoading = false;
       isMoreLoading = false;
@@ -589,10 +593,10 @@ class LimitRequestController extends GetxController {
         );
       }
     } catch (e) {
-      //  Catch Exception safely
+      printLog('submitLimitRequest error: $e');
       Helpers.snackbarForErorr2(
-        titleText: "Exception",
-        bodyText: "An unexpected error occurred: ${e.toString()}",
+        titleText: "Request Failed",
+        bodyText: "Something went wrong. Please try again.",
       );
     } finally {
       isSubmitting = false;

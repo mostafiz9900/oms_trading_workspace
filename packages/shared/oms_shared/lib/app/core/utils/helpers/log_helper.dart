@@ -28,17 +28,32 @@ void debugLog(String Function() message) {
 
 final _jwt = RegExp(r'eyJ[\w-]+\.[\w-]+\.[\w-]*');
 final _tokenParam = RegExp(r'([?&](?:token|access|refresh)=)[^&\s]+');
-final _password = RegExp(
-  r'''(password["']?\s*[:=]\s*["']?)[^,}&\s"']+''',
+final _authorizationHeader = RegExp(
+  r'(Authorization["\x27]?\s*[:=]\s*["\x27]?(?:Bearer\s+)?)[^,}&\r\n"\x27]+',
+  caseSensitive: false,
+);
+final _passwordQuoted = RegExp(
+  r'''((?:new_|confirm_new_|old_|current_)?password["']?\s*[:=]\s*)(["'])[^"']*\2''',
+  caseSensitive: false,
+);
+final _passwordUnquoted = RegExp(
+  r'((?:new_|confirm_new_|old_|current_)?password\s*[:=]\s*)[^,}&\r\n]+',
+  caseSensitive: false,
+);
+final _biometricSecret = RegExp(
+  r'''(["']?(?:b|bio_?token|device_?secreate_?id)["']?\s*[:=]\s*["']?)[^,}&\s"']+''',
   caseSensitive: false,
 );
 
-/// Masks JWTs, `token=` URL parameters and passwords, so debug / UAT logs
-/// (shared with the team, attached to tickets) never carry a session.
+/// Masks JWTs, `token=` URL parameters, authorization headers, biometric keys,
+/// and passwords, so debug / UAT logs never carry a session or credential.
 String redactSecrets(String text) => text
     .replaceAll(_jwt, '<jwt>')
     .replaceAllMapped(_tokenParam, (m) => '${m[1]}<redacted>')
-    .replaceAllMapped(_password, (m) => '${m[1]}<redacted>');
+    .replaceAllMapped(_authorizationHeader, (m) => '${m[1]}<redacted>')
+    .replaceAllMapped(_passwordQuoted, (m) => '${m[1]}${m[2]}<redacted>${m[2]}')
+    .replaceAllMapped(_passwordUnquoted, (m) => '${m[1]}<redacted>')
+    .replaceAllMapped(_biometricSecret, (m) => '${m[1]}<redacted>');
 
 void printWrapped(String? text) {
   if (!kLOGENABLE) return;

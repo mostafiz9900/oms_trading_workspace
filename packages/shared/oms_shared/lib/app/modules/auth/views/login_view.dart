@@ -9,6 +9,7 @@ import '../../../core/values/space.dart';
 import '../../../data/services/session_cleanup.dart';
 import '../../../global_widgets/custom_button.dart';
 import '../../../global_widgets/custom_edit_text_form_field.dart';
+import '../../../global_widgets/secure_screen.dart';
 import '../../../core/values/biometric_config.dart';
 import '../controllers/auth_controller.dart';
 import '../controllers/biometric_controller.dart';
@@ -32,7 +33,8 @@ class LoginView extends GetView<AuthController> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SecureScreen(
+      child: Scaffold(
       body: GetBuilder<AuthController>(
         builder: (authCon) {
           return Padding(
@@ -208,6 +210,7 @@ class LoginView extends GetView<AuthController> {
             ),
           );
         },
+      ),
       ),
     );
   }

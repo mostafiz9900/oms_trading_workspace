@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:getxify/getxify.dart';
 
 import '../../../bootstrap.dart' show providerContainer;
@@ -16,6 +18,7 @@ import '../../modules/watchlist/data/fav_target_alert_service.dart';
 import '../../modules/watchlist/data/fav_target_note_store.dart';
 import '../../modules/withdrawal_request/controllers/withdrawal_request_controller.dart';
 import 'cse_market_service.dart';
+import 'order_summary_pdf_export.dart';
 import 'recent_search_service.dart';
 import 'socket_db_service.dart';
 import 'storage_service.dart';
@@ -107,6 +110,7 @@ abstract final class SessionCleanup {
     }
 
     await StorageService.flushSecureQueue();
+    unawaited(OrderSummaryPdfExport.cleanupTempExports());
   }
 
   /// Drops any out-of-binding user controllers and stale authenticated sockets

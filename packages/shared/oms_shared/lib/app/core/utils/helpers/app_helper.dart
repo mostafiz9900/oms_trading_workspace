@@ -42,7 +42,6 @@ class Helpers {
     // Missing key → empty id (the server rejects it) instead of a TypeError.
     String deviceId =
         await StorageService.read(StorageConstants.deviceSecIdKey) ?? '';
-    printLog('shat key:: $deviceId');
     return deviceId;
   }
 
@@ -53,12 +52,10 @@ class Helpers {
     var res = StorageService.getMap(StorageConstants.userInfo);
     if (deviceId == null && res != null) {
       final digest = newBiometricKey(UserProfile.fromJson(res).id);
-      printLog('shat key:: $digest');
       // Save hashed device ID
       await StorageService.save(StorageConstants.deviceSecIdKey, digest);
       return digest;
     }
-    printLog('shat key:: $deviceId');
 
     return deviceId;
   }

@@ -14,6 +14,7 @@ import '../../../data/models/response/user_order.dart';
 // import '../../../data/services/exchange_service.dart';
 // import '../../../global_widgets/confirm_dialog.dart';
 import '../../../global_widgets/custom_app_bar.dart';
+import '../../../global_widgets/secure_screen.dart';
 import '../../home/controllers/home_controller.dart';
 import '../../quote/views/local_widgets/quote_ui_helper.dart';
 // import 'local_widgets/order_form_dialog.dart';
@@ -210,7 +211,8 @@ class OrderDetailsView extends StatelessWidget {
       ),
     ];
 
-    return SafeArea(
+    return SecureScreen(
+      child: SafeArea(
       child: Scaffold(
         appBar: CustomAppBar(
           backButtonOnClick: () => Get.back(),
@@ -562,6 +564,7 @@ class OrderDetailsView extends StatelessWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

@@ -71,8 +71,12 @@ class ContactUsController extends GetxController {
 
   Future<void> launchWebsite() async {
     //  ভেরিয়েবল ব্যবহার করা হলো
-    final Uri launchUri = Uri.parse(websiteUrl);
-    if (await canLaunchUrl(launchUri)) {
+    final Uri? launchUri = Uri.tryParse(websiteUrl.trim());
+    final allowedScheme =
+        launchUri != null &&
+        (launchUri.scheme == 'https' || launchUri.scheme == 'http') &&
+        launchUri.host.isNotEmpty;
+    if (allowedScheme && await canLaunchUrl(launchUri)) {
       await launchUrl(launchUri, mode: LaunchMode.externalApplication);
     } else {
       Helpers.snackbarForErorr2(bodyText: 'Could not open website');

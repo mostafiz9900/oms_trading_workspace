@@ -74,9 +74,10 @@ class WithdrawalRequestController extends GetxController {
         );
       }
     } catch (e) {
+      printLog('fetchWithdrawList error: $e');
       Helpers.snackbarForErorr2(
-        titleText: "Exception",
-        bodyText: "Something went wrong: ${e.toString()}",
+        titleText: "Error",
+        bodyText: "Failed to load withdraw list. Please try again.",
       );
     } finally {
       isFetching = false;
@@ -173,9 +174,10 @@ class WithdrawalRequestController extends GetxController {
         );
       }
     } catch (e) {
+      printLog('submitWithdrawRequest error: $e');
       Helpers.snackbarForErorr2(
-        titleText: "Exception",
-        bodyText: "Something went wrong: ${e.toString()}",
+        titleText: "Request Failed",
+        bodyText: "Something went wrong. Please try again.",
       );
     } finally {
       isSubmitting = false;

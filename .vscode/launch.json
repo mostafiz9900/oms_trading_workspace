@@ -2,6 +2,28 @@
   "version": "0.2.0",
   "configurations": [
     {
+      "name": "Benemoy UAT (iPhone Profile)",
+      "request": "launch",
+      "type": "dart",
+      "flutterMode": "profile",
+      "cwd": "${workspaceFolder}/apps/benemoy",
+      "program": "${workspaceFolder}/apps/benemoy/lib/main_uat.dart",
+      "args": [
+        "--dart-define-from-file=env/uat.json"
+      ]
+    },
+    {
+      "name": "Benemoy Prod (iPhone Profile)",
+      "request": "launch",
+      "type": "dart",
+      "flutterMode": "profile",
+      "cwd": "${workspaceFolder}/apps/benemoy",
+      "program": "${workspaceFolder}/apps/benemoy/lib/main_prod.dart",
+      "args": [
+        "--dart-define-from-file=env/prod.json"
+      ]
+    },
+    {
       "name": "Benemoy UAT",
       "request": "launch",
       "type": "dart",

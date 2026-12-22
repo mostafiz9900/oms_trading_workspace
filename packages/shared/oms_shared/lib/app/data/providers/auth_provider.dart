@@ -1,6 +1,5 @@
 import 'dart:convert';
 
-import '../../core/utils/helpers/log_helper.dart';
 import '../api/http_response.dart';
 import '../api/base_provider.dart';
 import '../models/request/login_request.dart';
@@ -12,7 +11,6 @@ class AuthProvider extends BaseProvider {
 
   Future<Response> loginBiometric(String path, String bioTokent) {
     var body = {'b': bioTokent};
-    printLog('body ::::::::: $body');
     return post(path, body);
   }
 

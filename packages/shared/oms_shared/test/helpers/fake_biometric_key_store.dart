@@ -37,6 +37,11 @@ class FakeBiometricKeyStore implements BiometricKeyStore {
   Future<void> confirm({required String reason}) async => _prompt('confirm');
 
   @override
+  Future<void> delete(String slot) async {
+    keys.remove(slot);
+  }
+
+  @override
   Future<void> wipe() async {
     wipes++;
     keys.clear();

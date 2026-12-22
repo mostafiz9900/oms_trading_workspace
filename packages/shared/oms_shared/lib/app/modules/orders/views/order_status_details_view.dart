@@ -7,6 +7,7 @@ import '../../../core/utils/helpers/app_helper.dart';
 import '../../../core/utils/helpers/log_helper.dart';
 import '../../../core/values/space.dart';
 import '../../../global_widgets/custom_app_bar.dart';
+import '../../../global_widgets/secure_screen.dart';
 import '/app/data/models/response/order_status_details_model.dart';
 
 class OrderStatusDetailsView extends StatelessWidget {
@@ -18,7 +19,8 @@ class OrderStatusDetailsView extends StatelessWidget {
     printLog('OrderDetailsView :: ${order.toJson()}');
 
     Divider dividerWidget = Divider(height: 1, color: context.borderSideColor);
-    return SafeArea(
+    return SecureScreen(
+      child: SafeArea(
       child: Scaffold(
         appBar: CustomAppBar(
           backButtonOnClick: () {
@@ -158,6 +160,7 @@ class OrderStatusDetailsView extends StatelessWidget {
             ],
           ),
         ),
+      ),
       ),
     );
   }

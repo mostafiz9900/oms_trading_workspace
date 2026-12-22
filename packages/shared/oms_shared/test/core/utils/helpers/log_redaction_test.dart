@@ -32,6 +32,25 @@ void main() {
       isNot(contains('S3cret')),
     );
     expect(redactSecrets('{"password":"S3cret!"}'), isNot(contains('S3cret')));
+    expect(
+      redactSecrets('{"new_password":"my secret pass 123"}'),
+      isNot(contains('secret pass')),
+    );
+    expect(
+      redactSecrets('{password: my secret pass 123, email: a@b.c}'),
+      isNot(contains('secret pass')),
+    );
+  });
+
+  test('Authorization headers and biometric keys are masked', () {
+    expect(
+      redactSecrets('Authorization: Bearer secret-opaque-token-123'),
+      isNot(contains('secret-opaque-token-123')),
+    );
+    expect(
+      redactSecrets("body ::::::::: {'b': 'deadbeef1234567890'}"),
+      isNot(contains('deadbeef1234567890')),
+    );
   });
 
   test('ordinary text is unchanged', () {

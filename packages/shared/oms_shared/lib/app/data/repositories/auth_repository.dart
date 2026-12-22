@@ -161,7 +161,6 @@ class AuthRepository implements AuthenticationRepository {
       "new_password": password,
       "confirm_new_password": password,
     };
-    printLog('resetPassword Request :: $resetPasswordData');
     var url = ApiUrl.forgotPasswordUrl;
 
     try {

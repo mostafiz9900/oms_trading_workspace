@@ -14,6 +14,7 @@ import '../data/services/storage_service.dart';
 import 'common_widget.dart';
 import 'custom_button.dart';
 import 'custom_edit_text_form_field.dart';
+import 'secure_screen.dart';
 import 'visible_get_builder.dart';
 import '../modules/home/controllers/home_controller.dart';
 import '../routes/app_routes.dart';
@@ -431,7 +432,8 @@ class CustomDrawer extends StatelessWidget {
     passResetCon.confirmPasswordController.clear();
 
     Get.bottomSheet(
-      GetBuilder<PasswordResetController>(
+      SecureScreen(
+        child: GetBuilder<PasswordResetController>(
         builder: (controller) {
           // 🚀 FIX: Builder অ্যাড করা হলো যাতে বটম শিটের নিজস্ব ফ্রেশ context (ctx) পাওয়া যায়।
           // এর ফলে update() কল হলেও আর ক্র্যাশ করবে না।
@@ -473,6 +475,8 @@ class CustomDrawer extends StatelessWidget {
                               hintText: 'Old Password',
                               onChanged: (value) {},
                               passwordVisible: !controller.oldPasswordVisible,
+                              enableInteractiveSelection:
+                                  controller.oldPasswordVisible,
                               keyboardType: TextInputType.text,
                               prefixIcon: AssetsConstants.passwordIconSvg,
                               suffixIcon: controller.oldPasswordVisible
@@ -494,6 +498,8 @@ class CustomDrawer extends StatelessWidget {
                               hintText: 'Password',
                               onChanged: (value) {},
                               passwordVisible: !controller.passwordVisible,
+                              enableInteractiveSelection:
+                                  controller.passwordVisible,
                               keyboardType: TextInputType.text,
                               prefixIcon: AssetsConstants.passwordIconSvg,
                               suffixIcon: controller.passwordVisible
@@ -529,6 +535,8 @@ class CustomDrawer extends StatelessWidget {
                               onChanged: (value) {},
                               passwordVisible:
                                   !controller.confirmPasswordVisible,
+                              enableInteractiveSelection:
+                                  controller.confirmPasswordVisible,
                               keyboardType: TextInputType.text,
                               prefixIcon: AssetsConstants.passwordIconSvg,
                               suffixIcon: controller.confirmPasswordVisible
@@ -586,6 +594,7 @@ class CustomDrawer extends StatelessWidget {
             },
           ); // 🚀 Builder End
         },
+      ),
       ),
       isScrollControlled: true,
       isDismissible: false,

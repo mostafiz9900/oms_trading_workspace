@@ -51,7 +51,13 @@ class HomeView extends StatelessWidget {
                         : updateController.androidLatestVersion,
                     isIOS: GetPlatform.isIOS,
                     onUpdate: () async {
-                      final url = Uri.parse(updateController.updateUrl);
+                      final safe = UpdateController.safeStoreUrl(
+                        updateController.updateUrl,
+                        fallback: GetPlatform.isIOS
+                            ? updateController.iosUrl
+                            : updateController.androidUrl,
+                      );
+                      final url = Uri.parse(safe);
                       if (await canLaunchUrl(url)) {
                         await launchUrl(
                           url,

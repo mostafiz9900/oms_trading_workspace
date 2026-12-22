@@ -4,6 +4,7 @@ import 'dart:ui' show PlatformDispatcher;
 import 'package:broker_config/broker_config.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_easyloading/flutter_easyloading.dart';
@@ -133,12 +134,14 @@ void outCreateErrorWidget() {
               style: TextStyle(fontSize: 18, color: Colors.black),
               textAlign: TextAlign.center,
             ),
-            SizedBox(height: 12),
-            Text(
-              details.exceptionAsString(),
-              style: TextStyle(fontSize: 12, color: Colors.grey),
-              textAlign: TextAlign.center,
-            ),
+            if (kDebugMode) ...[
+              SizedBox(height: 12),
+              Text(
+                details.exceptionAsString(),
+                style: TextStyle(fontSize: 12, color: Colors.grey),
+                textAlign: TextAlign.center,
+              ),
+            ],
           ],
         ),
       ),

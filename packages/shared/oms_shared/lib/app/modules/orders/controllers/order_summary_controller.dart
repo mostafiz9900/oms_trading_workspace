@@ -1,5 +1,4 @@
 import 'package:getxify/getxify.dart';
-import 'package:flutter/foundation.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../../core/values/app_config.dart';
@@ -65,13 +64,6 @@ class OrderSummaryController extends GetxController {
       String token = await StorageService.read(StorageConstants.token) ?? '';
       if (isClosed || gen != _sessionGeneration) return;
       final code = summaryCodeFor(homeController.userInfo.userDetail);
-
-      // TEMP (testing only, do not commit): full token. printLog masks JWTs,
-      // so debugPrint; kDebugMode keeps it out of release builds.
-      if (kDebugMode) {
-        debugPrint('order summary token: $token');
-        debugPrint('order summary code: $code');
-      }
 
       if (token.isEmpty || code == null) {
         _setErrorState("Authentication failed. Please login again.");

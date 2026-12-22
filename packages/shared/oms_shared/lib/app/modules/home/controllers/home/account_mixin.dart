@@ -101,7 +101,10 @@ mixin AccountMixin on HomeState {
           key,
           reason: 'Turn on fingerprint login',
         );
-        if (!await _setServerBiometric(key, true)) return;
+        if (!await _setServerBiometric(key, true)) {
+          await bioCon.deleteKey(slot);
+          return;
+        }
         await bioCon.saveAccount(
           BiometricAccount(
             boId: boId,

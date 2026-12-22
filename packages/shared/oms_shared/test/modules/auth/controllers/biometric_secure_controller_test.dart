@@ -237,4 +237,22 @@ void main() {
     expect(store.wipes, 0);
     BiometricConfig.secureMultiAccount = true;
   });
+
+  test('removing an account or email deletes its key from keystore', () async {
+    final bio = put();
+    final a = await enable(bio, 'A', email: 'a@example.com');
+    final b = await enable(bio, 'B', email: 'b@example.com');
+    final orphanSlot = await bio.storeKey('orphan', reason: 'test');
+    expect(store.keys.keys, containsAll([a.slot, b.slot, orphanSlot]));
+
+    await bio.removeAccount('A');
+    expect(store.keys.containsKey(a.slot), isFalse);
+    expect(store.keys.containsKey(b.slot), isTrue);
+
+    await bio.removeByEmail('B@example.com');
+    expect(store.keys.containsKey(b.slot), isFalse);
+
+    await bio.deleteKey(orphanSlot);
+    expect(store.keys, isEmpty);
+  });
 }

@@ -2,6 +2,9 @@
 # The prod branch runs these same checks from release.yml before releasing.
 name: CI
 
+permissions:
+  contents: read
+
 on:
   pull_request:
   push:

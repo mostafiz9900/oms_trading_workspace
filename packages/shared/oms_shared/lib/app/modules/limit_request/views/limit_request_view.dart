@@ -6,6 +6,7 @@ import 'package:intl/intl.dart';
 import '../../../core/utils/extensions/app_context.dart';
 import '../../../core/values/colors.dart';
 import '../../../global_widgets/custom_app_bar.dart';
+import '../../../global_widgets/secure_screen.dart';
 import '../controllers/limit_request_controller.dart';
 import '../../../global_widgets/loaders/order_list_loader.dart';
 
@@ -14,7 +15,8 @@ class LimitRequestView extends GetView<LimitRequestController> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return SecureScreen(
+      child: Scaffold(
       appBar: CustomAppBar(
         titleText: 'Client Limit',
         isBackButtonIcon: true,
@@ -45,6 +47,7 @@ class LimitRequestView extends GetView<LimitRequestController> {
           "Request",
           style: TextStyle(color: Colors.white, fontWeight: FontWeight.bold),
         ),
+      ),
       ),
     );
   }

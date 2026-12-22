@@ -61,6 +61,31 @@ class UpdateController extends GetxController {
     }
   }
 
+  static const Set<String> _allowedStoreHosts = {
+    'play.google.com',
+    'apps.apple.com',
+    'itunes.apple.com',
+  };
+
+  /// Returns [candidate] only when it is a valid `https` link on an official
+  /// Play Store / App Store host; otherwise falls back to the configured store
+  /// URL for the current platform.
+  static String safeStoreUrl(
+    String? candidate, {
+    required String fallback,
+  }) {
+    final trimmed = candidate?.trim() ?? '';
+    if (trimmed.isNotEmpty) {
+      final uri = Uri.tryParse(trimmed);
+      if (uri != null &&
+          uri.scheme == 'https' &&
+          _allowedStoreHosts.contains(uri.host.toLowerCase())) {
+        return trimmed;
+      }
+    }
+    return fallback;
+  }
+
   /// Turns on the force-update dialog when [latest] (store) is newer than
   /// [current] (this app).
   void applyStoreVersion({
@@ -71,9 +96,10 @@ class UpdateController extends GetxController {
     if (latest == null || !isLower(current, latest)) return;
     forceUpdate = true;
     currentVersion = current;
-    updateUrl = (storeUrl != null && storeUrl.isNotEmpty)
-        ? storeUrl
-        : (GetPlatform.isIOS ? iosUrl : androidUrl);
+    updateUrl = safeStoreUrl(
+      storeUrl,
+      fallback: GetPlatform.isIOS ? iosUrl : androidUrl,
+    );
     androidLatestVersion = latest;
     iosLatestVersion = latest;
     update();

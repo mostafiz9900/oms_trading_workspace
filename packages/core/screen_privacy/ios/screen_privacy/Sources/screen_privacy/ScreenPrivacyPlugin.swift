@@ -6,7 +6,11 @@ import UIKit
 /// recorded or mirrored.
 public class ScreenPrivacyPlugin: NSObject, FlutterPlugin {
   private var secure = false
-  private var cover: UIView?
+  private var covers: [UIView] = []
+
+  deinit {
+    NotificationCenter.default.removeObserver(self)
+  }
 
   public static func register(with registrar: FlutterPluginRegistrar) {
     let channel = FlutterMethodChannel(
@@ -29,7 +33,12 @@ public class ScreenPrivacyPlugin: NSObject, FlutterPlugin {
 
   private func observe() {
     let center = NotificationCenter.default
-    for name in [UIApplication.willResignActiveNotification, UIScene.willDeactivateNotification] {
+    for name in [
+      UIApplication.willResignActiveNotification,
+      UIApplication.didEnterBackgroundNotification,
+      UIScene.willDeactivateNotification,
+      UIScene.didEnterBackgroundNotification,
+    ] {
       center.addObserver(self, selector: #selector(willResignActive), name: name, object: nil)
     }
     for name in [UIApplication.didBecomeActiveNotification, UIScene.didActivateNotification] {
@@ -62,30 +71,30 @@ public class ScreenPrivacyPlugin: NSObject, FlutterPlugin {
   }
 
   private func isCaptured() -> Bool {
-    if let scene = keyWindow()?.windowScene {
-      return scene.screen.isCaptured
-    }
-    return false
+    return allWindows().contains { $0.windowScene?.screen.isCaptured == true }
   }
 
-  private func keyWindow() -> UIWindow? {
-    let windows = UIApplication.shared.connectedScenes
+  private func allWindows() -> [UIWindow] {
+    return UIApplication.shared.connectedScenes
       .compactMap { $0 as? UIWindowScene }
       .flatMap { $0.windows }
-    return windows.first { $0.isKeyWindow } ?? windows.first
   }
 
   private func showCover() {
-    guard cover == nil, let window = keyWindow() else { return }
-    let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
-    view.frame = window.bounds
-    view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
-    window.addSubview(view)
-    cover = view
+    guard covers.isEmpty else { return }
+    for window in allWindows() {
+      let view = UIVisualEffectView(effect: UIBlurEffect(style: .systemMaterial))
+      view.frame = window.bounds
+      view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+      window.addSubview(view)
+      covers.append(view)
+    }
   }
 
   private func hideCover() {
-    cover?.removeFromSuperview()
-    cover = nil
+    for view in covers {
+      view.removeFromSuperview()
+    }
+    covers.removeAll()
   }
 }

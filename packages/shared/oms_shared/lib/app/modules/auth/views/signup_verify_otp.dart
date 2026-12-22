@@ -4,6 +4,7 @@ import '../../../core/values/colors.dart';
 import '../../../core/values/space.dart';
 import '../../../global_widgets/custom_button.dart';
 import '../../../global_widgets/custom_edit_text_form_field.dart';
+import '../../../global_widgets/secure_screen.dart';
 import '../controllers/auth_controller.dart';
 import 'login_view.dart';
 
@@ -18,8 +19,9 @@ class SignupVerifyOtp extends GetView<AuthController> {
   const SignupVerifyOtp({super.key});
   @override
   Widget build(BuildContext context) {
-    return GetBuilder<AuthController>(
-      builder: (authCon) {
+    return SecureScreen(
+      child: GetBuilder<AuthController>(
+        builder: (authCon) {
         return Scaffold(
           body: Padding(
             padding: AppSpace.pagePadding,
@@ -73,6 +75,7 @@ class SignupVerifyOtp extends GetView<AuthController> {
           ),
         );
       },
+      ),
     );
   }
 }

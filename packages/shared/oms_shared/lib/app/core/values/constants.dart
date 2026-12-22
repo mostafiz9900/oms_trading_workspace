@@ -31,7 +31,4 @@ class AppConstants {
   static const double paddingSmall = 8.0;
   static const double paddingMedium = 16.0;
   static const double paddingLarge = 32.0;
-
-  // URL constants
-  static const String apiBaseUrl = 'https://api.myflutterapp.com';
 }

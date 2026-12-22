@@ -19,7 +19,7 @@ class ApiUrl {
   static const changePasswordPutUrl = 'api/users/auth/change-password/';
   static const withdrawCreateUrl = 'api/broker_house/withdraw/create/';
   static String withdrawGetUrl(String investorCode) =>
-      'api/broker_house/withdraw/?investor_code=$investorCode';
+      'api/broker_house/withdraw/?investor_code=${Uri.encodeQueryComponent(investorCode)}';
 
   //watchlist fav
   static const createFavoriteTable =
@@ -48,5 +48,5 @@ class ApiUrl {
   static String getHistoricalVolumeData =
       '${AppConfig.baseURLItch}api/get_historical_volume/';
   static String getIndexChart(String name, String fromDate, String toDate) =>
-      '${AppConfig.baseURLItch}api/itch/get-minute-data-from-to?code=$name&from=$fromDate&upto=$toDate&adjust=0&interval=1';
+      '${AppConfig.baseURLItch}api/itch/get-minute-data-from-to?code=${Uri.encodeQueryComponent(name)}&from=${Uri.encodeQueryComponent(fromDate)}&upto=${Uri.encodeQueryComponent(toDate)}&adjust=0&interval=1';
 }

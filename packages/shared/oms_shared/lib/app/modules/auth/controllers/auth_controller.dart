@@ -227,7 +227,6 @@ class AuthController extends GetxController {
     printLog('authenticated::::::: $authenticated');
     if (!authenticated) return false;
     final decureDeviceId = await Helpers.getSecureDeviceIdLogin();
-    printLog('decureDeviceId ::::::::: $decureDeviceId');
     await loginBiometric(decureDeviceId);
     return authenticated;
   }
@@ -248,7 +247,6 @@ class AuthController extends GetxController {
 
     // 2. Get Device ID
     final decureDeviceId = await Helpers.getSecureDeviceIdLogin();
-    printLog('decureDeviceId ::::::::: $decureDeviceId');
 
     // 3. Authenticate with backend
     // Assuming loginBiometric returns a boolean indicating success!

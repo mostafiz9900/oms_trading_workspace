@@ -244,21 +244,37 @@ class BiometricController extends GetxController implements GetxService {
     ]);
   }
 
-  /// Fingerprint login of this account no longer offered on this phone.
-  /// The key left in the secure store is never read again (random slot).
+  /// Deletes a stored key slot (used when rolling back a failed registration).
+  Future<void> deleteKey(String slot) async {
+    await _ready();
+    await _keyStore.delete(slot);
+  }
+
+  /// Fingerprint login of this account no longer offered on this phone,
+  /// and its hardware-backed key slot is removed from Keychain/Keystore.
   Future<void> removeAccount(String boId) async {
+    final removed = accounts.where((a) => a.boId == boId).toList();
     await _saveAccounts(accounts.where((a) => a.boId != boId).toList());
+    for (final a in removed) {
+      await _keyStore.delete(a.slot);
+    }
   }
 
   /// After a forgotten-password reset (done by email).
   Future<void> removeByEmail(String? email) async {
     final target = email?.trim().toLowerCase();
     if (target == null || target.isEmpty) return;
+    final removed = accounts
+        .where((a) => (a.email ?? '').trim().toLowerCase() == target)
+        .toList();
     await _saveAccounts(
       accounts
           .where((a) => (a.email ?? '').trim().toLowerCase() != target)
           .toList(),
     );
+    for (final a in removed) {
+      await _keyStore.delete(a.slot);
+    }
   }
 
   /// Key of the previous flow (plain storage), for the one-time move.

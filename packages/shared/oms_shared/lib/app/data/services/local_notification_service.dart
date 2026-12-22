@@ -301,7 +301,7 @@ class LocalNotificationService {
           playSound: true,
           enableVibration: true,
           ticker: title,
-          visibility: NotificationVisibility.public,
+          visibility: NotificationVisibility.private,
           styleInformation: BigTextStyleInformation(body),
         );
 

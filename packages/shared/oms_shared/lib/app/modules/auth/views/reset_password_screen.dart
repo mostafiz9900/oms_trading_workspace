@@ -8,6 +8,7 @@ import '../../../core/utils/extensions/app_context.dart';
 import '../../../core/values/assets.dart';
 import '../../../global_widgets/custom_button.dart';
 import '../../../global_widgets/custom_edit_text_form_field.dart';
+import '../../../global_widgets/secure_screen.dart';
 import '../controllers/auth_controller.dart';
 
 // ================== Password Visibility Providers ==================
@@ -54,7 +55,8 @@ class ResetPasswordPage extends HookConsumerWidget {
       fontSize: 14,
     );
 
-    return Scaffold(
+    return SecureScreen(
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('Reset Password'),
         leading: IconButton(
@@ -99,6 +101,7 @@ class ResetPasswordPage extends HookConsumerWidget {
                     controller: newPasswordController,
                     hintText: 'New Password',
                     passwordVisible: !showPassword,
+                    enableInteractiveSelection: showPassword,
                     keyboardType: TextInputType.visiblePassword,
                     prefixIcon: AssetsConstants.passwordIconSvg,
                     suffixIcon: showPassword
@@ -108,8 +111,17 @@ class ResetPasswordPage extends HookConsumerWidget {
                       if (value == null || value.isEmpty) {
                         return 'Password is required';
                       }
-                      if (value.length < 6) {
-                        return 'Password must be at least 6 characters';
+                      if (value.length < 8) {
+                        return 'Must be at least 8 characters long';
+                      }
+                      if (!RegExp(r'(?=.*?[A-Z])').hasMatch(value)) {
+                        return 'Must contain at least 1 uppercase letter';
+                      }
+                      if (!RegExp(r'(?=.*?[0-9])').hasMatch(value)) {
+                        return 'Must contain at least 1 number';
+                      }
+                      if (!RegExp(r'(?=.*?[!@#\$&*~])').hasMatch(value)) {
+                        return 'Must contain at least 1 special character';
                       }
                       return null;
                     },
@@ -125,6 +137,7 @@ class ResetPasswordPage extends HookConsumerWidget {
                     controller: confirmPasswordController,
                     hintText: 'Confirm Password',
                     passwordVisible: !showConfirm,
+                    enableInteractiveSelection: showConfirm,
                     keyboardType: TextInputType.visiblePassword,
                     prefixIcon: AssetsConstants.passwordIconSvg,
                     suffixIcon: showConfirm
@@ -172,6 +185,7 @@ class ResetPasswordPage extends HookConsumerWidget {
             ),
           ),
         ),
+      ),
       ),
     );
   }

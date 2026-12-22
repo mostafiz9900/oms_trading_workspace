@@ -72,6 +72,28 @@ abstract final class OrderSummaryPdfExport {
     );
   }
 
+  /// Removes temporary order-summary PDFs created for sharing (called on
+  /// logout so investor BO ID / client code / trade history does not linger).
+  static Future<void> cleanupTempExports() async {
+    try {
+      final dir = await getTemporaryDirectory();
+      if (!await dir.exists()) return;
+      await for (final entity in dir.list(followLinks: false)) {
+        if (entity is! File) continue;
+        final name = entity.uri.pathSegments.isNotEmpty
+            ? entity.uri.pathSegments.last
+            : '';
+        if (name.endsWith('.pdf') && name.contains('order-summary')) {
+          try {
+            await entity.delete();
+          } catch (_) {}
+        }
+      }
+    } catch (_) {
+      // Missing plugin in unit tests or inaccessible temp dir — safe to ignore.
+    }
+  }
+
   /// The house icon (`OMS_BRAND_APP_ICON_ASSET`); null → initials instead.
   static Future<Uint8List?> _appIcon() async {
     try {
