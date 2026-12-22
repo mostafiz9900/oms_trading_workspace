@@ -35,7 +35,7 @@ help: ## Show available commands
 
 setup: ## First time / after pulling: pinned Flutter for IDE + all dependencies
 	fvm use --skip-pub-get --force
-	$(DART) pub global activate melos 8.10.1
+	$(DART) pub global activate melos 8.11.1
 	$(DART) pub global run melos bootstrap
 
 apps: ## List broker-house apps

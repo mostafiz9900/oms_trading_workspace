@@ -16,20 +16,30 @@ class AppPopover {
     showPopover(
       context: context,
       direction: direction,
-      radius: radius,
-      backgroundColor: backgroundColor,
-      barrierColor: Colors.black.withValues(alpha: 0.1),
-      arrowHeight: arrowHeight,
-      arrowWidth: arrowWidth,
-      shadow:
-          shadow ?? const [BoxShadow(color: Colors.black12, blurRadius: 10)],
-      bodyBuilder: (context) => Padding(
-        padding: const EdgeInsets.all(12),
-        child: Text(
-          text,
-          style:
-              textStyle ??
-              const TextStyle(fontSize: 12, color: Colors.black87, height: 1.4),
+      style: PopoverStyle(
+        arrowStyle: PopoverArrowStyle.triangle,
+        radius: radius,
+        backgroundColor: backgroundColor,
+        barrierColor: Colors.black.withValues(alpha: 0.1),
+        arrowHeight: arrowHeight,
+        arrowWidth: arrowWidth,
+        shadow:
+            shadow ?? const [BoxShadow(color: Colors.black12, blurRadius: 10)],
+      ),
+      bodyBuilder: (context) => Material(
+        type: MaterialType.transparency,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Text(
+            text,
+            style:
+                textStyle ??
+                const TextStyle(
+                  fontSize: 12,
+                  color: Colors.black87,
+                  height: 1.4,
+                ),
+          ),
         ),
       ),
     );

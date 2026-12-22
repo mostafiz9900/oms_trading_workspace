@@ -1,8 +1,5 @@
 import 'package:dropdown_button2/dropdown_button2.dart';
 import 'package:material_ui/material_ui.dart';
-// dropdown_button2 still uses Flutter SDK Material types.
-// ignore: deprecated_member_use
-import 'package:flutter/material.dart' as legacy show ScrollbarThemeData;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../core/utils/extensions/app_context.dart';
@@ -320,7 +317,7 @@ class _TypeDropdownListWidgetState
                 ),
               ],
             ),
-            scrollbarTheme: legacy.ScrollbarThemeData(
+            scrollbarTheme: ScrollbarThemeData(
               radius: const Radius.circular(40),
               thickness: WidgetStateProperty.all(6),
               thumbVisibility: WidgetStateProperty.all(true),
