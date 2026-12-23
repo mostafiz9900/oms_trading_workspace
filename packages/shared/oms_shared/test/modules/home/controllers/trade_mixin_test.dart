@@ -658,6 +658,112 @@ void main() {
     });
   });
 
+  group('B+1 side-aware Limit price auto-fill', () {
+    testWidgets(
+      'BUY uses Best Ask, switching to SELL uses Best Bid, and back to BUY uses Best Ask',
+      (tester) async {
+        await startApp(tester);
+        home.selectOrderType = 'Limit';
+        home.buys = [
+          MarketDepthModel(p: 99.80, q: 100),
+          MarketDepthModel(p: 100.00, q: 250),
+        ];
+        home.sells = [
+          MarketDepthModel(p: 100.20, q: 200),
+          MarketDepthModel(p: 100.50, q: 150),
+        ];
+
+        home.setInitialPrice(100.10);
+        expect(home.tradPriceTextEditField.text, '100.20'); // BUY -> Best Ask
+
+        home.setBuySellActive(SideType2.SELL);
+        expect(home.tradPriceTextEditField.text, '100.00'); // SELL -> Best Bid
+
+        home.setBuySellActive(SideType2.BUY);
+        expect(home.tradPriceTextEditField.text, '100.20'); // BUY -> Best Ask
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'empty depth falls back to LTP/Ref, populates once on first depth, and does not jump on later ticks',
+      (tester) async {
+        await startApp(tester);
+        home.selectOrderType = 'Limit';
+        home.buys = [];
+        home.sells = [];
+
+        home.setInitialPrice(100.10);
+        expect(home.tradPriceTextEditField.text, '100.10');
+
+        // First depth snapshot arrives for the stock -> auto-fills Best Ask.
+        home.sells = [MarketDepthModel(p: 100.30, q: 50)];
+        home.buys = [MarketDepthModel(p: 99.90, q: 50)];
+        home.refreshMarketDepth();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(home.tradPriceTextEditField.text, '100.30');
+
+        // Later live tick changes Best Ask -> must NOT overwrite under the user.
+        home.sells = [MarketDepthModel(p: 101.00, q: 50)];
+        home.refreshMarketDepth();
+        await tester.pump(const Duration(milliseconds: 300));
+        expect(home.tradPriceTextEditField.text, '100.30');
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'missing depth on one side keeps fallback LTP/Ref instead of 0.00',
+      (tester) async {
+        await startApp(tester);
+        home.selectOrderType = 'Limit';
+        home.buys = [MarketDepthModel(p: 110.00, q: 500)];
+        home.sells = []; // e.g. upper circuit breaker: no sellers
+
+        home.setInitialPrice(109.50);
+        expect(home.tradPriceTextEditField.text, '109.50'); // BUY fallback
+
+        home.setBuySellActive(SideType2.SELL);
+        expect(home.tradPriceTextEditField.text, '110.00'); // SELL Best Bid
+
+        home.setBuySellActive(SideType2.BUY);
+        expect(home.tradPriceTextEditField.text, '109.50'); // BUY fallback again
+        await finish(tester);
+      },
+    );
+
+    testWidgets(
+      'Option 1: manual edit (+/-/typing/depth tap) is preserved across Buy/Sell switch until new stock',
+      (tester) async {
+        await startApp(tester);
+        home.selectOrderType = 'Limit';
+        home.buys = [MarketDepthModel(p: 100.00, q: 100)];
+        home.sells = [MarketDepthModel(p: 100.20, q: 100)];
+
+        home.setInitialPrice(100.10);
+        expect(home.tradPriceTextEditField.text, '100.20');
+
+        // User manually steps price up (+0.10 -> 100.30).
+        home.incrementTradValue();
+        expect(home.tradPriceTextEditField.text, '100.30');
+
+        // Switching to SELL preserves user's manual price.
+        home.setBuySellActive(SideType2.SELL);
+        expect(home.tradPriceTextEditField.text, '100.30');
+
+        // User taps a depth row -> still preserved on switching back to BUY.
+        home.onRowTapUpdatePrice(99.50);
+        home.setBuySellActive(SideType2.BUY);
+        expect(home.tradPriceTextEditField.text, '99.50');
+
+        // Selecting a new stock resets manual-edit guard -> B+1 resumes.
+        home.setInitialPrice(250.00);
+        expect(home.tradPriceTextEditField.text, '100.20'); // BUY Best Ask
+        await finish(tester);
+      },
+    );
+  });
+
   group('DSE/CSE house', () {
     // One order socket trades both; each order request says which exchange.
     Future<void> onExchange(WidgetTester tester, StockExchange exchange) async {

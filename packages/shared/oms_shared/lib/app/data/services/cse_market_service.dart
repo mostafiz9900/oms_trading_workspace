@@ -355,6 +355,10 @@ class CseMarketService extends GetxService implements MarketFeedView {
   /// `unsubscribe`, stops it.
   void sendDepth(String type, MarketIdentifier orderBook) {
     if (type == 'subscribe') {
+      if (_depthOrderBook != orderBook) {
+        buys = [];
+        sells = [];
+      }
       _depthOrderBook = orderBook;
     } else if (_depthOrderBook == orderBook) {
       _depthOrderBook = null;

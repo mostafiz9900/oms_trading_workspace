@@ -326,6 +326,10 @@ mixin HomeNavigationMixin on HomeState {
                 marketData.orderBook != selectedMarket.orderBook;
             if (instrumentChanged) {
               clearOrderQtyFields();
+              if (!CseMarketService.isShown) {
+                buys = [];
+                sells = [];
+              }
               company = null;
               isCompanyLoading = (selectedMarket.shortName ?? '')
                   .trim()

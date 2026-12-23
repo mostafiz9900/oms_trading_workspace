@@ -184,13 +184,21 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
         }
         final List<MarketModel> allSortedSource = _cachedAllSortedSource;
 
-        final List<MarketModel> displayedSource = _selectedSector == null
+        List<MarketModel> displayedSource = _selectedSector == null
             ? allSortedSource
             : allSortedSource
                   .where(
                     (m) => (m.sector ?? 'Unknown').trim() == _selectedSector,
                   )
                   .toList();
+
+        // If the selected sector no longer exists in the active feed (e.g.
+        // exchange switched), reset back to the main map instead of trapping
+        // the user on an empty view with no Back button.
+        if (_selectedSector != null && displayedSource.isEmpty) {
+          _selectedSector = null;
+          displayedSource = allSortedSource;
+        }
 
         if (displayedSource.isEmpty) {
           return SizedBox(
@@ -311,11 +319,12 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                       Expanded(
                         child: Text(
                           isZoomed ? _selectedSector! : "Market Map Overview",
-                          style: Get.context!.textTheme.titleMedium?.copyWith(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: context.textColor,
-                          ),
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(
+                                fontSize: 14,
+                                fontWeight: FontWeight.bold,
+                                color: context.textColor,
+                              ),
                           overflow: TextOverflow.ellipsis,
                         ),
                       ),
@@ -435,15 +444,22 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
                                 onTap: () {
                                   if (!isZoomed) {
                                     setState(() {
-                                      _selectedSector = model.sector;
+                                      _selectedSector =
+                                          (model.sector ?? 'Unknown').trim();
                                     });
                                   } else {
-                                    homeController.goBottomNabBarPage(
-                                      1,
-                                      model.orderBook!,
-                                      sourceScope: ExchangeScope.market,
-                                      selectedMarket: model,
-                                    );
+                                    setState(() {
+                                      _selectedSector = null;
+                                    });
+                                    final orderBook = model.orderBook;
+                                    if (orderBook != null) {
+                                      homeController.goBottomNabBarPage(
+                                        1,
+                                        orderBook,
+                                        sourceScope: ExchangeScope.market,
+                                        selectedMarket: model,
+                                      );
+                                    }
                                     homeController.loadComanyDividentEPS(
                                       '${model.shortName}',
                                     );

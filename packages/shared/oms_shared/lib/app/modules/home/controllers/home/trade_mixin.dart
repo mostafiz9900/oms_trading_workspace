@@ -5,7 +5,13 @@ mixin TradeMixin on HomeState {
   static const int maxOrderQty = 999999999;
 
   void setBuySellActive(SideType2 value) {
+    final sideChanged = buySellTabActive != value;
     buySellTabActive = value;
+    if (sideChanged &&
+        !_userEditedTradePrice &&
+        isLimitOrderType(selectOrderType)) {
+      _applySideLimitPrice(value);
+    }
     update(['buy_sell_tab']);
     // Order value depends on the side (see [autoOrderPrice]).
     calculateTotal();
@@ -13,6 +19,9 @@ mixin TradeMixin on HomeState {
 
   void changeOrderType(String data) {
     selectOrderType = data;
+    if (isLimitOrderType(data) && !_userEditedTradePrice) {
+      _applySideLimitPrice(buySellTabActive);
+    }
     update(['trade_dropdowns']);
     // Order value depends on the order type (see [autoOrderPrice]).
     calculateTotal();
@@ -275,20 +284,84 @@ mixin TradeMixin on HomeState {
 
   // optionally explicit setters
 
-  /// Call ONCE when page opens (or when marketData arrives)
+  /// Depth price for [side] under B+1 (instant-match Limit prefill):
+  /// - BUY  → Best Ask (lowest sell in shown depth)
+  /// - SELL → Best Bid (highest buy in shown depth)
+  double? _depthLimitPriceForSide(SideType2 side) {
+    final p = side == SideType2.BUY ? bestBuyPrice : bestSellPrice;
+    return (p != null && p.isFinite && p > 0) ? p : null;
+  }
+
+  /// Applies side-aware Limit price (Best Ask for BUY, Best Bid for SELL) or
+  /// falls back to the stock's LTP/Close/Reference when depth is absent.
+  void _applySideLimitPrice(SideType2 side) {
+    final depthPrice = _depthLimitPriceForSide(side);
+    if (depthPrice != null) {
+      _limitPricePopulatedFromDepth = true;
+      _priceCents = (depthPrice * 100).round().clamp(0, 1 << 31);
+      _updateText();
+      return;
+    }
+    _limitPricePopulatedFromDepth = false;
+    final fallback = _fallbackInitialPrice ?? marketData.activePrice;
+    if (fallback.isFinite && fallback > 0) {
+      _priceCents = (fallback * 100).round().clamp(0, 1 << 31);
+      _updateText();
+    }
+  }
+
+  /// Call ONCE when page opens (or when marketData / stock selection changes).
+  /// Resets the manual-edit guard and seeds Best Ask (BUY) / Best Bid (SELL)
+  /// if depth is already available, otherwise falls back to [reference].
   @override
   void setInitialPrice(double? reference) {
-    _priceCents = ((reference ?? 0.0) * 100).round();
+    _userEditedTradePrice = false;
+    _fallbackInitialPrice =
+        (reference != null && reference.isFinite && reference > 0)
+        ? reference
+        : null;
+    final depthPrice = _depthLimitPriceForSide(buySellTabActive);
+    if (depthPrice != null) {
+      _limitPricePopulatedFromDepth = true;
+      _priceCents = (depthPrice * 100).round().clamp(0, 1 << 31);
+    } else {
+      _limitPricePopulatedFromDepth = false;
+      final safeRef = (reference != null && reference.isFinite && reference > 0)
+          ? reference
+          : 0.0;
+      _priceCents = (safeRef * 100).round().clamp(0, 1 << 31);
+    }
+    _updateText();
+  }
+
+  /// Populates the Limit price ONCE when the first valid depth snapshot arrives
+  /// for the active stock/side, while never overwriting a user-edited or
+  /// currently focused price field.
+  @override
+  void syncAutoLimitPriceOnFirstDepth() {
+    if (_userEditedTradePrice || _limitPricePopulatedFromDepth) return;
+    if (!isLimitOrderType(selectOrderType)) return;
+    try {
+      if (tradePriceFocusNode.hasFocus) return;
+    } catch (_) {
+      // Lightweight tests may leave FocusNode uninitialized.
+    }
+    final depthPrice = _depthLimitPriceForSide(buySellTabActive);
+    if (depthPrice == null) return;
+    _limitPricePopulatedFromDepth = true;
+    _priceCents = (depthPrice * 100).round().clamp(0, 1 << 31);
     _updateText();
   }
 
   void incrementTradValue() {
+    _userEditedTradePrice = true;
     _syncFromText();
     _priceCents = (_priceCents + 10).clamp(0, 1 << 31); // +0.10
     _updateText();
   }
 
   void decrementTradValue() {
+    _userEditedTradePrice = true;
     _syncFromText();
     _priceCents = (_priceCents - 10).clamp(0, 1 << 31); // -0.10, not below 0
     _updateText();
@@ -322,12 +395,14 @@ mixin TradeMixin on HomeState {
 
   void onRowTapUpdatePrice(double? price) {
     if (price != null) {
+      _userEditedTradePrice = true;
       tradPriceTextEditField.text = price.toStringAsFixed(2);
     }
     update(['total_amount_update']);
   }
 
   void onChanged(String value) {
+    _userEditedTradePrice = true;
     tradPrice = double.tryParse(value.trim().replaceAll(',', '')) ?? 0.0;
     // No full update() per keystroke; only the total depends on the price.
     calculateTotal();
@@ -719,6 +794,8 @@ mixin TradeMixin on HomeState {
 
   @override
   void clearAllFields() {
+    _userEditedTradePrice = false;
+    _limitPricePopulatedFromDepth = false;
     tradPriceTextEditField.clear();
     disclosedQtyTextEditField.clear();
     qtyTextEditField.clear();

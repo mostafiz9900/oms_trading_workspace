@@ -37,6 +37,7 @@ mixin MarketDepthMixin on HomeState {
   /// buys/sells are already updated, so the trailing run draws the latest.
   void refreshMarketDepth() => _marketDepthThrottle.run(() {
     if (isClosed) return;
+    syncAutoLimitPriceOnFirstDepth();
     update(['market_depth']);
     // A market BUY's order value follows the best buy price.
     if (autoOrderPrice != null) calculateTotal();
@@ -83,7 +84,12 @@ mixin MarketDepthMixin on HomeState {
         await StorageService.read(_selectedOrderBookKey) ?? 0;
     printLog('old order book id:: $oldOrderBookId');
     if (oldOrderBookId != newOrderBookId) {
-      // New stock: its first depth tick is drawn at once.
+      // New stock: clear stale depth so the previous stock's bid/ask never
+      // leaks into the new stock's initial price or depth panel.
+      if (!CseMarketService.isShown) {
+        buys = [];
+        sells = [];
+      }
       _marketDepthThrottle.clear();
       _sendMarketDepthPayload(AppConstants.unsubscribe, oldOrderBookId);
       _sendMarketDepthPayload(AppConstants.subscribe, newOrderBookId);

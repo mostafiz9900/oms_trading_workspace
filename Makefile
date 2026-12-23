@@ -25,7 +25,7 @@ OBFUSCATE = --obfuscate --split-debug-info=build/symbols
 OBF_ENV_FILE = build/env.$(RELEASE_ENV).obf.json
 
 .DEFAULT_GOAL := help
-.PHONY: help setup apps devices doctor run apk appbundle ipa deploy-android deploy-ios pods check analyze test validate check-pins new-app clean \
+.PHONY: help setup apps devices doctor run run-ios apk appbundle ipa deploy-android deploy-ios pods check analyze test validate check-pins new-app clean \
 	sb-doctor sb-release-android sb-release-ios sb-patch-android sb-patch-ios _sb _obf_env
 
 help: ## Show available commands
@@ -49,6 +49,13 @@ doctor: ## Check the Flutter/Xcode/Android setup
 
 run: _env ## Run on a connected device (default: Benemoy, UAT)
 	cd apps/$(APP) && $(FLUTTER) run -t lib/main_$(ENV).dart --dart-define-from-file=env/$(ENV).json
+
+run-ios: _env ## Run on physical iPhone in profile mode (bypasses Xcode 27.3 LLDB hang)
+	@dev="$(DEVICE)"; \
+	if [ -z "$$dev" ]; then \
+		dev=$$(xcrun devicectl list devices 2>/dev/null | awk '/connected/ && /physical/ { for (i=1;i<=NF;i++) if ($$i ~ /^[0-9A-Fa-f]{8}-[0-9A-Fa-f]{16}$$/ || $$i ~ /^[0-9A-Fa-f]{40}$$/) { print $$i; exit } }'); \
+	fi; \
+	cd apps/$(APP) && $(FLUTTER) run --profile $${dev:+-d $$dev} -t lib/main_$(ENV).dart --dart-define-from-file=env/$(ENV).json
 
 apk: ## Build a release APK (default: production, arm64+arm32 only, obfuscated endpoints)
 	@$(MAKE) --no-print-directory _obf_env ENV=$(RELEASE_ENV)

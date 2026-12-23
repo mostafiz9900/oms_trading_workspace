@@ -135,6 +135,18 @@ abstract class HomeState extends SuperController {
 
   int _priceCents = 0;
 
+  /// True once the user manually edits, steps (+/-), or taps depth for the
+  /// current Limit price; reset when a new stock is selected (Option 1).
+  bool _userEditedTradePrice = false;
+
+  /// True once the current side's Limit price has been auto-seeded from live
+  /// market depth, preventing later depth ticks from jumping under the user.
+  bool _limitPricePopulatedFromDepth = false;
+
+  /// Fallback price (`LTP / Close / Reference`) saved on [setInitialPrice] so
+  /// empty-depth sides keep a valid default price instead of 0.00.
+  double? _fallbackInitialPrice;
+
   var totalAmount = 0.0;
 
   //না, এই সেকশনটি (didChangeAppLifecycleState) আর একদমই থাকবে না!
@@ -488,6 +500,7 @@ abstract class HomeState extends SuperController {
   Future<void> getUserOrder();
   int? _parseNullableInt(String value);
   void setInitialPrice(double? reference);
+  void syncAutoLimitPriceOnFirstDepth();
   void calculateTotal();
   double? get autoOrderPrice;
   void clearAllFields();
