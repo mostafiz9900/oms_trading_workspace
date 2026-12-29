@@ -265,296 +265,299 @@ class _MarketMapWidgetState extends State<MarketMapWidget> {
               color: Theme.of(context).scaffoldBackgroundColor,
               borderRadius: BorderRadius.circular(0),
             ),
-          child: Column(
-            children: [
-              // --- 1. Header Area ---
-              SizedBox(
-                height: 38,
-                child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
-                  decoration: BoxDecoration(color: context.tapBg),
-                  child: Row(
-                    children: [
-                      if (isZoomed)
-                        GestureDetector(
-                          onTap: () {
-                            setState(() {
-                              _selectedSector = null;
-                            });
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 4,
-                            ),
-                            decoration: BoxDecoration(
-                              color: Get.theme.scaffoldBackgroundColor,
-                              border: Border.all(
-                                color: context.borderSideColor.withAlpha(128),
-                                width: 1.0,
+            child: Column(
+              children: [
+                // --- 1. Header Area ---
+                SizedBox(
+                  height: 38,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(horizontal: 10),
+                    decoration: BoxDecoration(color: context.tapBg),
+                    child: Row(
+                      children: [
+                        if (isZoomed)
+                          GestureDetector(
+                            onTap: () {
+                              setState(() {
+                                _selectedSector = null;
+                              });
+                            },
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4,
                               ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(
-                                  Icons.arrow_back_ios_new_rounded,
-                                  color: context.textColor,
-                                  size: 12,
+                              decoration: BoxDecoration(
+                                color: Get.theme.scaffoldBackgroundColor,
+                                border: Border.all(
+                                  color: context.borderSideColor.withAlpha(128),
+                                  width: 1.0,
                                 ),
-                                const SizedBox(width: 4),
-                                Text(
-                                  'Back',
-                                  style: TextStyle(
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.arrow_back_ios_new_rounded,
                                     color: context.textColor,
-                                    fontSize: 12,
-                                    fontWeight: FontWeight.bold,
+                                    size: 12,
                                   ),
-                                ),
-                              ],
+                                  const SizedBox(width: 4),
+                                  Text(
+                                    'Back',
+                                    style: TextStyle(
+                                      color: context.textColor,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.bold,
+                                    ),
+                                  ),
+                                ],
+                              ),
                             ),
                           ),
+                        if (isZoomed) const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            isZoomed ? _selectedSector! : "Market Map Overview",
+                            style: Theme.of(context).textTheme.titleMedium
+                                ?.copyWith(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.bold,
+                                  color: context.textColor,
+                                ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                      if (isZoomed) const SizedBox(width: 10),
-                      Expanded(
-                        child: Text(
-                          isZoomed ? _selectedSector! : "Market Map Overview",
-                          style: Theme.of(context).textTheme.titleMedium
-                              ?.copyWith(
-                                fontSize: 14,
-                                fontWeight: FontWeight.bold,
-                                color: context.textColor,
-                              ),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      if (!isZoomed)
-                        Row(
-                          children: [
-                            Icon(
-                              Icons.touch_app_rounded,
-                              size: 12,
-                              color: context.textColor.withAlpha(153),
-                            ),
-                            const SizedBox(width: 4),
-                            Text(
-                              "Tap to zoom",
-                              style: TextStyle(
-                                fontSize: 10,
+                        if (!isZoomed)
+                          Row(
+                            children: [
+                              Icon(
+                                Icons.touch_app_rounded,
+                                size: 12,
                                 color: context.textColor.withAlpha(153),
-                                fontWeight: FontWeight.w500,
                               ),
-                            ),
-                          ],
-                        ),
-                    ],
+                              const SizedBox(width: 4),
+                              Text(
+                                "Tap to zoom",
+                                style: TextStyle(
+                                  fontSize: 10,
+                                  color: context.textColor.withAlpha(153),
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ],
+                          ),
+                      ],
+                    ),
                   ),
                 ),
-              ),
 
-              // --- 2. Treemap Area ---
-              Expanded(
-                child: LayoutBuilder(
-                  builder: (context, constraints) {
-                    if (!constraints.hasBoundedWidth ||
-                        !constraints.hasBoundedHeight ||
-                        constraints.maxWidth <= 0 ||
-                        constraints.maxHeight <= 0) {
-                      return const SizedBox.shrink();
-                    }
+                // --- 2. Treemap Area ---
+                Expanded(
+                  child: LayoutBuilder(
+                    builder: (context, constraints) {
+                      if (!constraints.hasBoundedWidth ||
+                          !constraints.hasBoundedHeight ||
+                          constraints.maxWidth <= 0 ||
+                          constraints.maxHeight <= 0) {
+                        return const SizedBox.shrink();
+                      }
 
-                    return ClipRRect(
-                      borderRadius: const BorderRadius.vertical(
-                        bottom: Radius.circular(6),
-                      ),
-                      child: SfTreemap(
-                        key: ValueKey(_selectedSector ?? 'ALL'),
-                        dataCount: displayedSource.length,
-                        weightValueMapper: (int index) {
-                          double w = itemWeights[index];
-                          if (w.isNaN || w.isInfinite || w <= 0) return 1.0;
-                          return w;
-                        },
-                        enableDrilldown: false,
-                        levels: [
-                          // 🚀 Level 0: Sector Titles
-                          if (!isZoomed)
-                            TreemapLevel(
-                              groupMapper: (int index) =>
-                                  (displayedSource[index].sector ?? 'Unknown'),
-                              padding: EdgeInsets.zero,
-                              color: const Color(
-                                0xFF141414,
-                              ), // 🚀 অরিজিনাল ডার্ক কালার ফিরে এসেছে
-                              labelBuilder:
-                                  (BuildContext context, TreemapTile tile) {
-                                    // Bound the label area so it cannot consume the
-                                    // sector tile and leave no room for child tiles.
-                                    return SizedBox(
-                                      height: 12,
-                                      child: IgnorePointer(
-                                        child: Container(
-                                          alignment: Alignment.centerLeft,
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 2.0,
-                                          ),
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown,
+                      return ClipRRect(
+                        borderRadius: const BorderRadius.vertical(
+                          bottom: Radius.circular(6),
+                        ),
+                        child: SfTreemap(
+                          key: ValueKey(_selectedSector ?? 'ALL'),
+                          dataCount: displayedSource.length,
+                          weightValueMapper: (int index) {
+                            double w = itemWeights[index];
+                            if (w.isNaN || w.isInfinite || w <= 0) return 1.0;
+                            return w;
+                          },
+                          enableDrilldown: false,
+                          levels: [
+                            // 🚀 Level 0: Sector Titles
+                            if (!isZoomed)
+                              TreemapLevel(
+                                groupMapper: (int index) =>
+                                    (displayedSource[index].sector ??
+                                    'Unknown'),
+                                padding: EdgeInsets.zero,
+                                color: const Color(
+                                  0xFF141414,
+                                ), // 🚀 অরিজিনাল ডার্ক কালার ফিরে এসেছে
+                                labelBuilder:
+                                    (BuildContext context, TreemapTile tile) {
+                                      // Bound the label area so it cannot consume the
+                                      // sector tile and leave no room for child tiles.
+                                      return SizedBox(
+                                        height: 12,
+                                        child: IgnorePointer(
+                                          child: Container(
                                             alignment: Alignment.centerLeft,
-                                            child: Text(
-                                              tile.group.toUpperCase(),
-                                              maxLines: 1,
-                                              style: const TextStyle(
-                                                color: Colors.white,
-                                                fontSize: 10,
-                                                fontWeight: FontWeight.bold,
-                                              ),
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 2.0,
                                             ),
-                                          ),
-                                        ),
-                                      ),
-                                    );
-                                  },
-                            ),
-
-                          // 🚀 Level 1: Child Tiles
-                          TreemapLevel(
-                            groupMapper: (int index) {
-                              final m = displayedSource[index];
-                              return (m.shortName?.isNotEmpty == true
-                                  ? m.shortName
-                                  : (m.ticker ?? 'N/A'))!;
-                            },
-                            padding: EdgeInsets.zero,
-                            itemBuilder: (BuildContext context, TreemapTile tile) {
-                              final idx = tile.indices[0];
-                              final model = displayedSource[idx];
-                              final Color tileBgColor = sectorTileColor(
-                                model.chg,
-                              );
-
-                              final String title =
-                                  model.shortName?.isNotEmpty == true
-                                  ? model.shortName!
-                                  : (model.ticker ?? 'N/A');
-                              final double changeVal = getChgSafe(model);
-                              final String chgStr = formatChgText(changeVal);
-
-                              return GestureDetector(
-                                onTap: () {
-                                  if (!isZoomed) {
-                                    setState(() {
-                                      _selectedSector =
-                                          (model.sector ?? 'Unknown').trim();
-                                    });
-                                  } else {
-                                    setState(() {
-                                      _selectedSector = null;
-                                    });
-                                    final orderBook = model.orderBook;
-                                    if (orderBook != null) {
-                                      homeController.goBottomNabBarPage(
-                                        1,
-                                        orderBook,
-                                        sourceScope: ExchangeScope.market,
-                                        selectedMarket: model,
-                                      );
-                                    }
-                                    homeController.loadComanyDividentEPS(
-                                      '${model.shortName}',
-                                    );
-                                  }
-                                },
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: tileBgColor,
-                                    border: Border.all(
-                                      color: Colors.black,
-                                      width: 0.5,
-                                    ), // Custom Border
-                                  ),
-                                  child: LayoutBuilder(
-                                    builder: (context, tileConstraints) {
-                                      if (tileConstraints.maxWidth < 15 ||
-                                          tileConstraints.maxHeight < 15) {
-                                        return const SizedBox.shrink();
-                                      }
-
-                                      return Padding(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 2.0,
-                                          vertical: 2.0,
-                                        ),
-                                        child: Align(
-                                          alignment: Alignment.center,
-                                          child: FittedBox(
-                                            fit: BoxFit.scaleDown, // 🚀 প্রতিটি টেক্সট সাইজের সাথে নিজে থেকেই ছোট হবে
-                                            alignment: Alignment.center,
-                                            child: Column(
-                                              mainAxisSize: MainAxisSize.min,
-                                              mainAxisAlignment:
-                                                  MainAxisAlignment.center,
-                                              children: [
-                                                Text(
-                                                  title,
-                                                  style: TextStyle(
-                                                    color: Colors.white,
-                                                    fontWeight: FontWeight.bold,
-                                                    fontSize: isZoomed
-                                                        ? 14
-                                                        : (tileConstraints.maxWidth <
-                                                                      55 ||
-                                                                  tileConstraints
-                                                                          .maxHeight <
-                                                                      35
-                                                              ? 8
-                                                              : 11),
-                                                  ),
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown,
+                                              alignment: Alignment.centerLeft,
+                                              child: Text(
+                                                tile.group.toUpperCase(),
+                                                maxLines: 1,
+                                                style: const TextStyle(
+                                                  color: Colors.white,
+                                                  fontSize: 10,
+                                                  fontWeight: FontWeight.bold,
                                                 ),
-                                                if (isZoomed ||
-                                                    tileConstraints.maxHeight >
-                                                        25)
-                                                  Padding(
-                                                    padding:
-                                                        const EdgeInsets.only(
-                                                          top: 2.0,
-                                                        ),
-                                                    child: Text(
-                                                      chgStr,
-                                                      style: TextStyle(
-                                                        color: Colors.white
-                                                            .withAlpha(242),
-                                                        fontSize: isZoomed
-                                                            ? 12
-                                                            : 9.5,
-                                                        fontWeight:
-                                                            FontWeight.w600,
-                                                      ),
-                                                    ),
-                                                  ),
-                                              ],
+                                              ),
                                             ),
                                           ),
                                         ),
                                       );
                                     },
+                              ),
+
+                            // 🚀 Level 1: Child Tiles
+                            TreemapLevel(
+                              groupMapper: (int index) {
+                                final m = displayedSource[index];
+                                return (m.shortName?.isNotEmpty == true
+                                    ? m.shortName
+                                    : (m.ticker ?? 'N/A'))!;
+                              },
+                              padding: EdgeInsets.zero,
+                              itemBuilder: (BuildContext context, TreemapTile tile) {
+                                final idx = tile.indices[0];
+                                final model = displayedSource[idx];
+                                final Color tileBgColor = sectorTileColor(
+                                  model.chg,
+                                );
+
+                                final String title =
+                                    model.shortName?.isNotEmpty == true
+                                    ? model.shortName!
+                                    : (model.ticker ?? 'N/A');
+                                final double changeVal = getChgSafe(model);
+                                final String chgStr = formatChgText(changeVal);
+
+                                return GestureDetector(
+                                  onTap: () {
+                                    if (!isZoomed) {
+                                      setState(() {
+                                        _selectedSector =
+                                            (model.sector ?? 'Unknown').trim();
+                                      });
+                                    } else {
+                                      setState(() {
+                                        _selectedSector = null;
+                                      });
+                                      final orderBook = model.orderBook;
+                                      if (orderBook != null) {
+                                        homeController.goBottomNabBarPage(
+                                          1,
+                                          orderBook,
+                                          sourceScope: ExchangeScope.market,
+                                          selectedMarket: model,
+                                        );
+                                      }
+                                      homeController.loadComanyDividentEPS(
+                                        '${model.shortName}',
+                                      );
+                                    }
+                                  },
+                                  child: Container(
+                                    decoration: BoxDecoration(
+                                      color: tileBgColor,
+                                      border: Border.all(
+                                        color: Colors.black,
+                                        width: 0.5,
+                                      ), // Custom Border
+                                    ),
+                                    child: LayoutBuilder(
+                                      builder: (context, tileConstraints) {
+                                        if (tileConstraints.maxWidth < 15 ||
+                                            tileConstraints.maxHeight < 15) {
+                                          return const SizedBox.shrink();
+                                        }
+
+                                        return Padding(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 2.0,
+                                            vertical: 2.0,
+                                          ),
+                                          child: Align(
+                                            alignment: Alignment.center,
+                                            child: FittedBox(
+                                              fit: BoxFit.scaleDown, // 🚀 প্রতিটি টেক্সট সাইজের সাথে নিজে থেকেই ছোট হবে
+                                              alignment: Alignment.center,
+                                              child: Column(
+                                                mainAxisSize: MainAxisSize.min,
+                                                mainAxisAlignment:
+                                                    MainAxisAlignment.center,
+                                                children: [
+                                                  Text(
+                                                    title,
+                                                    style: TextStyle(
+                                                      color: Colors.white,
+                                                      fontWeight:
+                                                          FontWeight.bold,
+                                                      fontSize: isZoomed
+                                                          ? 14
+                                                          : (tileConstraints.maxWidth <
+                                                                        55 ||
+                                                                    tileConstraints
+                                                                            .maxHeight <
+                                                                        35
+                                                                ? 8
+                                                                : 11),
+                                                    ),
+                                                  ),
+                                                  if (isZoomed ||
+                                                      tileConstraints
+                                                              .maxHeight >
+                                                          25)
+                                                    Padding(
+                                                      padding:
+                                                          const EdgeInsets.only(
+                                                            top: 2.0,
+                                                          ),
+                                                      child: Text(
+                                                        chgStr,
+                                                        style: TextStyle(
+                                                          color: Colors.white
+                                                              .withAlpha(242),
+                                                          fontSize: isZoomed
+                                                              ? 12
+                                                              : 9.5,
+                                                          fontWeight:
+                                                              FontWeight.w600,
+                                                        ),
+                                                      ),
+                                                    ),
+                                                ],
+                                              ),
+                                            ),
+                                          ),
+                                        );
+                                      },
+                                    ),
                                   ),
-                                ),
-                              );
-                            },
+                                );
+                              },
+                            ),
+                          ],
+                          tooltipSettings: const TreemapTooltipSettings(
+                            color: Color(0xFF1E1E1E),
                           ),
-                        ],
-                        tooltipSettings: const TreemapTooltipSettings(
-                          color: Color(0xFF1E1E1E),
                         ),
-                      ),
-                    );
-                  },
+                      );
+                    },
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
-        ),
         );
       },
     );
